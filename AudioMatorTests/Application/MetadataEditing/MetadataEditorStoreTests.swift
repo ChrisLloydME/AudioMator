@@ -147,7 +147,7 @@ nonisolated final class MetadataEditorStoreTests: XCTestCase {
 
         store.present(targetFiles: [file])
         try await waitUntilLoaded(store)
-        store.selectedFieldKeys = ["ALBUM", "ARTIST"]
+        store.selectedRowIDs = store.rowIDs(for: ["ALBUM", "ARTIST"])
 
         store.deleteSelectedField()
 

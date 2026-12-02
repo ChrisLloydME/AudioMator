@@ -575,7 +575,7 @@ nonisolated final class InspectorInteractionTests: XCTestCase {
 
         let host = NSHostingView(rootView: MetadataTextUtilitiesSheet(
             store: store,
-            fieldKeys: ["TITLE"],
+            rowIDs: store.rowIDs(for: ["TITLE"]),
             initialOperation: .findAndReplace,
             initialFindText: "Original",
             initialReplacementText: "Replacement",

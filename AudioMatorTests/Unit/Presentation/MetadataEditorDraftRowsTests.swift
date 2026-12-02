@@ -1,4 +1,5 @@
 import XCTest
+import TagLibAudioMetadata
 @testable import AudioMator
 
 nonisolated final class MetadataEditorDraftRowsTests: XCTestCase {
@@ -65,45 +66,135 @@ nonisolated final class MetadataEditorDraftRowsTests: XCTestCase {
 
     @MainActor
     func testRealignedSelectionKeepsValidSelectionBeforePreferredOrFirstRow() {
+        let album = MetadataEditorRow.ID(key: "ALBUM")
+        let title = MetadataEditorRow.ID(key: "TITLE")
+        let missing = MetadataEditorRow.ID(key: "MISSING")
         let rows = [
-            MetadataEditorRow(key: "ALBUM", value: "Album", isMixed: false),
-            MetadataEditorRow(key: "TITLE", value: "Title", isMixed: false)
+            MetadataEditorRow(id: album, targetIDs: [], value: "Album", isMixed: false, displayName: "Album"),
+            MetadataEditorRow(id: title, targetIDs: [], value: "Title", isMixed: false, displayName: "Title")
         ]
 
         XCTAssertEqual(
-            MetadataEditorDraftRows.realignedSelection(
-                currentSelection: ["TITLE", "MISSING"],
-                preferred: "ALBUM",
-                rows: rows
-            ),
-            ["TITLE"]
+            MetadataEditorDraftRows.realignedSelection(currentSelection: [title, missing], preferred: album, rows: rows),
+            [title]
         )
-
         XCTAssertEqual(
-            MetadataEditorDraftRows.realignedSelection(
-                currentSelection: ["MISSING"],
-                preferred: "ALBUM",
-                rows: rows
-            ),
-            ["ALBUM"]
+            MetadataEditorDraftRows.realignedSelection(currentSelection: [missing], preferred: album, rows: rows),
+            [album]
         )
-
         XCTAssertEqual(
-            MetadataEditorDraftRows.realignedSelection(
-                currentSelection: [],
-                preferred: nil,
-                rows: rows
-            ),
-            ["ALBUM"]
+            MetadataEditorDraftRows.realignedSelection(currentSelection: [], preferred: nil, rows: rows),
+            [album]
         )
-
         XCTAssertEqual(
-            MetadataEditorDraftRows.realignedSelection(
-                currentSelection: ["MISSING"],
-                preferred: nil,
-                rows: []
-            ),
+            MetadataEditorDraftRows.realignedSelection(currentSelection: [missing], preferred: nil, rows: []),
             []
         )
+    }
+
+    @MainActor
+    func testMP4NativeDraftKeysPatchValuesAndDisplayNameFallbacks() {
+        XCTAssertEqual(MetadataEditorDraftKey.atomKey(for: MetadataEditorDraftKey.native("plID")), "plID")
+        XCTAssertNil(MetadataEditorDraftKey.atomKey(for: "TITLE"))
+
+        XCTAssertEqual(MetadataEditorDraftKey.patchValue(for: .explicitContent, values: nil), .remove)
+        XCTAssertEqual(MetadataEditorDraftKey.patchValue(for: .explicitContent, values: ["0"]), .integer(0))
+        XCTAssertEqual(MetadataEditorDraftKey.patchValue(for: .explicitContent, values: ["1"]), .integer(1))
+        XCTAssertEqual(MetadataEditorDraftKey.patchValue(for: .explicitContent, values: ["2"]), .integer(2))
+        XCTAssertNil(MetadataEditorDraftKey.patchValue(for: .explicitContent, values: ["3"]))
+        XCTAssertNil(MetadataEditorDraftKey.patchValue(for: .explicitContent, values: ["-1"]))
+        XCTAssertNil(MetadataEditorDraftKey.patchValue(for: .explicitContent, values: ["1", "2"]))
+        XCTAssertEqual(MetadataEditorDraftKey.patchValue(for: .itunesHDVideo, values: ["true"]), .boolean(true))
+        XCTAssertEqual(MetadataEditorDraftKey.patchValue(for: .itunesHDVideo, values: ["0"]), .boolean(false))
+        XCTAssertNil(MetadataEditorDraftKey.patchValue(for: .itunesHDVideo, values: ["2"]))
+        XCTAssertEqual(MetadataEditorDraftKey.patchValue(for: .conductor, values: ["A", "B"]), .values(["A", "B"]))
+        XCTAssertNil(MetadataEditorDraftKey.patchValue(for: .publisher, values: ["A", "B"]))
+        XCTAssertNil(MetadataEditorDraftKey.patchValue(for: .publisher, values: ["   "]))
+
+        // Native display fallback never leaks a leading NUL sentinel byte.
+        let fallbackName = MetadataEditorDraftRows.displayName(for: MetadataEditorDraftKey.native("plID"), targets: [])
+        XCTAssertEqual(fallbackName, "plID")
+        XCTAssertFalse(fallbackName.contains("\0"))
+
+        // Raw GROUPING maps to Content Group on MP4 (©grp) and Grouping elsewhere.
+        XCTAssertEqual(MetadataFieldGuide.displayName(forRawKey: "GROUPING", fileExtensions: ["m4a"]), "Content Group")
+        XCTAssertEqual(MetadataFieldGuide.displayName(forRawKey: "GROUPING", fileExtensions: ["flac"]), "Grouping")
+        XCTAssertEqual(MetadataFieldGuide.displayName(forRawKey: "GROUPING", fileExtensions: ["m4a", "flac"]), "Content Group / Grouping")
+    }
+
+    @MainActor
+    func testMP4StorageKeysNumericRulesAndBatchSharingPolicy() {
+        let firstM4A = MetadataEditorTarget(file: AudioFileTestFactory.make(id: UUID(), url: URL(fileURLWithPath: "/tmp/01.m4a")))
+        let secondM4A = MetadataEditorTarget(file: AudioFileTestFactory.make(id: UUID(), url: URL(fileURLWithPath: "/tmp/02.m4a")))
+        let ogg = MetadataEditorTarget(file: AudioFileTestFactory.make(id: UUID(), url: URL(fileURLWithPath: "/tmp/03.ogg")))
+        let xm = MetadataEditorTarget(file: AudioFileTestFactory.make(id: UUID(), url: URL(fileURLWithPath: "/tmp/04.xm")))
+
+        let yearKey = MetadataEditorDraftKey.MP4StorageKey.year.draftKey
+        let dateKey = MetadataEditorDraftKey.MP4StorageKey.canonicalStandaloneDate.draftKey
+        let cgKey = MetadataEditorDraftKey.MP4StorageKey.contentGroup.draftKey
+        let groupingKey = MetadataEditorDraftKey.MP4StorageKey.canonicalGrouping.draftKey
+
+        let rows = MetadataEditorDraftRows.makeRows(
+            targets: [firstM4A, secondM4A, ogg, xm],
+            draftPropertyMaps: [
+                firstM4A.id: [
+                    "TITLE": ["One"],
+                    yearKey: ["2021"],
+                    cgKey: ["CG"],
+                    "X-LEGACY": ["OnlyFirst"],
+                ],
+                secondM4A.id: [
+                    dateKey: ["2008-03-04"],
+                    groupingKey: ["OnlyGrouping"],
+                ],
+                ogg.id: ["TITLE": ["Ogg"]],
+                xm.id: ["TITLE": ["Mod"]],
+            ]
+        )
+        let byID = Dictionary(uniqueKeysWithValues: rows.map { ($0.id, $0) })
+
+        XCTAssertEqual(byID[.init(key: "TITLE")]?.targetIDs, [firstM4A.id, secondM4A.id, ogg.id])
+        XCTAssertEqual(byID[.init(key: "TITLE", format: "xm")]?.targetIDs, [xm.id])
+        XCTAssertEqual(byID[.init(key: yearKey, format: "mp4")]?.targetIDs, [firstM4A.id, secondM4A.id])
+        XCTAssertEqual(byID[.init(key: yearKey, format: "mp4")]?.displayName, "Year (MP4)")
+        XCTAssertEqual(byID[.init(key: yearKey, format: "mp4")]?.storageKey, "©day")
+        XCTAssertEqual(byID[.init(key: yearKey, format: "mp4")]?.supportsTextUtilities, true)
+
+        XCTAssertEqual(byID[.init(key: dateKey, format: "mp4")]?.targetIDs, [secondM4A.id])
+        XCTAssertEqual(byID[.init(key: dateKey, format: "mp4")]?.displayName, "Date (MP4)")
+        XCTAssertEqual(byID[.init(key: dateKey, format: "mp4")]?.storageKey, "----:com.apple.iTunes:DATE")
+        XCTAssertEqual(byID[.init(key: dateKey, format: "mp4")]?.supportsTextUtilities, true)
+
+        XCTAssertEqual(byID[.init(key: cgKey, format: "mp4")]?.targetIDs, [firstM4A.id, secondM4A.id])
+        XCTAssertEqual(byID[.init(key: cgKey, format: "mp4")]?.displayName, "Content Group (MP4)")
+        XCTAssertEqual(byID[.init(key: groupingKey, format: "mp4")]?.targetIDs, [secondM4A.id])
+        XCTAssertEqual(byID[.init(key: groupingKey, format: "mp4")]?.displayName, "Grouping (MP4)")
+        XCTAssertEqual(byID[.init(key: "X-LEGACY", format: "mp4")]?.targetIDs, [firstM4A.id])
+
+        // Raw MP4 numeric rules match package applyRawMetadataPatch limits.
+        XCTAssertEqual(MetadataEditorDraftKey.mp4RawRule(for: "TRACKNUMBER")?.replacement(["32767/32767"], before: nil), ["32767/32767"])
+        XCTAssertNil(MetadataEditorDraftKey.mp4RawRule(for: "TRACKNUMBER")?.replacement(["32768/12"], before: nil))
+        XCTAssertNil(MetadataEditorDraftKey.mp4RawRule(for: "TRACKNUMBER")?.replacement(["7/32768"], before: nil))
+        XCTAssertEqual(MetadataEditorDraftKey.mp4RawRule(for: "DISCNUMBER")?.replacement(["32767/32767"], before: nil), ["32767/32767"])
+        XCTAssertNil(MetadataEditorDraftKey.mp4RawRule(for: "DISCNUMBER")?.replacement(["32768/3"], before: nil))
+        XCTAssertNil(MetadataEditorDraftKey.mp4RawRule(for: "DISCNUMBER")?.replacement(["1/32768"], before: nil))
+        XCTAssertEqual(MetadataEditorDraftKey.mp4RawRule(for: "TVEPISODE")?.replacement(["2147483647"], before: nil), ["2147483647"])
+        XCTAssertNil(MetadataEditorDraftKey.mp4RawRule(for: "TVEPISODE")?.replacement(["2147483648"], before: nil))
+        XCTAssertEqual(MetadataEditorDraftKey.mp4RawRule(for: "TVSEASON")?.replacement(["2147483647"], before: nil), ["2147483647"])
+        XCTAssertNil(MetadataEditorDraftKey.mp4RawRule(for: "TVSEASON")?.replacement(["2147483648"], before: nil))
+
+        // Competing aliases and mismatched MP4 raw destinations must not batch-fill across files.
+        let aliasRows = MetadataEditorDraftRows.makeRows(
+            targets: [firstM4A, secondM4A],
+            draftPropertyMaps: [
+                firstM4A.id: ["MUSICBRAINZ_ARTISTTYPE": ["Person"], "CATALOGNUMBER": ["CAT-1"]],
+                secondM4A.id: ["MUSICBRAINZ ARTIST TYPE": ["Group"], "CATALOG": ["CAT-2"]],
+            ]
+        )
+        let aliasByID = Dictionary(uniqueKeysWithValues: aliasRows.map { ($0.id, $0) })
+        XCTAssertEqual(aliasByID[.init(key: "MUSICBRAINZ_ARTISTTYPE", format: "mp4")]?.targetIDs, [firstM4A.id])
+        XCTAssertEqual(aliasByID[.init(key: "MUSICBRAINZ ARTIST TYPE", format: "mp4")]?.targetIDs, [secondM4A.id])
+        XCTAssertEqual(aliasByID[.init(key: "CATALOGNUMBER", format: "mp4")]?.targetIDs, [firstM4A.id])
+        XCTAssertEqual(aliasByID[.init(key: "CATALOG", format: "mp4")]?.targetIDs, [secondM4A.id])
     }
 }

@@ -9,7 +9,7 @@ Use the documentation set under `Docs/` as the detailed reference:
 - [Documentation index](Docs/README.md) — start here.
 - [Product overview](Docs/Product/OVERVIEW.md) and [User guide](Docs/Product/USER_GUIDE.md) — scope and current workflows.
 - [Architecture](Docs/Architecture/OVERVIEW.md), [Metadata pipeline](Docs/Architecture/METADATA_PIPELINE.md), [State and mutation model](Docs/Architecture/STATE_AND_MUTATION_MODEL.md).
-- [Metadata mapping specification](Docs/Architecture/METADATA_MAPPING_SPEC.md) — shared contract `AM-TLAM-MAPPING-2.2`, implemented by published package 0.8.3.
+- [Metadata mapping specification](Docs/Architecture/METADATA_MAPPING_SPEC.md) — shared contract `AM-TLAM-MAPPING-2.2`, implemented by published package 0.8.4.
 - [Build](Docs/Development/BUILD.md), [Testing](Docs/Development/TESTING.md), [Commit messages](Docs/Development/COMMIT_MESSAGES.md), [Documentation maintenance](Docs/Development/DOCUMENTATION.md).
 - [Security and data integrity](Docs/Security/SECURITY_AND_DATA_INTEGRITY.md).
 
@@ -38,7 +38,7 @@ Existing documentation, comments, tests, and commit messages may be stale. Verif
 - `AudioMator/` is an Xcode file-system synchronized root. New source files under it are included automatically; configuration inputs stay in `Config/`.
 - Do not write container metadata or move files directly from UI code. Preserve the existing metadata pipeline.
 - All disk mutations must use `FileMutationCoordinator`.
-- Respect the documented Domain exception: it reuses `MetadataFieldKey`, `MetadataFileVersion`, `MetadataSnapshot`, `MetadataAudioContentIdentity`, `MetadataAudioContentError`, and `RawMetadataPatch` from the package. It must not call `TagLibMetadataManager` or own file transactions.
+- Respect the documented Domain exception: it reuses `MetadataFieldKey`, `MetadataFileVersion`, `MetadataSnapshot`, `MetadataAudioContentIdentity`, `MetadataAudioContentError`, `MP4MetadataEditorField`, `MetadataPatchValue`, and `RawMetadataPatch` from the package. It must not call `TagLibMetadataManager` or own file transactions.
 - Keep `AudioViewModel` as the single selection owner.
 - Avoid new singletons and broad shared abstractions for a single feature.
 - The app is macOS-only. Do not reintroduce iOS/iPadOS deployment code.
@@ -114,7 +114,7 @@ xcodebuild \
 
 ## Dependency Notes
 
-- `TagLibAudioMetadata` is pinned to published exact version `0.8.3`, revision `ebd21c7b1aa9be607133fc4a9de02d2c7890f42f`; [release source](https://github.com/ChrisLloydME/TagLibAudioMetadata/tree/0.8.3) is resolved through the normal Xcode project and committed `Package.resolved`. The TagLib binary remains the checksum-pinned 2.3.1 revision 2 asset.
+- `TagLibAudioMetadata` is pinned to published exact version `0.8.4`, revision `ff49c1f89afa7cac13b6b6017d3b1744e060992a`; [release source](https://github.com/ChrisLloydME/TagLibAudioMetadata/tree/0.8.4) is resolved through the normal Xcode project and committed `Package.resolved`. The TagLib binary remains the checksum-pinned 2.3.1 revision 2 asset.
 - The ignored `.tmp/MappingIntegration.xcworkspace` is generated only for an explicitly requested local candidate via `scripts/validate-release.sh --local-package`; it is not part of normal resolution.
 - App deployment target: macOS 15.0.
 - Do not vendor package or TagLib source.

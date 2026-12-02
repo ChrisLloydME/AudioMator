@@ -30,7 +30,7 @@ The following features are implemented in the repository. Format-specific capabi
 | Watched folders | Persists security-scoped folder access, browses on-disk subfolder hierarchies in the sidebar, and refreshes contents on directory events and app activation. | `WatchedFolderStore`, `WatchedFolderHierarchy`, `DirectoryMonitor`, `AudioViewModel` |
 | Three-pane main window | Sidebar sources, sortable/editable middle list, and Inspector. | `Features/Main` |
 | Inspector editing | Edits curated common fields and artwork for one or many selected files. | `InspectorPane`, `SingleFileEditModel`, `MultiFileEditModel` |
-| Metadata Editor | Edits the TagLib PropertyMap projection as ordered value lists. | `Features/MetadataEditor` |
+| Metadata Editor | Edits ordered PropertyMap values and supported native MP4 fields, including Store IDs and Explicit. | `Features/MetadataEditor` |
 | Tag Inspector | Read-only raw tag/property dump, including compatibility notes. | `MetadataDumpSheet`, `rawMetadataDumpText` |
 | Filename & Metadata tool | Seven modes: metadata→filename, filename→metadata, metadata→text, text→metadata, metadata→CSV, CSV→metadata, and field copy/cut. | `Features/MetadataFilenameTool`, `Domain/Rename`, `Domain/MetadataExchange` |
 | Track renumbering | Rewrites track numbers by list or selection order, with direction and a start number. Renumbering submits numeric values; there is no zero-padding option. | `Domain/TrackRenumber`, `AudioViewModel+TrackRenumbering.swift` |
@@ -82,7 +82,7 @@ Two paths are represented in the repository:
 
 | Dependency | Responsibility | AudioMator's side |
 | --- | --- | --- |
-| [`TagLibAudioMetadata`](https://github.com/ChrisLloydME/TagLibAudioMetadata) 0.8.3 (exact pin, revision `ebd21c7b`) | TagLib-backed snapshot loading, container tag read/write, format capability discovery, raw PropertyMap projection, artwork writes, verification, atomic commit, opaque file versioning. | Supplies semantic edit intent, raw deltas, expected versions, and consumes structured results. |
+| [`TagLibAudioMetadata`](https://github.com/ChrisLloydME/TagLibAudioMetadata) 0.8.4 (exact pin, revision `ff49c1f8`) | TagLib-backed snapshot loading, container tag read/write, format capability discovery, raw PropertyMap projection, artwork writes, verification, atomic commit, opaque file versioning. | Supplies semantic edit intent, raw deltas, expected versions, and consumes structured results. |
 | TagLib 2.3.1 (through the package) | Low-level audio metadata parsing and writing. | Bundled as a dynamic framework; not called directly by app code. |
 | utf8-cpp (utfcpp) | UTF-8 conversion inside TagLib. | Bundled with the TagLib framework; not called directly. |
 | Apple frameworks (SwiftUI, AppKit, AVFoundation, CoreMedia, PhotosUI, UniformTypeIdentifiers, Foundation) | UI, file panels, technical fallback metadata, thumbnails, photo import, content types. | Uses them directly in the appropriate layers. |
@@ -96,7 +96,7 @@ The mapping contract is `AM-TLAM-MAPPING-2.2`. The exact boundary and known depe
 ## Important Limitations
 
 - **Container behavior is not uniform.** Track/disc text, artwork roles, date fields, and raw PropertyMap keys differ by format. AudioMator verifies writes and reports container normalization, but it cannot make every container store every representation.
-- **The raw editor is a PropertyMap view.** Container-native structures that TagLib does not project into PropertyMap are not editable there. Tag Inspector may still display them.
+- **Metadata Editor coverage** includes the PropertyMap and the package's native MP4 editor fields. Tag Inspector can display additional container structures.
 - **Batch operations are per-file, not atomic as a group.** Partial success is possible and is reported per file.
 - **Revision checks are conservative.** Permission or timestamp-only changes can invalidate a revision even when tags did not change. Conversely, the app does not continuously monitor every open file.
 - **Erase All Tags is best effort.** Supported tag surfaces differ by container.

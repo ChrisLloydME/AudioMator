@@ -41,6 +41,8 @@ Domain reuses these contract types from `TagLibAudioMetadata`:
 - `MetadataFileVersion` — opaque transaction revision,
 - `MetadataAudioContentIdentity` and `MetadataAudioContentError` — package-owned audio continuity guards,
 - `MetadataSnapshot` — read-only conflict/raw baseline supplied by the adapter,
+- `MP4MetadataEditorField` — observed native editor field identity and value,
+- `MetadataPatchValue` — typed values in reviewed field intents,
 - `RawMetadataPatch` — exact raw delta.
 
 This keeps one contract for field capabilities, revisions, and raw edits across the boundary. It is a controlled package-contract dependency, not a claim that Domain is package-independent.

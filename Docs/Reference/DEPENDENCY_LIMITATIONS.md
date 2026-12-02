@@ -1,10 +1,10 @@
 # Dependency Limitations
 
-AudioMator pins published **TagLibAudioMetadata 0.8.3**, revision `ebd21c7b1aa9be607133fc4a9de02d2c7890f42f`, through the normal Xcode project and committed remote lock. The mapping contract is `AM-TLAM-MAPPING-2.2`. The ignored local workspace is used only for explicit candidate validation. Historical records under [Docs/Engineering/HISTORY](../Engineering/HISTORY/README.md) describe superseded versions and are not current capability claims.
+AudioMator pins published **TagLibAudioMetadata 0.8.4**, revision `ff49c1f89afa7cac13b6b6017d3b1744e060992a`, through the normal Xcode project and committed remote lock. The mapping contract is `AM-TLAM-MAPPING-2.2`. The ignored local workspace is used only for explicit candidate validation. Historical records under [Docs/Engineering/HISTORY](../Engineering/HISTORY/README.md) describe superseded versions and are not current capability claims.
 
 ## Current Published Boundary
 
-The current 0.8.3 pin supplies automatic edited-group numbering recovery and retirement. `MappingPackageConformanceTests` exercises the MP4 absent-Year/present-Date regression for Comment and Lyrics through the public package boundary and the app adapter. AudioMator owns field-selection intent, Inspector and Editor state, and expected-version safety. The package owns native codec behavior.
+The current 0.8.4 pin supplies automatic edited-group numbering recovery and retirement. `MappingPackageConformanceTests` exercises the MP4 absent-Year/present-Date regression for Comment and Lyrics through the public package boundary and the app adapter. AudioMator owns field-selection intent, Inspector and Editor state, and expected-version safety. The package owns native codec behavior.
 
 ## Explicit Capability Restrictions
 
@@ -15,13 +15,25 @@ The current 0.8.3 pin supplies automatic edited-group numbering recovery and ret
 - Number formatting can normalize in containers such as MP4. Numeric pair values are authoritative, and AudioMator does not manufacture private text atoms.
 - Fixture coverage is finite. Passing MP3/MP4/FLAC/AAC/Vorbis/WAV integration and generated AIFF Store ID/provider cases does not certify every codec, tag version or native structure. See [Testing](../Development/TESTING.md#known-coverage-gaps).
 
+## MP4 Editor
+
+The package exposes 15 native MP4 fields through `MetadataSnapshot.editableMP4Fields`: `plID`, `atID`, `cnID`, `geID`, `stik`, `purd`, `apID`, `cmID`, `sfID`, `hdvd`, `sdes`, `rtng`, `©dir`, `©pub` and `©con`. Its version-guarded `applyMP4MetadataEditorPatch` saves changes to those 15 native fields and an exact PropertyMap delta together. On MP4 writes, the package preserves untouched `ilst` atoms byte-for-byte or rejects the save.
+
+Known `TagLibAudioMetadata` 0.8.4 / upstream TagLib 2.3.1 PropertyMap limitations and AudioMator's narrow workarounds:
+
+- **Shared PropertyMap names (`GROUPING` and `DATE`).** Upstream TagLib's MP4 PropertyMap projects both `©grp` (Content Group) and `----:com.apple.iTunes:*GROUPING*` (Grouping) under `GROUPING`, and both `©day` (Year) and `----:com.apple.iTunes:*DATE*` (standalone Date) under `DATE`. Calling `applyRawMetadataPatch` on `GROUPING` or `DATE` when only the iTunes freeform exists overwrites or deletes the freeform and leaves the native atom absent; removing `GROUPING` or `DATE` when both atoms exist fails post-write verification; and `applyRawMetadataPatch` rejects keys matching multiple case-variant freeforms. In addition, `applyMP4MetadataEditorPatch` accepts only the 15 `editableMP4Fields` and rejects `.contentGroup`, `.grouping`, `.year`, and `.standaloneDate`, while `applyMetadataPatch` addresses only exact uppercase `----:com.apple.iTunes:GROUPING` and `----:com.apple.iTunes:DATE` (leaving mixed-case spellings untouched) and trims leading/trailing whitespace on text values. As an AudioMator-side workaround, Metadata Editor derives exact case-preserving storage identities from `structured.mp4Atoms` (`©grp`, `©day`, and each exact `----:com.apple.iTunes:` `GROUPING`/`DATE` atom key). Sole mixed-case freeforms edit and delete in place through `applyRawMetadataPatch`; when a mixed-case freeform coexists with `©grp`/`©day` or another spelling, Metadata Editor keeps it visible as its own row and blocks editing/deleting before staging so no duplicate uppercase freeform is created. Colliding edits to `©grp`, `©day`, or uppercase `GROUPING`/`DATE` route atomically through version-guarded `applyMetadataPatch` (combining 15-field native edits and standard canonical MP4 fields such as Track Number, Disc Number, BPM, and shared text fields). Before staging or Done, Metadata Editor rejects leading/trailing whitespace that the semantic write path would trim and rejects incompatible combinations (such as adding a custom raw key in the same save as a colliding Year/Date edit) while preserving the draft and file. Adding new MP4 **Grouping** still directs the user to the Inspector.
+- **MP4 raw destination mismatches.** Upstream TagLib 2.3.1 writes literal uppercase freeforms rather than the package's canonical MP4 `writeTarget` for `ACOUSTID_ID`, `ACOUSTID_FINGERPRINT`, `MUSICIP_PUID`, `ITUNNORM`, `ITUNSMPB`, and `MUSICBRAINZ_ARTISTTYPE`. Metadata Editor excludes those keys from same-format MP4 batch filling and also skips batch-filling any raw key onto a file that already carries a competing alias for the same semantic field.
+- **Raw MP4 numeric limits (`trkn`, `disk`, `tves`, `tvsn`).** Direct calls to `applyRawMetadataPatch` on MP4 fail post-write verification (leaving original bytes unchanged) for `TRACKNUMBER`/`DISCNUMBER` components above `32767` (`Int16.max`) and `TVEPISODE`/`TVSEASON` values above `2147483647` (`Int32.max`), even though semantic `applyMetadataPatch` writes `65535/65535` for MP4 `trkn`/`disk`. As a narrow AudioMator-side workaround, Metadata Editor caps raw MP4 `TRACKNUMBER`/`DISCNUMBER` components at `32767` and `TVEPISODE`/`TVSEASON` at `2147483647` when staging edits, directing users to the Inspector for track/disc numbers up to `65535`.
+
+Ambiguous raw edits and edits to unparsed atoms can fail. The Inspector uses the package’s semantic numbering transaction when an MP4 pair has legacy copies. See the [Metadata Editor rules](../Product/USER_GUIDE.md#editing-raw-metadata-metadata-editor). See the [package migration notes](https://github.com/ChrisLloydME/TagLibAudioMetadata/blob/0.8.4/docs/operations/MIGRATION.md#migrating-from-0-8-3-to-0-8-4).
+
 ## Store ID Ranges
 
 Typed Album, Artist, Catalog and Genre Store IDs accept nonnegative Swift `Int` values. The package writes their decimal representation in text-backed tags such as FLAC and AIFF. MP4 uses 64-bit integers for Album (`plID`) and Catalog (`cnID`) IDs and unsigned 32-bit integers for Artist (`atID`) and Genre (`geID`) IDs. AudioMator defers destination validation to the package. See the [metadata pipeline](../Architecture/METADATA_PIPELINE.md#store-identifier-encoding).
 
 ## Audio Continuity
 
-Loading opts into the package's optional `audioContentIdentity`. Automatic conflict rebases require equal, non-nil baseline and current tokens and commit with both the baseline token and exact current version. An unchanged exact version may still save normally; two absent tokens never establish continuity. The token is package-owned and opaque to the app; its derivation, cost and layout coverage are package responsibilities.
+Loading opts into the package's optional `audioContentIdentity`. Automatic conflict rebases require equal, non-nil baseline and current tokens and commit with both the baseline token and exact current version. An unchanged exact version may still save normally; two absent tokens never establish continuity. The package does not provide a token for MP4 or M4A. The token is package-owned and opaque to the app; its derivation, cost and layout coverage are package responsibilities.
 
 Reviewed write authorization requires a nonoptional `MetadataFileVersion`; a
 load that cannot supply one produces no writable target. The app no longer has
@@ -89,5 +101,6 @@ The [2026-11-10 audit](../Engineering/HISTORY/MAPPING_CONFORMANCE_2026-11-10.md)
 - [Complete Metadata Field Mapping Table](METADATA_FIELD_MAPPING_TABLE.md)
 - [File Revision and Reload](../Architecture/FILE_REVISION_AND_RELOAD.md)
 - [Testing](../Development/TESTING.md)
+- [Published 0.8.4 MP4 editor verification](../Engineering/TAGLIB_084_MP4_EDITOR_2026-11-30.md)
 - [Published 0.8.3 adoption](../Engineering/TAGLIB_083_ADOPTION_2026-11-25.md)
 - [Earlier 0.8.1 Debug adoption](../Engineering/TAGLIB_081_DEBUG_ADOPTION_2026-11-17.md)

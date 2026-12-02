@@ -10,6 +10,9 @@ struct MetadataEditorTarget: Identifiable, Hashable {
     let expectedFileFingerprint: AudioFileFingerprint?
     let expectedMetadataVersion: MetadataFileVersion?
     let metadataConflictBaseline: MetadataConflictBaseline?
+    /// Retained native MP4 draft-key → field mapping used for display and row
+    /// scoping even after `requiringMetadataRefresh()` clears write authority.
+    let mp4EditorFieldKeys: [String: MetadataFieldKey]
     let requiresMetadataRefresh: Bool
 
     init(file: AudioFile) {
@@ -19,6 +22,7 @@ struct MetadataEditorTarget: Identifiable, Hashable {
         self.expectedMetadataVersion = file.metadataFileVersion
         self.requiresMetadataRefresh = file.requiresMetadataRefreshBeforeWriting
         self.metadataConflictBaseline = file.metadataConflictBaseline
+        self.mp4EditorFieldKeys = file.metadataConflictBaseline?.mp4EditorFields.mapValues(\.field) ?? [:]
     }
 
     nonisolated init(target: MetadataEditorTarget, fingerprint: AudioFileFingerprint, snapshot: MetadataSnapshot) {
@@ -26,7 +30,9 @@ struct MetadataEditorTarget: Identifiable, Hashable {
         url = target.url
         expectedFileFingerprint = fingerprint
         expectedMetadataVersion = snapshot.fileVersion
-        metadataConflictBaseline = MetadataConflictBaseline(snapshot)
+        let baseline = MetadataConflictBaseline(snapshot)
+        metadataConflictBaseline = baseline
+        mp4EditorFieldKeys = baseline.mp4EditorFields.mapValues(\.field)
         requiresMetadataRefresh = false
     }
 
@@ -36,6 +42,7 @@ struct MetadataEditorTarget: Identifiable, Hashable {
         expectedFileFingerprint: AudioFileFingerprint?,
         expectedMetadataVersion: MetadataFileVersion?,
         metadataConflictBaseline: MetadataConflictBaseline?,
+        mp4EditorFieldKeys: [String: MetadataFieldKey],
         requiresMetadataRefresh: Bool
     ) {
         self.id = id
@@ -43,6 +50,7 @@ struct MetadataEditorTarget: Identifiable, Hashable {
         self.expectedFileFingerprint = expectedFileFingerprint
         self.expectedMetadataVersion = expectedMetadataVersion
         self.metadataConflictBaseline = metadataConflictBaseline
+        self.mp4EditorFieldKeys = mp4EditorFieldKeys
         self.requiresMetadataRefresh = requiresMetadataRefresh
     }
 
@@ -53,8 +61,42 @@ struct MetadataEditorTarget: Identifiable, Hashable {
             expectedFileFingerprint: nil,
             expectedMetadataVersion: nil,
             metadataConflictBaseline: nil,
+            mp4EditorFieldKeys: mp4EditorFieldKeys,
             requiresMetadataRefresh: true
         )
+    }
+
+    nonisolated var isMP4EditorTarget: Bool {
+        !mp4EditorFieldKeys.isEmpty
+            || AudioFormatSupport.mp4MetadataExtensions.contains(url.pathExtension.lowercased())
+    }
+
+    nonisolated var propertyMapFormat: String {
+        isMP4EditorTarget ? "mp4" : url.pathExtension.lowercased()
+    }
+
+    nonisolated func mp4EditorFieldKey(for draftKey: String) -> MetadataFieldKey? {
+        metadataConflictBaseline?.mp4EditorFields[draftKey]?.field ?? mp4EditorFieldKeys[draftKey]
+    }
+
+    nonisolated func mp4NativeDraftKey(for field: MetadataFieldKey) -> String? {
+        if let key = metadataConflictBaseline?.mp4EditorFields.first(where: { $0.value.field == field })?.key {
+            return key
+        }
+        return mp4EditorFieldKeys.first(where: { $0.value == field })?.key
+    }
+
+    nonisolated func requiresInspectorForMP4Pair(_ key: String) -> Bool {
+        guard isMP4EditorTarget, key == "TRACKNUMBER" || key == "DISCNUMBER" else { return false }
+        let related: Set<MetadataFieldKey> = key == "TRACKNUMBER" ? [.track, .trackTotal] : [.disc, .discTotal]
+        let namespace = "----:com.apple.itunes:"
+        return metadataConflictBaseline?.structured.mp4Atoms.contains { atom in
+            guard atom.key.lowercased().hasPrefix(namespace),
+                  let field = MetadataEditorDraftKey.legacyMP4NumberField(
+                    for: String(atom.key.dropFirst(namespace.count)).uppercased()
+                  ) else { return false }
+            return related.contains(field)
+        } == true
     }
 
     nonisolated var fileName: String {
@@ -82,11 +124,9 @@ struct MetadataEditorTarget: Identifiable, Hashable {
 }
 
 private struct MetadataTextUtilitiesContext: Identifiable {
-    let fieldKeys: Set<String>
+    let rowIDs: Set<MetadataEditorRow.ID>
 
-    var id: String {
-        fieldKeys.sorted().joined(separator: "\u{1F}")
-    }
+    var id: Set<MetadataEditorRow.ID> { rowIDs }
 }
 
 @MainActor
@@ -102,7 +142,7 @@ final class MetadataEditorStore: ObservableObject {
     @Published private(set) var draftPropertyMaps: [AudioFile.ID: RawMetadataValueMap] = [:]
     @Published private(set) var isLoading: Bool = false
     @Published private(set) var loadErrorMessage: String?
-    @Published var selectedFieldKeys: Set<String> = []
+    @Published var selectedRowIDs: Set<MetadataEditorRow.ID> = []
 
     /// Store-owned session identity. A new value is created for every explicit
     /// presentation; completions, closes and load results are accepted only
@@ -176,8 +216,22 @@ final class MetadataEditorStore: ObservableObject {
         originalPropertyMaps.count == targets.count
     }
 
-    fileprivate var rows: [MetadataEditorRow] {
-        MetadataEditorDraftRows.makeRows(targets: targets, draftPropertyMaps: draftPropertyMaps)
+    fileprivate var selectedTextRowIDs: Set<MetadataEditorRow.ID> {
+        Set(rows.filter { selectedRowIDs.contains($0.id) && $0.supportsTextUtilities }.map(\.id))
+    }
+
+    fileprivate var canDeleteSelectedRows: Bool {
+        !selectedRowIDs.isEmpty && !rows.contains {
+            selectedRowIDs.contains($0.id) && ($0.requiresInspectorForPair || $0.isBlockedMixedCaseMP4Freeform)
+        }
+    }
+
+    var rows: [MetadataEditorRow] {
+        MetadataEditorDraftRows.makeRows(
+            targets: targets,
+            draftPropertyMaps: draftPropertyMaps,
+            originalPropertyMaps: originalPropertyMaps
+        )
     }
 
     var selectionSummaryText: String {
@@ -188,27 +242,12 @@ final class MetadataEditorStore: ObservableObject {
         return "\(targets.count) selected files"
     }
 
-    var selectedFieldKey: String? {
-        get {
-            selectedFieldKeys.sorted {
-                $0.localizedCaseInsensitiveCompare($1) == .orderedAscending
-            }.first
-        }
-        set {
-            if let newValue {
-                selectedFieldKeys = [newValue]
-            } else {
-                selectedFieldKeys = []
-            }
-        }
-    }
-
     var selectionDetailText: String {
         if targets.count == 1, let target = targets.first {
             return target.url.path
         }
 
-        return L10n.string("Only non-empty metadata fields are shown. Mixed values appear as Multiple Values, and changes apply to every selected file.")
+        return L10n.string("Rows with different storage rules are shown separately. Each edit applies to the files covered by its row.")
     }
 
     /// Compatibility entry point used by the window before the main-window
@@ -244,7 +283,7 @@ final class MetadataEditorStore: ObservableObject {
         originalPropertyMaps = [:]
         draftPropertyMaps = [:]
         loadErrorMessage = nil
-        selectedFieldKeys = []
+        selectedRowIDs = []
         isLoading = true
         sessionState = .loading(presentationID: presentationID, loadGeneration: loadGeneration)
         let metadataPipeline = self.metadataPipeline
@@ -263,9 +302,9 @@ final class MetadataEditorStore: ObservableObject {
                 self.isLoading = false
                 self.sessionState = .ready(presentationID: loadContext.presentationID)
                 if loadedState.errorMessage == nil {
-                    self.realignSelection(preferred: self.selectedFieldKey)
+                    self.realignSelection(preferred: nil)
                 } else {
-                    self.selectedFieldKeys = []
+                    self.selectedRowIDs = []
                 }
             }
         }
@@ -326,7 +365,7 @@ final class MetadataEditorStore: ObservableObject {
         draftPropertyMaps = [:]
         loadErrorMessage = nil
         isLoading = false
-        selectedFieldKeys = []
+        selectedRowIDs = []
         currentApplyID = nil
         currentApplyRequest = nil
         currentApplyTask = nil
@@ -390,7 +429,7 @@ final class MetadataEditorStore: ObservableObject {
     func discardChanges() {
         draftPropertyMaps = originalPropertyMaps
         draftGeneration &+= 1
-        realignSelection(preferred: selectedFieldKey)
+        realignSelection(preferred: nil)
     }
 
     /// Compatibility seam for direct apply callers and existing integration tests.
@@ -404,7 +443,7 @@ final class MetadataEditorStore: ObservableObject {
             originalPropertyMaps.removeValue(forKey: targetID)
             draftPropertyMaps.removeValue(forKey: targetID)
         }
-        realignSelection(preferred: selectedFieldKey)
+        realignSelection(preferred: nil)
     }
 
     // MARK: - Apply session lifecycle
@@ -549,7 +588,7 @@ final class MetadataEditorStore: ObservableObject {
                 // tokens onto the freshly reloaded post-write observation so a
                 // follow-up Apply passes baseline/revision verification.
                 if let refreshedTarget = refreshedTargetsByID[targetID],
-                   let refreshedBaseline = refreshedTarget.metadataConflictBaseline?.values {
+                   let refreshedBaseline = refreshedTarget.metadataConflictBaseline?.editorValues {
                     targets[index] = refreshedTarget
                     originalPropertyMaps[targetID] = refreshedBaseline
                     draftPropertyMaps[targetID] = Self.rebasedRetainedDraftMap(
@@ -574,7 +613,7 @@ final class MetadataEditorStore: ObservableObject {
             removedAny = true
         }
         if removedAny {
-            realignSelection(preferred: selectedFieldKey)
+            realignSelection(preferred: nil)
         }
     }
 
@@ -617,80 +656,39 @@ final class MetadataEditorStore: ObservableObject {
     func makeEditFieldContext() -> MetadataFieldEditorContext? {
         guard isEditable,
               case .ready(let presentationID) = sessionState,
-              let key = selectedFieldKey else { return nil }
+              selectedRowIDs.count == 1,
+              let row = rows.first(where: { selectedRowIDs.contains($0.id) }) else { return nil }
 
-        var beforeValuesByTarget: [AudioFile.ID: [String]?] = [:]
-        var presentValues: [[String]] = []
-        for target in targets {
-            let values = draftPropertyMaps[target.id]?[key]
-            beforeValuesByTarget[target.id] = values
-            if let values {
-                presentValues.append(values)
-            }
-        }
-
-        let firstValues = presentValues.first ?? []
-        let isUniform = presentValues.count == targets.count
-            && presentValues.dropFirst().allSatisfy { $0 == firstValues }
-        let displayName = MetadataFieldGuide.displayName(
-            forRawKey: key,
-            fileExtensions: targets.map { $0.url.pathExtension }
-        )
-
-        guard isUniform else {
-            return MetadataFieldEditorContext(
-                mode: .edit,
-                key: key,
-                values: [],
-                targetIDs: targets.map(\.id),
-                beforeValuesByTarget: beforeValuesByTarget,
-                selectedValueIndex: nil,
-                isMixed: true,
-                presentationID: presentationID,
-                draftGeneration: draftGeneration,
-                displayName: displayName,
-                emptyStartReason: .mixedSelection,
-                targets: targets
-            )
+        let fieldTargets = targets.filter { row.targetIDs.contains($0.id) }
+        guard !fieldTargets.isEmpty else { return nil }
+        let beforeValues = Dictionary(uniqueKeysWithValues: fieldTargets.map {
+            ($0.id, draftPropertyMaps[$0.id]?[row.key])
+        })
+        let values = row.isMixed ? [] : (draftPropertyMaps[fieldTargets[0].id]?[row.key] ?? [])
+        let emptyReason: MetadataFieldEmptyStartReason?
+        if row.isMixed {
+            emptyReason = .mixedSelection
+        } else {
+            emptyReason = values.isEmpty ? .existingEmptyArray : nil
         }
 
         return MetadataFieldEditorContext(
             mode: .edit,
-            key: key,
-            values: firstValues,
+            key: row.key,
+            values: values,
             targetIDs: targets.map(\.id),
-            beforeValuesByTarget: beforeValuesByTarget,
-            selectedValueIndex: firstValues.isEmpty ? nil : 0,
-            isMixed: false,
+            beforeValuesByTarget: beforeValues,
+            selectedValueIndex: values.isEmpty ? nil : 0,
+            isMixed: row.isMixed,
             presentationID: presentationID,
             draftGeneration: draftGeneration,
-            displayName: displayName,
-            emptyStartReason: firstValues.isEmpty ? .existingEmptyArray : nil,
-            targets: targets
+            displayName: row.displayName,
+            emptyStartReason: emptyReason,
+            targets: fieldTargets,
+            rowID: row.id,
+            requiresInspectorForPair: row.requiresInspectorForPair,
+            isBlockedMixedCaseMP4Freeform: row.isBlockedMixedCaseMP4Freeform
         )
-    }
-
-    /// Exact array set for one raw key on every target. Unlike the removed
-    /// `String` route this never derives element boundaries by splitting text.
-    func setFieldValues(_ values: [String], forKey key: String) {
-        guard isEditable, !key.isEmpty, !values.isEmpty else { return }
-        _ = applyValues(values, toAllTargetsForKey: key, selectKey: false)
-    }
-
-    /// Explicit add/seed path. The key is normalized for a new field exactly as
-    /// the Add Field autocomplete route always did; an existing raw key is
-    /// written through `commitFieldEntry`/`setFieldValues` without normalization.
-    func upsertField(key: String, values: [String]) {
-        guard isEditable else { return }
-        let normalizedKey = Self.normalizedFieldKey(key)
-        guard !normalizedKey.isEmpty, !values.isEmpty else { return }
-        _ = applyValues(values, toAllTargetsForKey: normalizedKey, selectKey: true)
-    }
-
-    /// Convenience for seeding one exact value. It does not split on line breaks:
-    /// use `values:` for a multi-element raw value.
-    func upsertField(key: String, value: String) {
-        upsertField(key: key, values: [value])
     }
 
     func commitFieldEntry(
@@ -710,14 +708,12 @@ final class MetadataEditorStore: ObservableObject {
 
         switch context.mode {
         case .add:
-            let key = Self.normalizedFieldKey(typedKey)
-            guard !key.isEmpty else { return .rejected(.emptyKey) }
-            guard !values.isEmpty else { return .rejected(.emptyValueList) }
-            return applyValues(values, toAllTargetsForKey: key, selectKey: true)
+            return addField(key: typedKey, values: values)
         case .edit:
-            guard let key = context.key else { return .rejected(.emptyKey) }
-            guard capturedBeforeValuesMatch(context, key: key) else {
-                return .rejected(.staleDraft)
+            guard let rowID = context.rowID, let row = rows.first(where: { $0.id == rowID }),
+                  row.targetIDs == Set(context.beforeValuesByTarget.keys) else { return .rejected(.staleDraft) }
+            for (targetID, beforeValues) in context.beforeValuesByTarget {
+                guard draftPropertyMaps[targetID]?[row.key] == beforeValues else { return .rejected(.staleDraft) }
             }
             // A same-value save of a uniform edit (including an empty array) may
             // dismiss as a no-op; it must not create a draft change.
@@ -725,42 +721,136 @@ final class MetadataEditorStore: ObservableObject {
                 return .noChange
             }
             guard !values.isEmpty else { return .rejected(.emptyValueList) }
-            return applyValues(values, toAllTargetsForKey: key, selectKey: false)
+            let destinations = targets.filter { row.targetIDs.contains($0.id) }.map { ($0, row.key) }
+            return stageValues(values, for: destinations, selecting: row.id)
         }
     }
 
-    private func applyValues(
-        _ values: [String],
-        toAllTargetsForKey key: String,
-        selectKey: Bool
-    ) -> MetadataFieldCommitOutcome {
-        var didChange = false
-        for target in targets {
-            var propertyMap = draftPropertyMaps[target.id] ?? [:]
-            guard propertyMap[key] != values else { continue }
-            propertyMap[key] = values
-            draftPropertyMaps[target.id] = propertyMap
-            didChange = true
+    func addField(key: String, values: [String]) -> MetadataFieldCommitOutcome {
+        guard isEditable else { return .rejected(.staleDraft) }
+        let rawKey = Self.normalizedFieldKey(key)
+        guard !rawKey.isEmpty, !rawKey.contains("\0") else { return .rejected(.emptyKey) }
+        guard !values.isEmpty else { return .rejected(.emptyValueList) }
+
+        let field = MetadataFieldRegistry.schema(forPropertyMapKey: rawKey)?.key
+        if let field,
+           targets.contains(where: \.isMP4EditorTarget) {
+            switch field {
+            case .grouping:
+                return .rejected(.mp4GroupingRequiresInspector)
+            case .trackTotal, .discTotal:
+                return .rejected(.mp4PairedTotalRequiresCombinedNumber(field))
+            default:
+                break
+            }
         }
 
-        guard didChange else { return .noChange }
-        draftGeneration &+= 1
-        if selectKey {
-            selectedFieldKey = key
+        let destinations = targets.map { target in
+            let key: String
+            if let field, let nativeKey = target.mp4NativeDraftKey(for: field) {
+                key = nativeKey
+            } else if let field, !target.mp4EditorFieldKeys.isEmpty,
+                      let storage = MetadataEditorDraftKey.MP4StorageKey(mp4CanonicalField: field) {
+                key = storage.draftKey
+            } else if let field, target.isMP4EditorTarget,
+                      let mp4PropertyKey = MetadataEditorDraftKey.canonicalMP4PropertyMapKey(for: field) {
+                key = mp4PropertyKey
+            } else {
+                key = rawKey
+            }
+            return (target, key)
         }
-        realignSelection(preferred: key)
+        let preferredTarget = destinations.first { MetadataEditorDraftKey.atomKey(for: $0.1) != nil }
+            ?? destinations.first
+        let preferredRow = preferredTarget.map { MetadataEditorDraftRows.rowID(for: $0.1, target: $0.0) }
+        return stageValues(values, for: destinations, selecting: preferredRow)
+    }
+
+    private func stageValues(
+        _ values: [String],
+        for destinations: [(target: MetadataEditorTarget, key: String)],
+        selecting preferredRow: MetadataEditorRow.ID?
+    ) -> MetadataFieldCommitOutcome {
+        var replacements: [(id: AudioFile.ID, key: String, values: [String])] = []
+        for (target, key) in destinations {
+            let existing = draftPropertyMaps[target.id]?[key]
+            let replacement: [String]
+            if let storage = MetadataEditorDraftKey.MP4StorageKey(draftKey: key) {
+                guard MetadataEditorDraftKey.patchValue(for: storage.field, values: values) != nil else {
+                    return .rejected(.invalidNativeValue(storage.field))
+                }
+                replacement = values
+            } else if let field = target.mp4EditorFieldKey(for: key) {
+                guard MetadataEditorDraftKey.patchValue(for: field, values: values) != nil else {
+                    return .rejected(.invalidNativeValue(field))
+                }
+                replacement = values
+            } else if target.isMP4EditorTarget, let rule = MetadataEditorDraftKey.mp4RawRule(for: key) {
+                if case .legacyNumbering(let field) = rule {
+                    if field == .trackTotal || field == .discTotal {
+                        return .rejected(.mp4PairedTotalRequiresCombinedNumber(field))
+                    }
+                    return .rejected(.mp4LegacyNumberingRequiresInspector)
+                }
+                if target.requiresInspectorForMP4Pair(key) {
+                    return .rejected(.mp4LegacyNumberingRequiresInspector)
+                }
+                guard let valid = rule.replacement(values, before: existing) else {
+                    return .rejected(.invalidMP4RawValue(rule))
+                }
+                replacement = valid
+            } else {
+                replacement = values
+            }
+            if existing != replacement {
+                replacements.append((target.id, key, replacement))
+            }
+        }
+
+        guard !replacements.isEmpty else { return .noChange }
+
+        var candidateDrafts = draftPropertyMaps
+        var affectedTargetIDs: Set<AudioFile.ID> = []
+        for (id, key, values) in replacements {
+            candidateDrafts[id, default: [:]][key] = values
+            affectedTargetIDs.insert(id)
+        }
+        for target in targets where affectedTargetIDs.contains(target.id) && !target.mp4EditorFieldKeys.isEmpty {
+            let plan = MetadataEditorDraftKey.planMP4Write(
+                original: originalPropertyMaps[target.id] ?? [:],
+                submitted: candidateDrafts[target.id] ?? [:],
+                mp4EditorFieldKeys: target.mp4EditorFieldKeys,
+                requiresInspectorForPair: { target.requiresInspectorForMP4Pair($0) }
+            )
+            if case .rejected(let rejection) = plan {
+                return .rejected(Self.commitRejection(from: rejection))
+            }
+        }
+
+        draftPropertyMaps = candidateDrafts
+        draftGeneration &+= 1
+        if let preferredRow {
+            selectedRowIDs = [preferredRow]
+        }
+        realignSelection(preferred: preferredRow)
         return .applied
     }
 
-    private func capturedBeforeValuesMatch(
-        _ context: MetadataFieldEditorContext,
-        key: String
-    ) -> Bool {
-        for target in targets {
-            let captured = context.beforeValuesByTarget[target.id] ?? nil
-            guard captured == draftPropertyMaps[target.id]?[key] else { return false }
+    private static func commitRejection(
+        from rejection: MetadataEditorDraftKey.MP4WriteRejection
+    ) -> MetadataFieldCommitRejection {
+        switch rejection {
+        case .mixedCaseCollidingFreeformUnavailable(let atomKey):
+            return .mp4MixedCaseFreeformBlocked(atomKey: atomKey)
+        case .semanticWriteCannotPreserveWhitespace(let field):
+            return .mp4SemanticWriteCannotPreserveWhitespace(field)
+        case .invalidSemanticValue(let field):
+            return .invalidNativeValue(field)
+        case .cannotCombineCollidingFieldWithRawEdit(let keys):
+            return .mp4CannotCombineCollidingEditWithRawKeys(keys)
+        case .invalidDraftKey:
+            return .staleDraft
         }
-        return true
     }
 
     /// Captures a text-transform preview over exact value arrays. Each result is
@@ -768,27 +858,24 @@ final class MetadataEditorStore: ObservableObject {
     /// same value used for display, counts, button eligibility and Apply.
     func makeTextUtilityPreview(
         pipeline: TextEditPipeline,
-        fieldKeys: Set<String>,
+        rowIDs: Set<MetadataEditorRow.ID>,
         context: TextEditPipelineContext = .default
     ) -> MetadataTextUtilityPreview? {
         guard isEditable,
               !isApplying,
               case .ready(let presentationID) = sessionState,
-              !fieldKeys.isEmpty else { return nil }
+              !rowIDs.isEmpty else { return nil }
 
-        let sortedKeys = fieldKeys.sorted {
-            $0.localizedCaseInsensitiveCompare($1) == .orderedAscending
-        }
-
-        let rows = targets.flatMap { target -> [MetadataTextUtilityPreviewRow] in
-            sortedKeys.compactMap { key -> MetadataTextUtilityPreviewRow? in
-                guard let beforeValues = draftPropertyMaps[target.id]?[key] else {
+        let selectedRows = rows.filter { rowIDs.contains($0.id) && $0.supportsTextUtilities }
+        let previewRows = targets.flatMap { target in
+            selectedRows.compactMap { row -> MetadataTextUtilityPreviewRow? in
+                guard row.targetIDs.contains(target.id), let beforeValues = draftPropertyMaps[target.id]?[row.key] else {
                     return nil
                 }
                 return MetadataTextUtilityPreviewRow(
                     targetID: target.id,
                     fileName: target.fileName,
-                    fieldKey: key,
+                    fieldKey: row.key,
                     beforeValues: beforeValues,
                     afterValues: pipeline.applying(to: beforeValues, context: context)
                 )
@@ -799,7 +886,7 @@ final class MetadataEditorStore: ObservableObject {
             presentationID: presentationID,
             draftGeneration: draftGeneration,
             targetIDs: targets.map(\.id),
-            rows: rows
+            rows: previewRows
         )
     }
 
@@ -837,45 +924,81 @@ final class MetadataEditorStore: ObservableObject {
         let changedRows = preview.changedRows
         guard !changedRows.isEmpty else { return .noChanges }
 
+        var candidateDrafts = draftPropertyMaps
+        var affectedTargetIDs: Set<AudioFile.ID> = []
         for row in changedRows {
-            guard var propertyMap = draftPropertyMaps[row.targetID],
+            guard var propertyMap = candidateDrafts[row.targetID],
                   propertyMap[row.fieldKey] != nil else { return .stale }
             propertyMap[row.fieldKey] = row.afterValues
-            draftPropertyMaps[row.targetID] = propertyMap
+            candidateDrafts[row.targetID] = propertyMap
+            affectedTargetIDs.insert(row.targetID)
         }
 
+        for target in targets where affectedTargetIDs.contains(target.id) && !target.mp4EditorFieldKeys.isEmpty {
+            let plan = MetadataEditorDraftKey.planMP4Write(
+                original: originalPropertyMaps[target.id] ?? [:],
+                submitted: candidateDrafts[target.id] ?? [:],
+                mp4EditorFieldKeys: target.mp4EditorFieldKeys,
+                requiresInspectorForPair: { target.requiresInspectorForMP4Pair($0) }
+            )
+            if case .rejected(let rejection) = plan {
+                return .rejected(Self.textUtilityRejectionMessage(rejection, fileExtension: target.url.pathExtension))
+            }
+        }
+
+        draftPropertyMaps = candidateDrafts
         draftGeneration &+= 1
         return .applied(changeCount: changedRows.count)
     }
 
-    func deleteSelectedField() {
-        guard isEditable, !selectedFieldKeys.isEmpty else { return }
+    private static func textUtilityRejectionMessage(
+        _ rejection: MetadataEditorDraftKey.MP4WriteRejection,
+        fileExtension: String
+    ) -> String {
+        switch rejection {
+        case .mixedCaseCollidingFreeformUnavailable(let atomKey):
+            return String(localized: "“\(atomKey)” can’t be edited while another Year/Date or Content Group/Grouping tag exists in this MP4 file.")
+        case .semanticWriteCannotPreserveWhitespace(let field):
+            let name = MetadataFieldGuide.displayName(for: field)
+            return String(localized: "Saving \(name) on this MP4 file can’t preserve leading or trailing spaces.")
+        case .invalidSemanticValue(let field):
+            let name = MetadataFieldGuide.displayName(for: field)
+            return String(localized: "This transform produces an empty or unsupported value for \(name).")
+        case .cannotCombineCollidingFieldWithRawEdit(let keys):
+            let labels = ListFormatter.localizedString(byJoining: keys.map {
+                MetadataFieldGuide.displayName(forRawKey: $0, fileExtensions: [fileExtension])
+            })
+            return String(localized: "On this MP4 file, changes to Year/Date or Content Group/Grouping can’t be saved in the same step as \(labels).")
+        case .invalidDraftKey:
+            return L10n.string("The values changed. Review the updated preview and apply again.")
+        }
+    }
 
-        for key in selectedFieldKeys {
-            deleteField(named: key, realignAfterDelete: false)
+    func deleteSelectedField() {
+        deleteRows(selectedRowIDs)
+    }
+
+    func deleteRows(_ rowIDs: Set<MetadataEditorRow.ID>) {
+        guard isEditable, !rowIDs.isEmpty else { return }
+        let selectedRows = rows.filter { rowIDs.contains($0.id) }
+        guard !selectedRows.contains(where: { $0.requiresInspectorForPair || $0.isBlockedMixedCaseMP4Freeform }) else { return }
+        var didRemove = false
+        for row in selectedRows {
+            for targetID in row.targetIDs {
+                if draftPropertyMaps[targetID]?.removeValue(forKey: row.key) != nil {
+                    didRemove = true
+                }
+            }
         }
 
+        guard didRemove else { return }
+        draftGeneration &+= 1
         realignSelection(preferred: nil)
     }
 
-    func deleteField(named key: String, realignAfterDelete: Bool = true) {
-        guard isEditable, !key.isEmpty else { return }
-
-        for target in targets {
-            var propertyMap = draftPropertyMaps[target.id] ?? [:]
-            propertyMap.removeValue(forKey: key)
-            draftPropertyMaps[target.id] = propertyMap
-        }
-
-        draftGeneration &+= 1
-        if realignAfterDelete {
-            realignSelection(preferred: nil)
-        }
-    }
-
-    private func realignSelection(preferred: String?) {
-        selectedFieldKeys = MetadataEditorDraftRows.realignedSelection(
-            currentSelection: selectedFieldKeys,
+    private func realignSelection(preferred: MetadataEditorRow.ID?) {
+        selectedRowIDs = MetadataEditorDraftRows.realignedSelection(
+            currentSelection: selectedRowIDs,
             preferred: preferred,
             rows: rows
         )
@@ -903,7 +1026,7 @@ final class MetadataEditorStore: ObservableObject {
                     }
                     let refreshed = MetadataEditorTarget(target: target, fingerprint: currentFingerprint, snapshot: snapshot)
                     loadedTargets.append(refreshed)
-                    propertyMaps[target.id] = refreshed.metadataConflictBaseline?.values
+                    propertyMaps[target.id] = refreshed.metadataConflictBaseline?.editorValues
                 } else {
                     propertyMaps[target.id] = try metadataPipeline.rawMetadataValueMap(for: target.url)
                     loadedTargets.append(target)
@@ -974,7 +1097,7 @@ struct MetadataEditorWindowView: View {
             }
         }
         .sheet(item: $utilityContext) { context in
-            MetadataTextUtilitiesSheet(store: store, fieldKeys: context.fieldKeys) {
+            MetadataTextUtilitiesSheet(store: store, rowIDs: context.rowIDs) {
                 utilityContext = nil
             }
         }
@@ -1036,14 +1159,14 @@ struct MetadataEditorWindowView: View {
         } else {
             MetadataEditorTable(
                 rows: store.rows,
-                selectedFieldKeys: $store.selectedFieldKeys,
+                selectedRowIDs: $store.selectedRowIDs,
                 onEditField: {
                     guard !store.isApplying else { return }
                     editorContext = store.makeEditFieldContext()
                 },
                 onDeleteField: { key in
                     guard !store.isApplying else { return }
-                    store.deleteField(named: key)
+                    store.deleteRows([key])
                 }
             )
             .disabled(store.isApplying)
@@ -1064,7 +1187,7 @@ struct MetadataEditorWindowView: View {
             Button("Edit Selected…") {
                 editorContext = store.makeEditFieldContext()
             }
-            .disabled(store.selectedFieldKeys.count != 1 || !store.isEditable || store.isApplying)
+            .disabled(store.selectedRowIDs.count != 1 || !store.isEditable || store.isApplying)
 
             Button("Add Field…") {
                 editorContext = store.makeAddFieldContext()
@@ -1074,12 +1197,12 @@ struct MetadataEditorWindowView: View {
             Button("Delete Field", role: .destructive) {
                 store.deleteSelectedField()
             }
-            .disabled(store.selectedFieldKeys.isEmpty || !store.isEditable || store.isApplying)
+            .disabled(!store.canDeleteSelectedRows || !store.isEditable || store.isApplying)
 
             Button("Utilities…") {
-                utilityContext = MetadataTextUtilitiesContext(fieldKeys: store.selectedFieldKeys)
+                utilityContext = MetadataTextUtilitiesContext(rowIDs: store.selectedTextRowIDs)
             }
-            .disabled(store.selectedFieldKeys.isEmpty || !store.isEditable || store.isApplying)
+            .disabled(store.selectedTextRowIDs.isEmpty || !store.isEditable || store.isApplying)
 
             Spacer()
 

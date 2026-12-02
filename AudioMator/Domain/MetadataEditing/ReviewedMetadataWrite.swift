@@ -84,6 +84,8 @@ nonisolated struct ReviewedMetadataWrite: Sendable {
     enum Intent: Sendable {
         case semantic(MetadataEditPayload)
         case raw(RawMetadataPatch)
+        case mp4Editor(native: [MetadataFieldKey: MetadataPatchValue], raw: RawMetadataPatch)
+        case mp4SemanticFields([MetadataFieldKey: MetadataPatchValue])
         case eraseAll
     }
 
@@ -113,7 +115,7 @@ nonisolated struct ReviewedMetadataWrite: Sendable {
         switch intent {
         case .semantic(let payload):
             return .semantic(payload.requestedFields)
-        case .raw:
+        case .raw, .mp4Editor, .mp4SemanticFields:
             return .rawValues
         case .eraseAll:
             return .eraseAll
@@ -128,6 +130,10 @@ nonisolated struct ReviewedMetadataWrite: Sendable {
             return projection.isNoOp
         case .raw(let patch):
             return patch.valuesToSet.isEmpty && patch.removingKeys.isEmpty
+        case .mp4Editor(let native, let raw):
+            return native.isEmpty && raw.valuesToSet.isEmpty && raw.removingKeys.isEmpty
+        case .mp4SemanticFields(let fields):
+            return fields.isEmpty
         case .eraseAll:
             return false
         }

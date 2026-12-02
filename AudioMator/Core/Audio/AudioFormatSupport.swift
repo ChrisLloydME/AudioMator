@@ -37,6 +37,12 @@ enum AudioFormatSupport {
     nonisolated static let readableExtensions: Set<String> = Set(orderedSupportedExtensions)
     nonisolated static let metadataWritableExtensions: Set<String> = Set(orderedWritableExtensions)
     nonisolated static let artworkWritableExtensions: Set<String> = Set(orderedArtworkWritableExtensions)
+    nonisolated static let mp4MetadataExtensions = Set(
+        TagLibMetadataManager.formatCapabilities
+            .filter { $0.identifier == "mp4" }
+            .flatMap(\.extensions)
+            .map { $0.lowercased() }
+    )
 
     nonisolated static func writableMetadataFields(for fileExtension: String) -> Set<MetadataFieldKey>? {
         guard let rawKeys = supportSnapshot.writableFieldKeysByExtension[fileExtension.lowercased()] else {

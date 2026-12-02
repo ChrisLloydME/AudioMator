@@ -13,10 +13,10 @@ enum MetadataFieldEditorMode: Equatable {
 enum MetadataFieldEmptyStartReason: Hashable {
     /// A new field: one blank element is offered as an explicit value slot.
     case newField
-    /// Selected files disagree or some files do not have the key. Saving must
+    /// Files matched by the row disagree or some of them do not have the key. Saving must
     /// replace them with an explicit list the user builds (no elements yet).
     case mixedSelection
-    /// Every selected file has the key with an empty array. Preserve it unless
+    /// Every file matched by the row has the key with an empty array. Preserve it unless
     /// the user adds an explicit value or deletes the field.
     case existingEmptyArray
 }
@@ -44,20 +44,42 @@ struct MetadataFieldEditorContext: Identifiable {
     var emptyStartReason: MetadataFieldEmptyStartReason?
 
     var targets: [MetadataEditorTarget] = []
+    var rowID: MetadataEditorRow.ID?
+    var requiresInspectorForPair = false
+    var isBlockedMixedCaseMP4Freeform = false
+
+    var isScopedToMatchingFiles: Bool {
+        !targets.isEmpty && targets.count < targetIDs.count
+    }
+
+    var mp4RawRule: MetadataEditorDraftKey.MP4RawRule? {
+        guard rowID?.format == "mp4", let key else { return nil }
+        return MetadataEditorDraftKey.mp4RawRule(for: key)
+    }
+
+    /// Submit the selected field before projecting a key for the date picker.
+    /// On MP4, Content Group previews as GROUPING, which is also the registry
+    /// key of the separate Grouping field.
+    func fieldKeyForSubmission(input: String, selectedMappingKey: String?) -> String {
+        guard mode == .add else { return key ?? "" }
+        let resolved = selectedMappingKey ?? MetadataFieldSuggestion.resolvedKey(for: input)
+        let dateTitle = MetadataFieldGuide.displayName(for: .standaloneDate)
+        let selectsDate = selectedMappingKey == "STANDALONEDATE"
+            || (input != "DATE" && input.localizedCaseInsensitiveCompare(dateTitle) == .orderedSame)
+        return MetadataDatePickerEligibilityResolver.rawKeyForNewField(
+            resolved, selectedDateSuggestion: selectsDate, targets: targets
+        )
+    }
 
     func resolvedWriteKey(input: String, selectedMappingKey: String?) -> String {
-        switch mode {
-        case .edit:
-            return key ?? ""
-        case .add:
-            let resolved = selectedMappingKey ?? MetadataFieldSuggestion.resolvedKey(for: input)
-            let dateTitle = MetadataFieldGuide.displayName(for: .standaloneDate)
-            let selectsDate = selectedMappingKey == "STANDALONEDATE"
-                || (input != "DATE" && input.localizedCaseInsensitiveCompare(dateTitle) == .orderedSame)
-            return MetadataDatePickerEligibilityResolver.rawKeyForNewField(
-                resolved, selectedDateSuggestion: selectsDate, targets: targets
-            )
+        let key = fieldKeyForSubmission(input: input, selectedMappingKey: selectedMappingKey)
+        if mode == .add, !targets.isEmpty,
+           targets.allSatisfy(\.isMP4EditorTarget),
+           let field = MetadataFieldRegistry.schema(forPropertyMapKey: key)?.key,
+           let mp4Key = MetadataEditorDraftKey.canonicalMP4PropertyMapKey(for: field) {
+            return mp4Key
         }
+        return key
     }
 
     var id: String {
@@ -65,7 +87,7 @@ struct MetadataFieldEditorContext: Identifiable {
         case .add:
             return "add:\(presentationID.rawValue.uuidString)"
         case .edit:
-            return "edit:\(presentationID.rawValue.uuidString):\(key ?? "")"
+            return "edit:\(presentationID.rawValue.uuidString):\(rowID?.format ?? ""):\(key ?? "")"
         }
     }
 }
@@ -204,4 +226,12 @@ enum MetadataFieldCommitRejection: Equatable {
     case emptyKey
     /// The presentation or draft generation changed since the sheet opened.
     case staleDraft
+    case mp4GroupingRequiresInspector
+    case mp4PairedTotalRequiresCombinedNumber(MetadataFieldKey)
+    case mp4LegacyNumberingRequiresInspector
+    case invalidNativeValue(MetadataFieldKey)
+    case invalidMP4RawValue(MetadataEditorDraftKey.MP4RawRule)
+    case mp4MixedCaseFreeformBlocked(atomKey: String)
+    case mp4SemanticWriteCannotPreserveWhitespace(MetadataFieldKey)
+    case mp4CannotCombineCollidingEditWithRawKeys([String])
 }

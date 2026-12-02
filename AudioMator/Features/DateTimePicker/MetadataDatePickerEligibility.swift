@@ -73,6 +73,30 @@ nonisolated enum MetadataDatePickerEligibilityResolver {
         targets: [MetadataEditorTarget]
     ) -> MetadataDatePickerEligibility? {
         guard !targets.isEmpty else { return nil }
+        if let storage = MetadataEditorDraftKey.MP4StorageKey(draftKey: rawKey) {
+            guard storage.field == .year || storage.field == .standaloneDate else { return nil }
+            var formats: [MetadataDateDestinationFormat] = []
+            formats.reserveCapacity(targets.count)
+            for target in targets {
+                guard !target.requiresMetadataRefresh, target.isMP4EditorTarget,
+                      let format = destinationFormat(
+                          for: storage.field,
+                          fileExtension: target.url.pathExtension,
+                          structured: target.metadataConflictBaseline?.structured
+                      ) else {
+                    return nil
+                }
+                formats.append(format)
+            }
+            guard let intersected = MetadataDateDestinationFormat.intersect(formats) else {
+                return nil
+            }
+            return MetadataDatePickerEligibility(
+                fieldKey: storage.field,
+                destinationFormat: intersected,
+                effectiveRawKey: storage.atomKey
+            )
+        }
         let normalizedKey = MetadataFieldRegistry.normalizePropertyMapKey(rawKey)
         guard !normalizedKey.isEmpty, !normalizedKey.contains(":") else { return nil }
 

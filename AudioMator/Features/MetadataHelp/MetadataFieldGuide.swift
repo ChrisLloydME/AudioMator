@@ -132,6 +132,12 @@ nonisolated enum MetadataFieldGuide {
             if owners.count > 1 { return displayName(for: .year) + " / " + displayName(for: .standaloneDate) }
             if owners.contains(.standaloneDate) { return displayName(for: .standaloneDate) }
         }
+        if normalized == "GROUPING", !fileExtensions.isEmpty {
+            let mp4Extensions: Set<String> = ["m4a", "mp4", "m4b", "m4r", "m4p", "m4v", "3g2"]
+            let owners = Set(fileExtensions.map { mp4Extensions.contains($0.lowercased()) ? MetadataFieldKey.contentGroup : .grouping })
+            if owners.count > 1 { return displayName(for: .contentGroup) + " / " + displayName(for: .grouping) }
+            if owners.contains(.contentGroup) { return displayName(for: .contentGroup) }
+        }
         guard let schema = MetadataFieldRegistry.schema(forPropertyMapKey: normalized) else { return key }
         let name = displayName(for: schema.key)
         if let colon = key.firstIndex(of: ":"), schema.isRoleQualified || schema.key == .comment || schema.key == .lyrics {
@@ -401,7 +407,7 @@ nonisolated enum MetadataFieldGuide {
         ],
         formatNote: String(localized: "Apple’s AVFoundation documentation leaves the native MP4 purd syntax unspecified; store files and tools vary in practice (for example, space-separated date-time strings or ISO 8601 UTC). Conventions for text tags and native MP4 purd do not govern each other."),
         editingSummary: String(localized: "Edit in Metadata Editor only—this field is not an Inspector row and stays separate from all release and recording date fields."),
-        pickerAvailabilityNote: String(localized: "Choose Date… appears only for raw ITUNESPURCHASEDATE when every selected file uses ID3v2.4, Vorbis comments, or APEv2. It does not appear for MP4/M4A—where raw ITUNESPURCHASEDATE writes a separate freeform atom rather than native purd—or for existing ID3v2.3 tags, custom keys, or mixed selections with an ineligible file."),
+        pickerAvailabilityNote: String(localized: "Choose Date… is available on a raw ITUNESPURCHASEDATE row when its files use ID3v2.4, Vorbis comments, or APEv2. For MP4/M4A, use the native iTunes Purchase Date (purd) row and enter the value directly. Any pre-existing legacy text row stays separate."),
         pickerTimeFormat: .utcTextOnly
     )
 }

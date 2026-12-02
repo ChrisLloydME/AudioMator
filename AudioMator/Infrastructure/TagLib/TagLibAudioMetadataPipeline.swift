@@ -145,6 +145,47 @@ struct TagLibAudioMetadataPipeline: AudioMetadataPipeline {
         }
     }
 
+    nonisolated func writeMP4EditorPatch(
+        _ fields: [MetadataFieldKey: MetadataPatchValue],
+        raw: RawMetadataPatch,
+        to url: URL,
+        expectedVersion: MetadataFileVersion
+    ) throws -> AudioMetadataWriteResult {
+        try Self.interpretingWrite {
+            try TagLibMetadataManager.applyMP4MetadataEditorPatch(
+                fields, raw: raw, to: url, expectedVersion: expectedVersion
+            )
+        }
+    }
+
+    nonisolated func writeMP4SemanticPatch(
+        _ fields: [MetadataFieldKey: MetadataPatchValue],
+        to url: URL,
+        expectedVersion: MetadataFileVersion
+    ) throws -> AudioMetadataWriteResult {
+        var patchFields = fields
+        let explicitAdvisory: ExplicitAdvisory?
+        if let advisoryValue = patchFields.removeValue(forKey: .explicitContent) {
+            switch advisoryValue {
+            case .integer(0): explicitAdvisory = .notExplicit
+            case .integer(1): explicitAdvisory = .explicit
+            case .integer(2): explicitAdvisory = .clean
+            case .remove: explicitAdvisory = .unspecified
+            default:
+                throw CocoaError(.featureUnsupported)
+            }
+        } else {
+            explicitAdvisory = nil
+        }
+        return try Self.interpretingWrite {
+            try TagLibMetadataManager.applyMetadataPatch(
+                MetadataPatch(fields: patchFields, explicitAdvisory: explicitAdvisory),
+                to: url,
+                expectedVersion: expectedVersion
+            )
+        }
+    }
+
     nonisolated func eraseAllMetadata(
         at url: URL,
         expectedVersion: MetadataFileVersion?
@@ -239,6 +280,33 @@ struct TagLibAudioMetadataPipeline: AudioMetadataPipeline {
             return MetadataWriteProjection(
                 validation: .executable,
                 isEncoderNoOp: patch.valuesToSet.isEmpty && patch.removingKeys.isEmpty
+            )
+
+        case .mp4Editor(let fields, _):
+            guard extensionIsWritable,
+                  TagLibMetadataManager.capability(forExtension: fileExtension)?.identifier == "mp4" else {
+                return MetadataWriteProjection(
+                    validation: .rejected(String(localized: "These native fields require a writable MP4 file."))
+                )
+            }
+            return MetadataWriteProjection(
+                requestedFields: Set(fields.keys),
+                effectiveFields: Set(fields.keys),
+                validation: .executable
+            )
+
+        case .mp4SemanticFields(let fields):
+            guard extensionIsWritable,
+                  TagLibMetadataManager.capability(forExtension: fileExtension)?.identifier == "mp4" else {
+                return MetadataWriteProjection(
+                    validation: .rejected(String(localized: "These native fields require a writable MP4 file."))
+                )
+            }
+            return MetadataWriteProjection(
+                requestedFields: Set(fields.keys),
+                effectiveFields: Set(fields.keys),
+                validation: .executable,
+                isEncoderNoOp: fields.isEmpty
             )
 
         case .eraseAll:

@@ -15,6 +15,10 @@ struct MetadataTextUtilityPreviewRow: Identifiable, Hashable {
         "\(targetID.uuidString):\(fieldKey)"
     }
 
+    var displayFieldKey: String {
+        MetadataEditorDraftKey.storageKey(for: fieldKey)
+    }
+
     var changed: Bool {
         beforeValues != afterValues
     }
@@ -61,4 +65,6 @@ enum MetadataTextUtilityApplyOutcome: Equatable {
     case stale
     /// No ready editable session is available.
     case unavailable
+    /// The transformed values cannot be saved atomically by the file's write path.
+    case rejected(String)
 }

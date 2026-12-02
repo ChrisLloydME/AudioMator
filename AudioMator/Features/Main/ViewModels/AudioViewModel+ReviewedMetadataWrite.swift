@@ -223,7 +223,7 @@ extension AudioViewModel {
                         pipeline: pipeline,
                         url: url
                     )
-                case .raw(let patch):
+                case .raw:
                     // The resolver validates file identity and audio continuity,
                     // then merges the captured raw draft under the configured
                     // policy. The frozen exact delta is used only on the
@@ -231,7 +231,6 @@ extension AudioViewModel {
                     guard let rawDraft = draft.rawDraft else {
                         throw CocoaError(.featureUnsupported)
                     }
-                    _ = patch
                     return try MetadataConflictResolver.writeRawMetadata(
                         rawDraft,
                         original: draft.baseline,
@@ -241,7 +240,7 @@ extension AudioViewModel {
                         pipeline: pipeline,
                         url: url
                     )
-                case .eraseAll:
+                case .mp4Editor, .mp4SemanticFields, .eraseAll:
                     throw CocoaError(.featureUnsupported)
                 }
             }
@@ -259,6 +258,14 @@ extension AudioViewModel {
                     patch,
                     to: url,
                     expectedVersion: target.version
+                )
+            case .mp4Editor(let fields, let raw):
+                return try pipeline.writeMP4EditorPatch(
+                    fields, raw: raw, to: url, expectedVersion: target.version
+                )
+            case .mp4SemanticFields(let fields):
+                return try pipeline.writeMP4SemanticPatch(
+                    fields, to: url, expectedVersion: target.version
                 )
             case .eraseAll:
                 return try pipeline.eraseAllMetadataReviewed(
@@ -310,14 +317,18 @@ extension AudioViewModel {
             switch write.intent {
             case .semantic(let payload):
                 affectedLabels = payload.requestedFields.map { MetadataFieldGuide.displayName(for: $0) }
-            case .raw(let patch):
+            case .raw(let patch), .mp4Editor(_, let patch):
                 let keys = Array(Set(patch.valuesToSet.keys).union(patch.removingKeys))
-                affectedLabels = keys.map {
+                affectedLabels = write.projection.requestedFields.map {
+                    MetadataFieldGuide.displayName(for: $0)
+                } + keys.map {
                     MetadataFieldGuide.displayName(
                         forRawKey: $0,
                         fileExtensions: [target.url.pathExtension]
                     )
                 }
+            case .mp4SemanticFields(let fields):
+                affectedLabels = fields.keys.map { MetadataFieldGuide.displayName(for: $0) }
             case .eraseAll:
                 affectedLabels = []
             }

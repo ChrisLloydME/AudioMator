@@ -820,6 +820,7 @@ final class MetadataEditorStore: ObservableObject {
                 original: originalPropertyMaps[target.id] ?? [:],
                 submitted: candidateDrafts[target.id] ?? [:],
                 mp4EditorFieldKeys: target.mp4EditorFieldKeys,
+                reviewedMP4Atoms: target.metadataConflictBaseline?.structured.mp4Atoms,
                 requiresInspectorForPair: { target.requiresInspectorForMP4Pair($0) }
             )
             if case .rejected(let rejection) = plan {
@@ -939,10 +940,11 @@ final class MetadataEditorStore: ObservableObject {
                 original: originalPropertyMaps[target.id] ?? [:],
                 submitted: candidateDrafts[target.id] ?? [:],
                 mp4EditorFieldKeys: target.mp4EditorFieldKeys,
+                reviewedMP4Atoms: target.metadataConflictBaseline?.structured.mp4Atoms,
                 requiresInspectorForPair: { target.requiresInspectorForMP4Pair($0) }
             )
             if case .rejected(let rejection) = plan {
-                return .rejected(Self.textUtilityRejectionMessage(rejection, fileExtension: target.url.pathExtension))
+                return .rejected(Self.textUtilityRejectionMessage(rejection, target: target))
             }
         }
 
@@ -953,7 +955,7 @@ final class MetadataEditorStore: ObservableObject {
 
     private static func textUtilityRejectionMessage(
         _ rejection: MetadataEditorDraftKey.MP4WriteRejection,
-        fileExtension: String
+        target: MetadataEditorTarget
     ) -> String {
         switch rejection {
         case .mixedCaseCollidingFreeformUnavailable(let atomKey):
@@ -966,7 +968,7 @@ final class MetadataEditorStore: ObservableObject {
             return String(localized: "This transform produces an empty or unsupported value for \(name).")
         case .cannotCombineCollidingFieldWithRawEdit(let keys):
             let labels = ListFormatter.localizedString(byJoining: keys.map {
-                MetadataFieldGuide.displayName(forRawKey: $0, fileExtensions: [fileExtension])
+                MetadataEditorDraftRows.displayName(for: $0, targets: [target])
             })
             return String(localized: "On this MP4 file, changes to Year/Date or Content Group/Grouping can’t be saved in the same step as \(labels).")
         case .invalidDraftKey:

@@ -267,6 +267,7 @@ nonisolated enum MetadataEditorDraftKey {
         original: RawMetadataValueMap,
         submitted: RawMetadataValueMap,
         mp4EditorFieldKeys: [String: MetadataFieldKey],
+        reviewedMP4Atoms: [StructuredMP4Atom]?,
         requiresInspectorForPair: (String) -> Bool
     ) -> MP4WritePlanResult {
         let changedValues = submitted.filter { original[$0.key] != $0.value }
@@ -275,6 +276,7 @@ nonisolated enum MetadataEditorDraftKey {
         guard !allChangedKeys.isEmpty else { return .unchanged }
 
         var nativeFields: [MetadataFieldKey: MetadataPatchValue] = [:]
+        var nativeFieldDraftKeys: [MetadataFieldKey: String] = [:]
         var storageChanges: [MP4StorageKey: [String]?] = [:]
         var rawValuesToSet: [String: [String]] = [:]
         var rawRemovingKeys: Set<String> = []
@@ -288,6 +290,7 @@ nonisolated enum MetadataEditorDraftKey {
                     switch strictSemanticPatchValue(for: field, values: afterValues) {
                     case .success(let patchValue):
                         nativeFields[field] = patchValue
+                        nativeFieldDraftKeys[field] = key
                     case .failure(let rejection):
                         return .rejected(rejection)
                     }
@@ -344,7 +347,20 @@ nonisolated enum MetadataEditorDraftKey {
         // and applyMP4MetadataEditorPatch only accepts the 15 editableMP4Fields.
         // Route colliding edits through version-guarded applyMetadataPatch so
         // native atoms and sibling iTunes freeforms stay strictly independent.
-        var semanticFields = nativeFields
+        var semanticFields: [MetadataFieldKey: MetadataPatchValue] = [:]
+        var incompatibleKeys: [String] = []
+        for field in nativeFields.keys.sorted(by: { $0.rawValue < $1.rawValue }) {
+            let draftKey = nativeFieldDraftKeys[field] ?? field.rawValue
+            if canSafelyPromoteMP4FieldToSemanticWrite(
+                field,
+                rawKey: nil,
+                reviewedMP4Atoms: reviewedMP4Atoms
+            ) {
+                semanticFields[field] = nativeFields[field]
+            } else {
+                incompatibleKeys.append(draftKey)
+            }
+        }
         for storage in storageChanges.keys.sorted(by: { $0.atomKey < $1.atomKey }) {
             let afterValues = storageChanges[storage] ?? nil
             if storage.isMixedCaseFreeform {
@@ -358,7 +374,6 @@ nonisolated enum MetadataEditorDraftKey {
             }
         }
 
-        var incompatibleKeys: [String] = []
         let nativeEditorFieldSet = Set(mp4EditorFieldKeys.values)
         for rawKey in Set(rawValuesToSet.keys).union(rawRemovingKeys).sorted() {
             let rawValues = rawValuesToSet[rawKey]
@@ -366,6 +381,7 @@ nonisolated enum MetadataEditorDraftKey {
                 rawKey: rawKey,
                 values: rawValues,
                 nativeEditorFields: nativeEditorFieldSet,
+                reviewedMP4Atoms: reviewedMP4Atoms,
                 requiresInspectorForPair: requiresInspectorForPair
             ) {
             case .converted(let entries):
@@ -438,6 +454,68 @@ nonisolated enum MetadataEditorDraftKey {
         case unsupported
     }
 
+    /// Verifies that promoting `field` into `applyMetadataPatch` will target the
+    /// exact same MP4 atom as the standalone raw/editor route without deleting,
+    /// migrating, or duplicating any untouched iTunes freeform atom in the
+    /// reviewed file.
+    private static func canSafelyPromoteMP4FieldToSemanticWrite(
+        _ field: MetadataFieldKey,
+        rawKey: String?,
+        reviewedMP4Atoms: [StructuredMP4Atom]?
+    ) -> Bool {
+        guard let reviewedMP4Atoms,
+              let schema = MetadataFieldRegistry.schema(for: field),
+              let writeTarget = schema.writeTarget(for: MetadataNativeFamily.mp4) else {
+            return false
+        }
+
+        var candidateDescriptions = Set(schema.propertyMapKeys.map { $0.uppercased() })
+        if let rawKey {
+            candidateDescriptions.insert(rawKey.uppercased())
+        }
+        if let canonicalKey = canonicalMP4PropertyMapKey(for: field) {
+            candidateDescriptions.insert(canonicalKey.uppercased())
+        }
+        if writeTarget.storage == .mp4Freeform {
+            candidateDescriptions.insert(writeTarget.nativeIdentity.uppercased())
+        }
+        for mapping in schema.mappings where mapping.format == .mp4 && mapping.storageKind == .mp4Freeform {
+            for mappedKey in mapping.keys {
+                let stripped = mappedKey.hasPrefix(MP4StorageKey.iTunesFreeformPrefix)
+                    ? String(mappedKey.dropFirst(MP4StorageKey.iTunesFreeformPrefix.count))
+                    : mappedKey
+                candidateDescriptions.insert(stripped.uppercased())
+            }
+        }
+
+        let prefix = MP4StorageKey.iTunesFreeformPrefix
+        let lowercasePrefix = prefix.lowercased()
+        let matchingFreeforms = reviewedMP4Atoms.filter { atom in
+            guard !atom.remove else { return false }
+            let description: String
+            if atom.key.lowercased().hasPrefix(lowercasePrefix) {
+                description = String(atom.key.dropFirst(prefix.count))
+            } else if let freeformDescription = atom.freeformDescription {
+                description = freeformDescription
+            } else {
+                return false
+            }
+            return candidateDescriptions.contains(description.uppercased())
+        }
+
+        if writeTarget.storage == .mp4Freeform {
+            let expectedAtomKey = MP4StorageKey.iTunesFreeformPrefix + writeTarget.nativeIdentity
+            // Every existing freeform for this field must match the exact
+            // case-sensitive target atom key; mixed-case or alternate spellings
+            // would either duplicate on edit or fail verification on remove.
+            return matchingFreeforms.allSatisfy { $0.key == expectedAtomKey }
+        }
+        // Native 4-char MP4 atoms: semantic applyMetadataPatch cleans up/migrates
+        // freeform aliases (e.g. F(TITLE) alongside ©nam, or F(LABEL) alongside
+        // ©pub). Promote only when no freeform alias exists for this field.
+        return matchingFreeforms.isEmpty
+    }
+
     /// Converts standard canonical MP4 raw PropertyMap edits (including paired
     /// `TRACKNUMBER`/`DISCNUMBER` and verified canonical writable fields) into
     /// semantic `MetadataPatch` entries when a colliding `Year`/`Date` or
@@ -446,12 +524,17 @@ nonisolated enum MetadataEditorDraftKey {
         rawKey: String,
         values: [String]?,
         nativeEditorFields: Set<MetadataFieldKey>,
+        reviewedMP4Atoms: [StructuredMP4Atom]?,
         requiresInspectorForPair: (String) -> Bool
     ) -> SemanticConversionResult {
         if rawKey == "TRACKNUMBER" || rawKey == "DISCNUMBER" {
             guard !requiresInspectorForPair(rawKey) else { return .unsupported }
             let numberField: MetadataFieldKey = rawKey == "TRACKNUMBER" ? .track : .disc
             let totalField: MetadataFieldKey = rawKey == "TRACKNUMBER" ? .trackTotal : .discTotal
+            guard canSafelyPromoteMP4FieldToSemanticWrite(numberField, rawKey: rawKey, reviewedMP4Atoms: reviewedMP4Atoms),
+                  canSafelyPromoteMP4FieldToSemanticWrite(totalField, rawKey: nil, reviewedMP4Atoms: reviewedMP4Atoms) else {
+                return .unsupported
+            }
             guard let values else {
                 return .converted([(numberField, .remove), (totalField, .remove)])
             }
@@ -480,10 +563,12 @@ nonisolated enum MetadataEditorDraftKey {
         }
 
         // Only keys whose raw MP4 PropertyMap destination matches the package's
-        // canonical MP4 semantic writeTarget may be converted losslessly.
+        // canonical MP4 semantic writeTarget AND whose reviewed file has no
+        // conflicting/mixed-case freeform atom may be converted losslessly.
         guard rawKey != "PODCAST",
               canBatchFillMP4RawKey(rawKey, nativeEditorFields: nativeEditorFields),
-              let field = MetadataFieldRegistry.schema(forPropertyMapKey: rawKey)?.key else {
+              let field = MetadataFieldRegistry.schema(forPropertyMapKey: rawKey)?.key,
+              canSafelyPromoteMP4FieldToSemanticWrite(field, rawKey: rawKey, reviewedMP4Atoms: reviewedMP4Atoms) else {
             return .unsupported
         }
         switch strictSemanticPatchValue(for: field, values: values) {

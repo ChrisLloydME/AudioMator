@@ -345,9 +345,8 @@ struct MetadataFieldEntrySheet: View {
             let name = MetadataFieldGuide.displayName(for: field)
             return String(localized: "Saving \(name) on this MP4 file can’t preserve leading or trailing spaces. Remove the extra spaces to save this value.")
         case .mp4CannotCombineCollidingEditWithRawKeys(let keys):
-            let ext = context.targets.first?.url.pathExtension ?? "m4a"
             let labels = ListFormatter.localizedString(byJoining: keys.map {
-                MetadataFieldGuide.displayName(forRawKey: $0, fileExtensions: [ext])
+                MetadataEditorDraftRows.displayName(for: $0, targets: context.targets)
             })
             return String(localized: "On this MP4 file, changes to Year/Date or Content Group/Grouping can’t be saved in the same step as \(labels). Save one change first, then apply the other.")
         }

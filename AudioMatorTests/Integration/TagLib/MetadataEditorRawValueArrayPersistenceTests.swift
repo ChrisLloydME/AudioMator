@@ -1846,6 +1846,267 @@ nonisolated final class MetadataEditorRawValueArrayPersistenceTests: XCTestCase 
         XCTAssertEqual(atoms.first { $0.key == "tmpo" }?.value, "128")
     }
 
+    @MainActor
+    func testMP4SemanticPromotionBlocksTitleEditWhenTitleFreeformExists() async throws {
+        let yearDraftKey = MetadataEditorDraftKey.MP4StorageKey.year.draftKey
+        let titleRowID = MetadataEditorRow.ID(key: "TITLE", format: nil)
+
+        // Case 1: Standalone Date (no Year) with both ©nam and ----:com.apple.iTunes:TITLE.
+        let url = try makeDisposableFixture("m4a")
+        _ = try TagLibMetadataManager.applyMetadataPatch(
+            .init(fields: [.year: .remove, .standaloneDate: .text("2008-03-04"), .title: .text("Native Title")]),
+            to: url
+        )
+        try TagLibMetadataManager.writeStructuredMetadataWithVerification(
+            .init(mp4Atoms: [.init(key: "----:com.apple.iTunes:TITLE", type: "stringList", value: "Freeform Title", values: ["Freeform Title"])]),
+            to: url
+        )
+
+        // Editing Title alone updates ©nam and preserves ----:com.apple.iTunes:TITLE.
+        do {
+            let file = try await pipeline.loadAudioFile(at: url, id: UUID())
+            let store = MetadataEditorStore(metadataPipeline: pipeline)
+            store.present(targetFiles: [file])
+            try await waitUntilLoaded(store)
+
+            store.selectedRowIDs = [titleRowID]
+            let titleEdit = try XCTUnwrap(store.makeEditFieldContext())
+            XCTAssertEqual(titleEdit.values, ["Native Title"])
+            XCTAssertEqual(store.commitFieldEntry(titleEdit, typedKey: "", values: ["Updated Native Title"]), .applied)
+            try await save(store, files: [file])
+
+            let atoms = try TagLibMetadataManager.readSnapshot(from: url).structured.mp4Atoms
+            XCTAssertEqual(atoms.first { $0.key == "©nam" }?.value, "Updated Native Title")
+            XCTAssertEqual(atoms.first { $0.key == "----:com.apple.iTunes:TITLE" }?.value, "Freeform Title")
+            XCTAssertEqual(atoms.first { $0.key == "----:com.apple.iTunes:DATE" }?.value, "2008-03-04")
+            XCTAssertNil(atoms.first { $0.key == "©day" })
+        }
+
+        // Adding Year first, then editing Title (or applying Text Utilities) is rejected before Done,
+        // preserving the draft and both Title atoms on disk.
+        do {
+            let file = try await pipeline.loadAudioFile(at: url, id: UUID())
+            let store = MetadataEditorStore(metadataPipeline: pipeline)
+            store.present(targetFiles: [file])
+            try await waitUntilLoaded(store)
+
+            XCTAssertEqual(store.addField(key: "YEAR", values: ["2042"]), .applied)
+            store.selectedRowIDs = [titleRowID]
+            let titleEdit = try XCTUnwrap(store.makeEditFieldContext())
+            XCTAssertEqual(
+                store.commitFieldEntry(titleEdit, typedKey: "", values: ["Combined Title"]),
+                .rejected(.mp4CannotCombineCollidingEditWithRawKeys(["TITLE"]))
+            )
+            XCTAssertEqual(store.draftPropertyMaps[file.id]?[yearDraftKey], ["2042"])
+            XCTAssertEqual(store.draftPropertyMaps[file.id]?["TITLE"], ["Updated Native Title"])
+
+            let preview = try XCTUnwrap(store.makeTextUtilityPreview(
+                pipeline: TextEditPipeline(steps: [.transformCase(.uppercase)]),
+                rowIDs: [titleRowID]
+            ))
+            if case .rejected = store.applyTextUtilityPreview(preview) {
+                XCTAssertEqual(store.draftPropertyMaps[file.id]?["TITLE"], ["Updated Native Title"])
+            } else {
+                XCTFail("Expected Text Utilities edit on Title with coexisting F(TITLE) + Year to be rejected")
+            }
+
+            // Saving the preceding Year-only draft succeeds and keeps both Title atoms untouched.
+            try await save(store, files: [file])
+            let atoms = try TagLibMetadataManager.readSnapshot(from: url).structured.mp4Atoms
+            XCTAssertEqual(atoms.first { $0.key == "©day" }?.value, "2042")
+            XCTAssertEqual(atoms.first { $0.key == "----:com.apple.iTunes:DATE" }?.value, "2008-03-04")
+            XCTAssertEqual(atoms.first { $0.key == "©nam" }?.value, "Updated Native Title")
+            XCTAssertEqual(atoms.first { $0.key == "----:com.apple.iTunes:TITLE" }?.value, "Freeform Title")
+        }
+
+        // Reverse order (Title edit first, then Add Year) is also rejected before Done.
+        do {
+            let reverseURL = try makeDisposableFixture("m4a")
+            _ = try TagLibMetadataManager.applyMetadataPatch(
+                .init(fields: [.year: .remove, .standaloneDate: .text("2008-03-04"), .title: .text("Native Title")]),
+                to: reverseURL
+            )
+            try TagLibMetadataManager.writeStructuredMetadataWithVerification(
+                .init(mp4Atoms: [.init(key: "----:com.apple.iTunes:TITLE", type: "stringList", value: "Freeform Title", values: ["Freeform Title"])]),
+                to: reverseURL
+            )
+            let file = try await pipeline.loadAudioFile(at: reverseURL, id: UUID())
+            let store = MetadataEditorStore(metadataPipeline: pipeline)
+            store.present(targetFiles: [file])
+            try await waitUntilLoaded(store)
+
+            store.selectedRowIDs = [titleRowID]
+            let titleEdit = try XCTUnwrap(store.makeEditFieldContext())
+            XCTAssertEqual(store.commitFieldEntry(titleEdit, typedKey: "", values: ["First Title Edit"]), .applied)
+            XCTAssertEqual(
+                store.addField(key: "YEAR", values: ["2042"]),
+                .rejected(.mp4CannotCombineCollidingEditWithRawKeys(["TITLE"]))
+            )
+            XCTAssertNil(store.draftPropertyMaps[file.id]?[yearDraftKey])
+            XCTAssertEqual(store.draftPropertyMaps[file.id]?["TITLE"], ["First Title Edit"])
+
+            try await save(store, files: [file])
+            let atoms = try TagLibMetadataManager.readSnapshot(from: reverseURL).structured.mp4Atoms
+            XCTAssertEqual(atoms.first { $0.key == "©nam" }?.value, "First Title Edit")
+            XCTAssertEqual(atoms.first { $0.key == "----:com.apple.iTunes:TITLE" }?.value, "Freeform Title")
+            XCTAssertNil(atoms.first { $0.key == "©day" })
+        }
+
+        // Case 2: Freeform-only TITLE (no ©nam) with standalone Date (no Year) must not silently migrate to ©nam.
+        do {
+            let freeformOnlyURL = try makeDisposableFixture("m4a")
+            _ = try TagLibMetadataManager.applyMetadataPatch(
+                .init(fields: [.year: .remove, .title: .remove, .standaloneDate: .text("2008-03-04")]),
+                to: freeformOnlyURL
+            )
+            try TagLibMetadataManager.writeStructuredMetadataWithVerification(
+                .init(mp4Atoms: [.init(key: "----:com.apple.iTunes:TITLE", type: "stringList", value: "Only Freeform Title", values: ["Only Freeform Title"])]),
+                to: freeformOnlyURL
+            )
+            let file = try await pipeline.loadAudioFile(at: freeformOnlyURL, id: UUID())
+            let store = MetadataEditorStore(metadataPipeline: pipeline)
+            store.present(targetFiles: [file])
+            try await waitUntilLoaded(store)
+
+            XCTAssertEqual(store.addField(key: "YEAR", values: ["2042"]), .applied)
+            store.selectedRowIDs = [titleRowID]
+            let titleEdit = try XCTUnwrap(store.makeEditFieldContext())
+            XCTAssertEqual(
+                store.commitFieldEntry(titleEdit, typedKey: "", values: ["Migrated Title"]),
+                .rejected(.mp4CannotCombineCollidingEditWithRawKeys(["TITLE"]))
+            )
+            let atoms = try TagLibMetadataManager.readSnapshot(from: freeformOnlyURL).structured.mp4Atoms
+            XCTAssertNil(atoms.first { $0.key == "©nam" })
+            XCTAssertEqual(atoms.first { $0.key == "----:com.apple.iTunes:TITLE" }?.value, "Only Freeform Title")
+        }
+    }
+
+    @MainActor
+    func testMP4SemanticPromotionBlocksMixedCaseMediaAndLegacyNativeFreeforms() async throws {
+        let yearDraftKey = MetadataEditorDraftKey.MP4StorageKey.year.draftKey
+        let mediaRowID = MetadataEditorRow.ID(key: "MEDIA", format: nil)
+
+        // Case 1: Mixed-case ----:com.apple.iTunes:Media with standalone Date (no Year).
+        do {
+            let url = try makeDisposableFixture("m4a")
+            _ = try TagLibMetadataManager.applyMetadataPatch(
+                .init(fields: [.year: .remove, .standaloneDate: .text("2008-03-04"), .mediaType: .remove]),
+                to: url
+            )
+            try TagLibMetadataManager.writeStructuredMetadataWithVerification(
+                .init(mp4Atoms: [.init(key: "----:com.apple.iTunes:Media", type: "stringList", value: "CD", values: ["CD"])]),
+                to: url
+            )
+
+            // Standalone Media edit updates the exact mixed-case atom in place.
+            let standaloneFile = try await pipeline.loadAudioFile(at: url, id: UUID())
+            let standaloneStore = MetadataEditorStore(metadataPipeline: pipeline)
+            standaloneStore.present(targetFiles: [standaloneFile])
+            try await waitUntilLoaded(standaloneStore)
+
+            standaloneStore.selectedRowIDs = [mediaRowID]
+            let mediaEdit = try XCTUnwrap(standaloneStore.makeEditFieldContext())
+            XCTAssertEqual(mediaEdit.values, ["CD"])
+            XCTAssertEqual(standaloneStore.commitFieldEntry(mediaEdit, typedKey: "", values: ["Vinyl"]), .applied)
+            try await save(standaloneStore, files: [standaloneFile])
+
+            let afterStandalone = try TagLibMetadataManager.readSnapshot(from: url).structured.mp4Atoms
+            XCTAssertEqual(afterStandalone.filter { $0.key.lowercased() == "----:com.apple.itunes:media" }.map(\.key), ["----:com.apple.iTunes:Media"])
+            XCTAssertEqual(afterStandalone.first { $0.key == "----:com.apple.iTunes:Media" }?.value, "Vinyl")
+
+            // Combined Year + Media edit is rejected before Done, never duplicating uppercase MEDIA.
+            let combinedFile = try await pipeline.loadAudioFile(at: url, id: UUID())
+            let combinedStore = MetadataEditorStore(metadataPipeline: pipeline)
+            combinedStore.present(targetFiles: [combinedFile])
+            try await waitUntilLoaded(combinedStore)
+
+            XCTAssertEqual(combinedStore.addField(key: "YEAR", values: ["2042"]), .applied)
+            combinedStore.selectedRowIDs = [mediaRowID]
+            let combinedEdit = try XCTUnwrap(combinedStore.makeEditFieldContext())
+            XCTAssertEqual(
+                combinedStore.commitFieldEntry(combinedEdit, typedKey: "", values: ["Tape"]),
+                .rejected(.mp4CannotCombineCollidingEditWithRawKeys(["MEDIA"]))
+            )
+            XCTAssertEqual(combinedStore.draftPropertyMaps[combinedFile.id]?[yearDraftKey], ["2042"])
+            XCTAssertEqual(combinedStore.draftPropertyMaps[combinedFile.id]?["MEDIA"], ["Vinyl"])
+
+            // Saving the preceding Year-only draft succeeds and preserves exact mixed-case Media.
+            try await save(combinedStore, files: [combinedFile])
+            let afterYear = try TagLibMetadataManager.readSnapshot(from: url).structured.mp4Atoms
+            XCTAssertEqual(afterYear.first { $0.key == "©day" }?.value, "2042")
+            XCTAssertEqual(afterYear.first { $0.key == "----:com.apple.iTunes:DATE" }?.value, "2008-03-04")
+            XCTAssertEqual(afterYear.filter { $0.key.lowercased() == "----:com.apple.itunes:media" }.map(\.key), ["----:com.apple.iTunes:Media"])
+            XCTAssertEqual(afterYear.first { $0.key == "----:com.apple.iTunes:Media" }?.value, "Vinyl")
+        }
+
+        // Case 2: Exact canonical uppercase ----:com.apple.iTunes:MEDIA + Year saves atomically.
+        do {
+            let url = try makeDisposableFixture("m4a")
+            _ = try TagLibMetadataManager.applyMetadataPatch(
+                .init(fields: [.year: .remove, .standaloneDate: .text("2008-03-04"), .mediaType: .text("CD")]),
+                to: url
+            )
+            let file = try await pipeline.loadAudioFile(at: url, id: UUID())
+            let store = MetadataEditorStore(metadataPipeline: pipeline)
+            store.present(targetFiles: [file])
+            try await waitUntilLoaded(store)
+
+            XCTAssertEqual(store.addField(key: "YEAR", values: ["2042"]), .applied)
+            store.selectedRowIDs = [mediaRowID]
+            let mediaEdit = try XCTUnwrap(store.makeEditFieldContext())
+            XCTAssertEqual(store.commitFieldEntry(mediaEdit, typedKey: "", values: ["Vinyl"]), .applied)
+            try await save(store, files: [file])
+
+            let atoms = try TagLibMetadataManager.readSnapshot(from: url).structured.mp4Atoms
+            XCTAssertEqual(atoms.first { $0.key == "©day" }?.value, "2042")
+            XCTAssertEqual(atoms.first { $0.key == "----:com.apple.iTunes:DATE" }?.value, "2008-03-04")
+            XCTAssertEqual(atoms.filter { $0.key.lowercased() == "----:com.apple.itunes:media" }.map(\.key), ["----:com.apple.iTunes:MEDIA"])
+            XCTAssertEqual(atoms.first { $0.key == "----:com.apple.iTunes:MEDIA" }?.value, "Vinyl")
+        }
+
+        // Case 3: Native 15-field ©pub alongside legacy ----:com.apple.iTunes:LABEL cannot promote
+        // into applyMetadataPatch because the package cleans up legacy F(LABEL) on semantic writes.
+        do {
+            let url = try makeDisposableFixture("m4a")
+            _ = try TagLibMetadataManager.applyMetadataPatch(
+                .init(fields: [.year: .remove, .standaloneDate: .text("2008-03-04"), .publisher: .text("Native Pub")]),
+                to: url
+            )
+            try TagLibMetadataManager.writeStructuredMetadataWithVerification(
+                .init(mp4Atoms: [.init(key: "----:com.apple.iTunes:LABEL", type: "stringList", value: "Legacy Label", values: ["Legacy Label"])]),
+                to: url
+            )
+            let file = try await pipeline.loadAudioFile(at: url, id: UUID())
+            let store = MetadataEditorStore(metadataPipeline: pipeline)
+            store.present(targetFiles: [file])
+            try await waitUntilLoaded(store)
+
+            let pubDraftKey = MetadataEditorDraftKey.native("©pub")
+            let pubRowID = MetadataEditorRow.ID(key: pubDraftKey, format: "mp4")
+
+            XCTAssertEqual(store.addField(key: "YEAR", values: ["2042"]), .applied)
+            store.selectedRowIDs = [pubRowID]
+            let pubEdit = try XCTUnwrap(store.makeEditFieldContext())
+            XCTAssertEqual(
+                store.commitFieldEntry(pubEdit, typedKey: "", values: ["Updated Pub"]),
+                .rejected(.mp4CannotCombineCollidingEditWithRawKeys([pubDraftKey]))
+            )
+            XCTAssertEqual(store.draftPropertyMaps[file.id]?[pubDraftKey], ["Native Pub"])
+
+            // Editing ©pub alone through applyMP4MetadataEditorPatch preserves ----:com.apple.iTunes:LABEL.
+            store.discardChanges()
+            store.selectedRowIDs = [pubRowID]
+            let standalonePubEdit = try XCTUnwrap(store.makeEditFieldContext())
+            XCTAssertEqual(store.commitFieldEntry(standalonePubEdit, typedKey: "", values: ["Updated Pub"]), .applied)
+            try await save(store, files: [file])
+
+            let atoms = try TagLibMetadataManager.readSnapshot(from: url).structured.mp4Atoms
+            XCTAssertEqual(atoms.first { $0.key == "©pub" }?.value, "Updated Pub")
+            XCTAssertEqual(atoms.first { $0.key == "----:com.apple.iTunes:LABEL" }?.value, "Legacy Label")
+            XCTAssertEqual(atoms.first { $0.key == "----:com.apple.iTunes:DATE" }?.value, "2008-03-04")
+        }
+    }
+
     // MARK: - Helpers
 
     private func makeDisposableFixture(_ fileExtension: String) throws -> URL {

@@ -288,6 +288,7 @@ extension AudioViewModel {
                 original: original,
                 submitted: submitted,
                 mp4EditorFieldKeys: baseline.mp4EditorFields.mapValues(\.field),
+                reviewedMP4Atoms: baseline.structured.mp4Atoms,
                 requiresInspectorForPair: { target.requiresInspectorForMP4Pair($0) }
             )
             switch mp4Plan {
@@ -300,7 +301,7 @@ extension AudioViewModel {
             case .mp4SemanticFields(let fields):
                 intent = .mp4SemanticFields(fields)
             case .rejected(let rejection):
-                return plan(.rejected(Self.mp4WriteRejectionMessage(rejection, fileExtension: target.url.pathExtension)))
+                return plan(.rejected(Self.mp4WriteRejectionMessage(rejection, target: target)))
             }
         } else {
             guard !Set(patch.valuesToSet.keys).union(patch.removingKeys).contains(where: { $0.contains("\0") }) else {
@@ -345,7 +346,7 @@ extension AudioViewModel {
 
     private static func mp4WriteRejectionMessage(
         _ rejection: MetadataEditorDraftKey.MP4WriteRejection,
-        fileExtension: String
+        target: MetadataEditorTarget
     ) -> String {
         switch rejection {
         case .mixedCaseCollidingFreeformUnavailable(let atomKey):
@@ -358,7 +359,7 @@ extension AudioViewModel {
             return String(localized: "Enter a valid non-empty value for \(name), or use Delete Field to remove it. No changes were saved.")
         case .cannotCombineCollidingFieldWithRawEdit(let keys):
             let labels = ListFormatter.localizedString(byJoining: keys.map {
-                MetadataFieldGuide.displayName(forRawKey: $0, fileExtensions: [fileExtension])
+                MetadataEditorDraftRows.displayName(for: $0, targets: [target])
             })
             return String(localized: "On this MP4 file, changes to Year/Date or Content Group/Grouping can’t be saved in the same step as \(labels). Save one change first, then apply the other. No changes were saved.")
         case .invalidDraftKey:

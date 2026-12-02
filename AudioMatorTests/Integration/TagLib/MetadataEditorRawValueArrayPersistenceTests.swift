@@ -2107,6 +2107,121 @@ nonisolated final class MetadataEditorRawValueArrayPersistenceTests: XCTestCase 
         }
     }
 
+    @MainActor
+    func testMP4DeleteFieldPreflightsIncompatibleCombinationsAndPreservesDraft() async throws {
+        let yearDraftKey = MetadataEditorDraftKey.MP4StorageKey.year.draftKey
+        let yearRowID = MetadataEditorRow.ID(key: yearDraftKey, format: "mp4")
+        let customRowID = MetadataEditorRow.ID(key: "X-CUSTOM-MP4", format: "mp4")
+
+        // Case 1: Standalone Date (no Year) + X-CUSTOM-MP4. Add Year, then Delete Field on X-CUSTOM-MP4
+        // must be rejected at the point of deletion with feedback and the preceding draft preserved.
+        let url = try makeDisposableFixture("m4a")
+        _ = try TagLibMetadataManager.applyMetadataPatch(
+            .init(fields: [.year: .remove, .standaloneDate: .text("2008-03-04")]),
+            to: url
+        )
+        try seed(["X-CUSTOM-MP4": ["Keep Custom"]], at: url)
+
+        do {
+            let file = try await pipeline.loadAudioFile(at: url, id: UUID())
+            let store = MetadataEditorStore(metadataPipeline: pipeline)
+            store.present(targetFiles: [file])
+            try await waitUntilLoaded(store)
+
+            XCTAssertEqual(store.addField(key: "YEAR", values: ["2042"]), .applied)
+            XCTAssertNil(store.draftActionErrorMessage)
+            let beforeGeneration = store.draftGeneration
+
+            store.selectedRowIDs = [customRowID]
+            let deleteOutcome = store.deleteSelectedField()
+            XCTAssertEqual(deleteOutcome, .rejected(.mp4CannotCombineCollidingEditWithRawKeys(["X-CUSTOM-MP4"])))
+            XCTAssertEqual(store.draftGeneration, beforeGeneration)
+            XCTAssertNotNil(store.draftActionErrorMessage)
+            XCTAssertTrue(store.draftActionErrorMessage?.contains("X-CUSTOM-MP4") == true)
+            XCTAssertEqual(store.draftPropertyMaps[file.id]?["X-CUSTOM-MP4"], ["Keep Custom"])
+            XCTAssertEqual(store.draftPropertyMaps[file.id]?[yearDraftKey], ["2042"])
+            XCTAssertTrue(store.rows.contains { $0.id == customRowID })
+
+            // Saving the preceding Year-only draft clears the error and preserves X-CUSTOM-MP4 and Date on disk.
+            try await save(store, files: [file])
+            XCTAssertNil(store.draftActionErrorMessage)
+            let atoms = try TagLibMetadataManager.readSnapshot(from: url).structured.mp4Atoms
+            XCTAssertEqual(atoms.first { $0.key == "©day" }?.value, "2042")
+            XCTAssertEqual(atoms.first { $0.key == "----:com.apple.iTunes:DATE" }?.value, "2008-03-04")
+            XCTAssertEqual(atoms.first { $0.key == "----:com.apple.iTunes:X-CUSTOM-MP4" }?.value, "Keep Custom")
+        }
+
+        // Case 2: Reverse order on the file now holding both ©day and F(DATE): deleting X-CUSTOM-MP4 succeeds,
+        // then deleting Year in the same draft is rejected at the point of deletion with feedback and draft preserved.
+        do {
+            let file = try await pipeline.loadAudioFile(at: url, id: UUID())
+            let store = MetadataEditorStore(metadataPipeline: pipeline)
+            store.present(targetFiles: [file])
+            try await waitUntilLoaded(store)
+
+            store.selectedRowIDs = [customRowID]
+            XCTAssertEqual(store.deleteSelectedField(), .applied)
+            XCTAssertNil(store.draftActionErrorMessage)
+            XCTAssertNil(store.draftPropertyMaps[file.id]?["X-CUSTOM-MP4"])
+
+            let beforeGeneration = store.draftGeneration
+            XCTAssertEqual(
+                store.deleteRows([yearRowID]),
+                .rejected(.mp4CannotCombineCollidingEditWithRawKeys(["X-CUSTOM-MP4"]))
+            )
+            XCTAssertEqual(store.draftGeneration, beforeGeneration)
+            XCTAssertNotNil(store.draftActionErrorMessage)
+            XCTAssertEqual(store.draftPropertyMaps[file.id]?[yearDraftKey], ["2042"])
+            XCTAssertNil(store.draftPropertyMaps[file.id]?["X-CUSTOM-MP4"])
+
+            // Saving the preceding X-CUSTOM-MP4 deletion succeeds and preserves both Year and Date.
+            try await save(store, files: [file])
+            let atoms = try TagLibMetadataManager.readSnapshot(from: url).structured.mp4Atoms
+            XCTAssertNil(atoms.first { $0.key == "----:com.apple.iTunes:X-CUSTOM-MP4" })
+            XCTAssertEqual(atoms.first { $0.key == "©day" }?.value, "2042")
+            XCTAssertEqual(atoms.first { $0.key == "----:com.apple.iTunes:DATE" }?.value, "2008-03-04")
+        }
+
+        // Case 3: Deleting mixed-case Media or Title (with coexisting F(TITLE)) after adding Year is also
+        // rejected at the point of deletion, leaving both the draft and the disk bytes unchanged.
+        do {
+            let aliasURL = try makeDisposableFixture("m4a")
+            _ = try TagLibMetadataManager.applyMetadataPatch(
+                .init(fields: [.year: .remove, .standaloneDate: .text("2008-03-04"), .title: .text("Native Title"), .mediaType: .remove]),
+                to: aliasURL
+            )
+            try TagLibMetadataManager.writeStructuredMetadataWithVerification(
+                .init(mp4Atoms: [
+                    .init(key: "----:com.apple.iTunes:TITLE", type: "stringList", value: "Freeform Title", values: ["Freeform Title"]),
+                    .init(key: "----:com.apple.iTunes:Media", type: "stringList", value: "CD", values: ["CD"]),
+                ]),
+                to: aliasURL
+            )
+            let beforeBytes = try Data(contentsOf: aliasURL)
+
+            let file = try await pipeline.loadAudioFile(at: aliasURL, id: UUID())
+            let store = MetadataEditorStore(metadataPipeline: pipeline)
+            store.present(targetFiles: [file])
+            try await waitUntilLoaded(store)
+
+            XCTAssertEqual(store.addField(key: "YEAR", values: ["2042"]), .applied)
+            XCTAssertEqual(
+                store.deleteRows([.init(key: "MEDIA", format: nil)]),
+                .rejected(.mp4CannotCombineCollidingEditWithRawKeys(["MEDIA"]))
+            )
+            XCTAssertNotNil(store.draftActionErrorMessage)
+            XCTAssertEqual(store.draftPropertyMaps[file.id]?["MEDIA"], ["CD"])
+
+            XCTAssertEqual(
+                store.deleteRows([.init(key: "TITLE", format: nil)]),
+                .rejected(.mp4CannotCombineCollidingEditWithRawKeys(["TITLE"]))
+            )
+            XCTAssertNotNil(store.draftActionErrorMessage)
+            XCTAssertEqual(store.draftPropertyMaps[file.id]?["TITLE"], ["Native Title"])
+            XCTAssertEqual(try Data(contentsOf: aliasURL), beforeBytes)
+        }
+    }
+
     // MARK: - Helpers
 
     private func makeDisposableFixture(_ fileExtension: String) throws -> URL {

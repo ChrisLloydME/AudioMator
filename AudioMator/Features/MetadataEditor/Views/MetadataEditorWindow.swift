@@ -142,6 +142,7 @@ final class MetadataEditorStore: ObservableObject {
     @Published private(set) var draftPropertyMaps: [AudioFile.ID: RawMetadataValueMap] = [:]
     @Published private(set) var isLoading: Bool = false
     @Published private(set) var loadErrorMessage: String?
+    @Published private(set) var draftActionErrorMessage: String?
     @Published var selectedRowIDs: Set<MetadataEditorRow.ID> = []
 
     /// Store-owned session identity. A new value is created for every explicit
@@ -283,6 +284,7 @@ final class MetadataEditorStore: ObservableObject {
         originalPropertyMaps = [:]
         draftPropertyMaps = [:]
         loadErrorMessage = nil
+        draftActionErrorMessage = nil
         selectedRowIDs = []
         isLoading = true
         sessionState = .loading(presentationID: presentationID, loadGeneration: loadGeneration)
@@ -364,6 +366,7 @@ final class MetadataEditorStore: ObservableObject {
         originalPropertyMaps = [:]
         draftPropertyMaps = [:]
         loadErrorMessage = nil
+        draftActionErrorMessage = nil
         isLoading = false
         selectedRowIDs = []
         currentApplyID = nil
@@ -428,6 +431,7 @@ final class MetadataEditorStore: ObservableObject {
 
     func discardChanges() {
         draftPropertyMaps = originalPropertyMaps
+        draftActionErrorMessage = nil
         draftGeneration &+= 1
         realignSelection(preferred: nil)
     }
@@ -443,6 +447,7 @@ final class MetadataEditorStore: ObservableObject {
             originalPropertyMaps.removeValue(forKey: targetID)
             draftPropertyMaps.removeValue(forKey: targetID)
         }
+        draftActionErrorMessage = nil
         realignSelection(preferred: nil)
     }
 
@@ -489,6 +494,7 @@ final class MetadataEditorStore: ObservableObject {
         )
         currentApplyID = applyID
         currentApplyRequest = request
+        draftActionErrorMessage = nil
         sessionState = .applying(presentationID: presentationID, applyID: applyID)
         return request
     }
@@ -829,6 +835,7 @@ final class MetadataEditorStore: ObservableObject {
         }
 
         draftPropertyMaps = candidateDrafts
+        draftActionErrorMessage = nil
         draftGeneration &+= 1
         if let preferredRow {
             selectedRowIDs = [preferredRow]
@@ -949,6 +956,7 @@ final class MetadataEditorStore: ObservableObject {
         }
 
         draftPropertyMaps = candidateDrafts
+        draftActionErrorMessage = nil
         draftGeneration &+= 1
         return .applied(changeCount: changedRows.count)
     }
@@ -976,26 +984,89 @@ final class MetadataEditorStore: ObservableObject {
         }
     }
 
-    func deleteSelectedField() {
+    @discardableResult
+    func deleteSelectedField() -> MetadataFieldCommitOutcome {
         deleteRows(selectedRowIDs)
     }
 
-    func deleteRows(_ rowIDs: Set<MetadataEditorRow.ID>) {
-        guard isEditable, !rowIDs.isEmpty else { return }
+    @discardableResult
+    func deleteRows(_ rowIDs: Set<MetadataEditorRow.ID>) -> MetadataFieldCommitOutcome {
+        guard isEditable,
+              case .ready = sessionState else {
+            return .rejected(.staleDraft)
+        }
+        guard !rowIDs.isEmpty else { return .noChange }
+
         let selectedRows = rows.filter { rowIDs.contains($0.id) }
-        guard !selectedRows.contains(where: { $0.requiresInspectorForPair || $0.isBlockedMixedCaseMP4Freeform }) else { return }
+        if selectedRows.contains(where: \.requiresInspectorForPair) {
+            draftActionErrorMessage = String(localized: "These MP4 files contain legacy numbering tags. Edit or clear the number and total in the Inspector so they are saved together.")
+            return .rejected(.mp4LegacyNumberingRequiresInspector)
+        }
+        if let blocked = selectedRows.first(where: \.isBlockedMixedCaseMP4Freeform) {
+            let atomKey = MetadataEditorDraftKey.storageKey(for: blocked.key)
+            draftActionErrorMessage = String(localized: "“\(atomKey)” can’t be edited or removed while another Year/Date or Content Group/Grouping tag exists in this MP4 file.")
+            return .rejected(.mp4MixedCaseFreeformBlocked(atomKey: atomKey))
+        }
+
+        var candidateDrafts = draftPropertyMaps
+        var affectedTargetIDs: Set<AudioFile.ID> = []
         var didRemove = false
         for row in selectedRows {
             for targetID in row.targetIDs {
-                if draftPropertyMaps[targetID]?.removeValue(forKey: row.key) != nil {
+                if candidateDrafts[targetID]?.removeValue(forKey: row.key) != nil {
                     didRemove = true
+                    affectedTargetIDs.insert(targetID)
                 }
             }
         }
 
-        guard didRemove else { return }
+        guard didRemove else {
+            draftActionErrorMessage = nil
+            return .noChange
+        }
+
+        for target in targets where affectedTargetIDs.contains(target.id) && !target.mp4EditorFieldKeys.isEmpty {
+            let plan = MetadataEditorDraftKey.planMP4Write(
+                original: originalPropertyMaps[target.id] ?? [:],
+                submitted: candidateDrafts[target.id] ?? [:],
+                mp4EditorFieldKeys: target.mp4EditorFieldKeys,
+                reviewedMP4Atoms: target.metadataConflictBaseline?.structured.mp4Atoms,
+                requiresInspectorForPair: { target.requiresInspectorForMP4Pair($0) }
+            )
+            if case .rejected(let rejection) = plan {
+                draftActionErrorMessage = Self.deleteRejectionMessage(rejection, target: target)
+                return .rejected(Self.commitRejection(from: rejection))
+            }
+        }
+
+        draftPropertyMaps = candidateDrafts
+        draftActionErrorMessage = nil
         draftGeneration &+= 1
         realignSelection(preferred: nil)
+        return .applied
+    }
+
+    private static func deleteRejectionMessage(
+        _ rejection: MetadataEditorDraftKey.MP4WriteRejection,
+        target: MetadataEditorTarget
+    ) -> String {
+        switch rejection {
+        case .mixedCaseCollidingFreeformUnavailable(let atomKey):
+            return String(localized: "“\(atomKey)” can’t be edited or removed while another Year/Date or Content Group/Grouping tag exists in this MP4 file.")
+        case .semanticWriteCannotPreserveWhitespace(let field):
+            let name = MetadataFieldGuide.displayName(for: field)
+            return String(localized: "Saving \(name) on this MP4 file can’t preserve leading or trailing spaces. Remove the extra spaces before deleting another field.")
+        case .invalidSemanticValue(let field):
+            let name = MetadataFieldGuide.displayName(for: field)
+            return String(localized: "The staged value for \(name) can’t be combined with this deletion.")
+        case .cannotCombineCollidingFieldWithRawEdit(let keys):
+            let labels = ListFormatter.localizedString(byJoining: keys.map {
+                MetadataEditorDraftRows.displayName(for: $0, targets: [target])
+            })
+            return String(localized: "On this MP4 file, changes to Year/Date or Content Group/Grouping can’t be saved in the same step as \(labels). Save one change first, then apply the other.")
+        case .invalidDraftKey:
+            return L10n.string("The editor changed before this field could be deleted. Review the current fields and try again.")
+        }
     }
 
     private func realignSelection(preferred: MetadataEditorRow.ID?) {
@@ -1072,7 +1143,15 @@ struct MetadataEditorWindowView: View {
             VStack(alignment: .leading, spacing: 18) {
                 header
                 content
-                footer
+                VStack(alignment: .leading, spacing: 8) {
+                    if let draftActionErrorMessage = store.draftActionErrorMessage {
+                        Text(draftActionErrorMessage)
+                            .font(.caption)
+                            .foregroundStyle(.red)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    footer
+                }
             }
             .padding(20)
             .frame(minWidth: 820, idealWidth: 920, maxWidth: 1040, minHeight: 540, idealHeight: 640)

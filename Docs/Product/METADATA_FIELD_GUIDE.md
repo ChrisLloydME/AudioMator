@@ -16,11 +16,9 @@ The reference layout follows Apple's [Offering help](https://developer.apple.com
 
 ## iTunes Genre ID lookup
 
-Select **iTunes Genre ID** in the sidebar to see the **iTunes Store Genre IDs** section above **Where This Field Is Stored**. The section explains the numeric Store identifier and its separate text **Genre** field. Use the storage table to check what your tag format accepts if you already have an ID to enter in Metadata Editor.
+Select **iTunes Genre ID** in the sidebar to see the **iTunes Store Genre IDs** section above **Where This Field Is Stored**. The section explains the numeric Store identifier and its separate text **Genre** field, and embeds the offline genre catalog directly in the guide without a separate JSON resource file.
 
-**Known limitation:** Standard builds omit the optional catalog resource, so this section displays **Genre Catalog Unavailable**. The field explanation, storage table, and official reference remain available.
-
-When a build includes a valid catalog resource, the section shows a grouped list of media types with entry counts. Selecting a media type pushes a two-column list of genre names and IDs into the same detail pane. **Search by genre or ID** filters that media type by exact numeric ID or by words in the name or parent categories. The ID text is selectable for copying. Back returns to the field page, and changing the selected sidebar field clears the media navigation path.
+The section shows a grouped list of 14 media types with entry counts. Selecting a media type pushes a two-column list of genre names and IDs into the same detail pane. **Search by genre or ID** filters that media type by exact numeric ID or by words in the name or parent categories. The ID text is selectable for copying. Back returns to the field page, and changing the selected sidebar field clears the media navigation path.
 
 The guide uses native SwiftUI search placement for the field sidebar and the media detail toolbar. It requests soft vertical scroll edge effects on macOS 26 and later. [Apple HIG search fields](https://developer.apple.com/design/human-interface-guidelines/search-fields) · [Apple HIG scroll views](https://developer.apple.com/design/human-interface-guidelines/scroll-views)
 

@@ -16,7 +16,7 @@ struct MetadataFieldGuideView: View {
 
     @State private var query = ""
     @State private var selection: String? = MetadataFieldKey.title.rawValue
-    @State private var genreCatalog = try? iTunesStoreGenreCatalog.bundled()
+    private let genreCatalog = iTunesStoreGenreCatalog.builtIn
     @State private var genreNavigationPath: [iTunesStoreGenreCatalog.MediaCategory] = []
 
     private var results: [MetadataFieldGuide.Entry] {
@@ -57,12 +57,7 @@ struct MetadataFieldGuideView: View {
                 }
                 .navigationTitle("Metadata Field Guide")
                 .navigationDestination(for: iTunesStoreGenreCatalog.MediaCategory.self) { category in
-                    if let genreCatalog {
-                        iTunesStoreGenreMediaDetailView(catalog: genreCatalog, category: category)
-                    } else {
-                        ContentUnavailableView("Genre Catalog Unavailable", systemImage: "exclamationmark.triangle")
-                            .navigationTitle(category.name)
-                    }
+                    iTunesStoreGenreMediaDetailView(catalog: genreCatalog, category: category)
                 }
             }
         }

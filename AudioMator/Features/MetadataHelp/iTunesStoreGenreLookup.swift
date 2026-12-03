@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct iTunesStoreGenreSection: View {
-    let catalog: iTunesStoreGenreCatalog?
+    let catalog: iTunesStoreGenreCatalog
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -13,27 +13,12 @@ struct iTunesStoreGenreSection: View {
                 .font(.body)
                 .fixedSize(horizontal: false, vertical: true)
 
-            Text(
-                catalog == nil
-                    ? "The optional offline genre catalog isn’t included in this build. You can still enter a known numeric ID in Metadata Editor using the storage details below."
-                    : "Choose a media type below to browse or search genre IDs offline, then enter the numeric ID in Metadata Editor."
-            )
+            Text("Choose a media type below to browse or search genre IDs offline, then enter the numeric ID in Metadata Editor.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
-            if let catalog {
-                mediaTypesList(in: catalog)
-            } else {
-                GroupBox {
-                    ContentUnavailableView(
-                        "Genre Catalog Unavailable",
-                        systemImage: "exclamationmark.triangle"
-                    )
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 24)
-                }
-            }
+            mediaTypesList(in: catalog)
         }
     }
 
@@ -177,7 +162,7 @@ struct iTunesStoreGenreMediaDetailView: View {
                                         Text(verbatim: row.name)
                                             .fontWeight(.medium)
                                             .fixedSize(horizontal: false, vertical: true)
-                                        if row.category != row.name {
+                                        if !row.category.isEmpty && row.category != row.name {
                                             Text(verbatim: row.category)
                                                 .font(.callout)
                                                 .foregroundStyle(.secondary)

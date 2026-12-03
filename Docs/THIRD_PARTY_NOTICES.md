@@ -147,4 +147,4 @@ The published 0.8.4 package manifest retains the checksum-pinned TagLib 2.3.1 re
 
 ## Metadata help references
 
-The built-in [Metadata Field Guide](Product/METADATA_FIELD_GUIDE.md) contains original paraphrases and links to their sources, including Apple Developer documentation. Standard builds omit the iTunes Store genre dataset. [Metadata help privacy disclosure](ACKNOWLEDGEMENTS_AND_PRIVACY.md#metadata-help-references)
+The built-in [Metadata Field Guide](Product/METADATA_FIELD_GUIDE.md) contains original paraphrases, links to their sources (including Apple Developer documentation), and an embedded offline lookup table of numeric iTunes Store genre IDs. [Metadata help privacy disclosure](ACKNOWLEDGEMENTS_AND_PRIVACY.md#metadata-help-references)

@@ -1,7 +1,7 @@
 import Foundation
 
-nonisolated struct iTunesStoreGenreCatalog: Decodable {
-    struct Row: Decodable, Identifiable {
+nonisolated struct iTunesStoreGenreCatalog: Sendable {
+    struct Row: Identifiable, Equatable, Sendable {
         let id: Int
         let name: String
         let category: String
@@ -14,6 +14,7 @@ nonisolated struct iTunesStoreGenreCatalog: Decodable {
     }
 
     static let musicID = 34
+    static let builtIn = makeBuiltIn()
 
     let snapshotDate: String
     let rows: [Row]
@@ -30,11 +31,23 @@ nonisolated struct iTunesStoreGenreCatalog: Decodable {
         }
     }
 
-    static func bundled() throws -> Self {
-        guard let url = Bundle.main.url(forResource: "iTunesStoreGenres", withExtension: "json") else {
-            throw CocoaError(.fileNoSuchFile)
+    static func parseTable(_ table: String, mediaID: Int) -> [Row] {
+        var parsed: [Row] = []
+        table.enumerateLines { line, _ in
+            guard !line.isEmpty else { return }
+            let parts = line.split(separator: "\t", maxSplits: 2, omittingEmptySubsequences: false)
+            guard parts.count >= 2, let id = Int(parts[0]) else { return }
+            let category = parts.count == 3 ? String(parts[2]) : ""
+            parsed.append(
+                Row(
+                    id: id,
+                    name: String(parts[1]),
+                    category: category,
+                    mediaID: mediaID
+                )
+            )
         }
-        return try JSONDecoder().decode(Self.self, from: Data(contentsOf: url))
+        return parsed
     }
 
     func matching(_ query: String, mediaID: Int?) -> [Row] {

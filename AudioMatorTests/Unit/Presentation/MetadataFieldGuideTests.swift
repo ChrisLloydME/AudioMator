@@ -55,26 +55,42 @@ nonisolated final class MetadataFieldGuideTests: XCTestCase {
         XCTAssertEqual(domains, Set(disclosure?.domains ?? []))
     }
 
-    func testGenreCatalogResourceIsAbsentFromBundle() {
-        XCTAssertThrowsError(try iTunesStoreGenreCatalog.bundled()) { error in
-            XCTAssertEqual((error as? CocoaError)?.code, .fileNoSuchFile)
-        }
+    func testBuiltInGenreCatalogContainsUniqueIDsAndSearchRespectsMediaScope() {
+        XCTAssertNil(Bundle.main.url(forResource: "iTunesStoreGenres", withExtension: "json"))
+
+        let catalog = iTunesStoreGenreCatalog.builtIn
+        let mediaIDs = Set(catalog.mediaCategories.map(\.id))
+        XCTAssertEqual(catalog.mediaCategories.count, 14)
+        XCTAssertEqual(catalog.rows.count, 2922)
+        XCTAssertEqual(Set(catalog.rows.map(\.mediaID)), mediaIDs)
+        XCTAssertEqual(Set(catalog.rows.map(\.id)).count, catalog.rows.count)
+        XCTAssertEqual(catalog.rowCount(mediaID: nil), catalog.rows.count)
+        XCTAssertEqual(
+            catalog.mediaCategories.reduce(0) { $0 + catalog.rowCount(mediaID: $1.id) },
+            catalog.rows.count
+        )
+
+        let music = iTunesStoreGenreCatalog.musicID
+        XCTAssertEqual(catalog.matching(" 21 ", mediaID: music).map(\.name), ["Rock"])
+        XCTAssertEqual(catalog.matching("rock metal", mediaID: music).first { $0.id == 1153 }?.category, "Music › Rock")
+        XCTAssertEqual(catalog.matching("50000024", mediaID: music).map(\.id), [])
+        XCTAssertEqual(catalog.matching("50000024", mediaID: nil).map(\.name), ["Audiobooks"])
     }
 
-    func testSyntheticGenreCatalogDecodesAndSearchRespectsMediaScope() throws {
-        let fixture = """
-        {
-          "snapshotDate": "2000-01-01",
-          "rows": [
-            {"id": 800300, "name": "Example Video", "category": "", "mediaID": 800300},
-            {"id": 800100, "name": "Example Audio", "category": "", "mediaID": 800100},
-            {"id": 800101, "name": "Lunar", "category": "Example Audio", "mediaID": 800100},
-            {"id": 800102, "name": "Orbit", "category": "Example Audio › Lunar", "mediaID": 800100},
-            {"id": 800301, "name": "Orbit", "category": "Example Video", "mediaID": 800300}
-          ]
-        }
+    func testSyntheticGenreCatalogParsesAndSearchRespectsMediaScope() {
+        let videoTable = """
+        800300\tExample Video
+        800301\tOrbit\tExample Video
         """
-        let catalog = try JSONDecoder().decode(iTunesStoreGenreCatalog.self, from: Data(fixture.utf8))
+        let audioTable = """
+        800100\tExample Audio
+        800101\tLunar\tExample Audio
+        800102\tOrbit\tExample Audio › Lunar
+        """
+        let rows = iTunesStoreGenreCatalog.parseTable(videoTable, mediaID: 800300)
+            + iTunesStoreGenreCatalog.parseTable(audioTable, mediaID: 800100)
+        let catalog = iTunesStoreGenreCatalog(snapshotDate: "2000-01-01", rows: rows)
+
         XCTAssertEqual(catalog.mediaCategories.map(\.id), [800100, 800300])
         XCTAssertEqual(catalog.rowCount(mediaID: nil), 5)
         XCTAssertEqual(catalog.rowCount(mediaID: 800100), 3)
@@ -83,7 +99,7 @@ nonisolated final class MetadataFieldGuideTests: XCTestCase {
         XCTAssertTrue(catalog.matching("80010", mediaID: 800100).isEmpty)
         XCTAssertEqual(catalog.matching("lunar orbit", mediaID: 800100).map(\.id), [800102])
         XCTAssertTrue(catalog.matching("800301", mediaID: 800100).isEmpty)
-        XCTAssertEqual(catalog.matching("orbit", mediaID: nil).map(\.id), [800102, 800301])
+        XCTAssertEqual(catalog.matching("orbit", mediaID: nil).map(\.id), [800301, 800102])
     }
 
     @MainActor

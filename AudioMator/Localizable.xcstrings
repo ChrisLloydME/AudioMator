@@ -2469,9 +2469,6 @@
         }
       }
     },
-    "Genre Catalog Unavailable" : {
-
-    },
     "Genre ID" : {
 
     },
@@ -5348,9 +5345,6 @@
 
     },
     "The operation was cancelled before it began. No changes were saved." : {
-
-    },
-    "The optional offline genre catalog isn’t included in this build. You can still enter a known numeric ID in Metadata Editor using the storage details below." : {
 
     },
     "The owner name stored in an iTunes MP4 file." : {

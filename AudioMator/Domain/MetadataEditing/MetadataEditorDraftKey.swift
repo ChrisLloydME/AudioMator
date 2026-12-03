@@ -117,6 +117,7 @@ nonisolated enum MetadataEditorDraftKey {
     enum MP4WriteRejection: Equatable, Sendable {
         case mixedCaseCollidingFreeformUnavailable(atomKey: String)
         case semanticWriteCannotPreserveWhitespace(MetadataFieldKey)
+        case semanticWriteWouldModifyExistingAtom(field: MetadataFieldKey, atomKey: String)
         case invalidSemanticValue(MetadataFieldKey)
         case cannotCombineCollidingFieldWithRawEdit(incompatibleKeys: [String])
         case invalidDraftKey
@@ -361,10 +362,19 @@ nonisolated enum MetadataEditorDraftKey {
                 incompatibleKeys.append(draftKey)
             }
         }
+        guard let reviewedMP4Atoms else {
+            return .rejected(.invalidDraftKey)
+        }
         for storage in storageChanges.keys.sorted(by: { $0.atomKey < $1.atomKey }) {
             let afterValues = storageChanges[storage] ?? nil
             if storage.isMixedCaseFreeform {
                 return .rejected(.mixedCaseCollidingFreeformUnavailable(atomKey: storage.atomKey))
+            }
+            if let conflictingAtom = conflictingFreeformAtomForSemanticStorageWrite(
+                storage,
+                reviewedMP4Atoms: reviewedMP4Atoms
+            ) {
+                return .rejected(.semanticWriteWouldModifyExistingAtom(field: storage.field, atomKey: conflictingAtom))
             }
             switch strictSemanticPatchValue(for: storage.field, values: afterValues) {
             case .success(let patchValue):
@@ -452,6 +462,57 @@ nonisolated enum MetadataEditorDraftKey {
         case converted([(MetadataFieldKey, MetadataPatchValue)])
         case whitespaceNotPreserved(MetadataFieldKey)
         case unsupported
+    }
+
+    /// Checks whether routing a storage-backed MP4 field (`©grp`, `©day`, or
+    /// canonical uppercase `F(GROUPING)`/`F(DATE)`) through `TagLibAudioMetadata`
+    /// 0.8.4's semantic `applyMetadataPatch` could delete or alter an untouched
+    /// legacy freeform alias in the reviewed file (for example,
+    /// `----:com.apple.iTunes:CONTENTGROUP` when writing `©grp` alongside
+    /// `----:com.apple.iTunes:GROUPING`).
+    private static func conflictingFreeformAtomForSemanticStorageWrite(
+        _ storage: MP4StorageKey,
+        reviewedMP4Atoms: [StructuredMP4Atom]
+    ) -> String? {
+        guard let schema = MetadataFieldRegistry.schema(for: storage.field),
+              let writeTarget = schema.writeTarget(for: MetadataNativeFamily.mp4) else {
+            return storage.atomKey
+        }
+
+        var candidateDescriptions = Set(schema.propertyMapKeys.map { $0.uppercased() })
+        for mapping in schema.mappings where mapping.format == .mp4 && mapping.storageKind == .mp4Freeform {
+            for mappedKey in mapping.keys {
+                let stripped = mappedKey.hasPrefix(MP4StorageKey.iTunesFreeformPrefix)
+                    ? String(mappedKey.dropFirst(MP4StorageKey.iTunesFreeformPrefix.count))
+                    : mappedKey
+                candidateDescriptions.insert(stripped.uppercased())
+            }
+        }
+        // Exclude the colliding PropertyMap family sibling (`GROUPING` for `©grp`,
+        // `DATE` for `©day`, and sibling case variants already tracked as separate
+        // MP4StorageKey rows).
+        candidateDescriptions.remove(storage.collidingPropertyMapKey)
+
+        let prefix = MP4StorageKey.iTunesFreeformPrefix
+        let lowercasePrefix = prefix.lowercased()
+        let matchingFreeforms = reviewedMP4Atoms.filter { atom in
+            guard !atom.remove else { return false }
+            let description: String
+            if atom.key.lowercased().hasPrefix(lowercasePrefix) {
+                description = String(atom.key.dropFirst(prefix.count))
+            } else if let freeformDescription = atom.freeformDescription {
+                description = freeformDescription
+            } else {
+                return false
+            }
+            return candidateDescriptions.contains(description.uppercased())
+        }
+
+        if writeTarget.storage == .mp4Freeform {
+            let expectedAtomKey = MP4StorageKey.iTunesFreeformPrefix + writeTarget.nativeIdentity
+            return matchingFreeforms.first(where: { $0.key != expectedAtomKey })?.key
+        }
+        return matchingFreeforms.first?.key
     }
 
     /// Verifies that promoting `field` into `applyMetadataPatch` will target the

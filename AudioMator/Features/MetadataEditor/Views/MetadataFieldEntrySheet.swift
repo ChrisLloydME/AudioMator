@@ -344,6 +344,9 @@ struct MetadataFieldEntrySheet: View {
         case .mp4SemanticWriteCannotPreserveWhitespace(let field):
             let name = MetadataFieldGuide.displayName(for: field)
             return String(localized: "Saving \(name) on this MP4 file can’t preserve leading or trailing spaces. Remove the extra spaces to save this value.")
+        case .mp4SemanticWriteWouldModifyExistingAtom(let field, let atomKey):
+            let name = MetadataFieldGuide.displayName(for: field)
+            return String(localized: "Saving \(name) on this MP4 file isn’t supported while both “\(atomKey)” and another Year/Date or Content Group/Grouping tag are present, because saving \(name) would remove “\(atomKey)”.")
         case .mp4CannotCombineCollidingEditWithRawKeys(let keys):
             let labels = ListFormatter.localizedString(byJoining: keys.map {
                 MetadataEditorDraftRows.displayName(for: $0, targets: context.targets)

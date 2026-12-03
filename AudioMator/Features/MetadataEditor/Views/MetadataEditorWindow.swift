@@ -852,6 +852,8 @@ final class MetadataEditorStore: ObservableObject {
             return .mp4MixedCaseFreeformBlocked(atomKey: atomKey)
         case .semanticWriteCannotPreserveWhitespace(let field):
             return .mp4SemanticWriteCannotPreserveWhitespace(field)
+        case .semanticWriteWouldModifyExistingAtom(let field, let atomKey):
+            return .mp4SemanticWriteWouldModifyExistingAtom(field: field, atomKey: atomKey)
         case .invalidSemanticValue(let field):
             return .invalidNativeValue(field)
         case .cannotCombineCollidingFieldWithRawEdit(let keys):
@@ -971,6 +973,9 @@ final class MetadataEditorStore: ObservableObject {
         case .semanticWriteCannotPreserveWhitespace(let field):
             let name = MetadataFieldGuide.displayName(for: field)
             return String(localized: "Saving \(name) on this MP4 file can’t preserve leading or trailing spaces.")
+        case .semanticWriteWouldModifyExistingAtom(let field, let atomKey):
+            let name = MetadataFieldGuide.displayName(for: field)
+            return String(localized: "Saving \(name) on this MP4 file isn’t supported while both “\(atomKey)” and another Year/Date or Content Group/Grouping tag are present, because saving \(name) would remove “\(atomKey)”.")
         case .invalidSemanticValue(let field):
             let name = MetadataFieldGuide.displayName(for: field)
             return String(localized: "This transform produces an empty or unsupported value for \(name).")
@@ -1056,6 +1061,9 @@ final class MetadataEditorStore: ObservableObject {
         case .semanticWriteCannotPreserveWhitespace(let field):
             let name = MetadataFieldGuide.displayName(for: field)
             return String(localized: "Saving \(name) on this MP4 file can’t preserve leading or trailing spaces. Remove the extra spaces before deleting another field.")
+        case .semanticWriteWouldModifyExistingAtom(let field, let atomKey):
+            let name = MetadataFieldGuide.displayName(for: field)
+            return String(localized: "Saving \(name) on this MP4 file isn’t supported while both “\(atomKey)” and another Year/Date or Content Group/Grouping tag are present, because saving \(name) would remove “\(atomKey)”.")
         case .invalidSemanticValue(let field):
             let name = MetadataFieldGuide.displayName(for: field)
             return String(localized: "The staged value for \(name) can’t be combined with this deletion.")

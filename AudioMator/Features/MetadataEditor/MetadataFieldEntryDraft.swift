@@ -233,5 +233,6 @@ enum MetadataFieldCommitRejection: Equatable {
     case invalidMP4RawValue(MetadataEditorDraftKey.MP4RawRule)
     case mp4MixedCaseFreeformBlocked(atomKey: String)
     case mp4SemanticWriteCannotPreserveWhitespace(MetadataFieldKey)
+    case mp4SemanticWriteWouldModifyExistingAtom(field: MetadataFieldKey, atomKey: String)
     case mp4CannotCombineCollidingEditWithRawKeys([String])
 }

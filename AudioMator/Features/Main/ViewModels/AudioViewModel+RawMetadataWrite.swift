@@ -354,6 +354,9 @@ extension AudioViewModel {
         case .semanticWriteCannotPreserveWhitespace(let field):
             let name = MetadataFieldGuide.displayName(for: field)
             return String(localized: "Saving \(name) on this MP4 file can’t preserve leading or trailing spaces. Remove the extra spaces to save. No changes were saved.")
+        case .semanticWriteWouldModifyExistingAtom(let field, let atomKey):
+            let name = MetadataFieldGuide.displayName(for: field)
+            return String(localized: "Saving \(name) on this MP4 file isn’t supported while both “\(atomKey)” and another Year/Date or Content Group/Grouping tag are present, because saving \(name) would remove “\(atomKey)”. No changes were saved.")
         case .invalidSemanticValue(let field):
             let name = MetadataFieldGuide.displayName(for: field)
             return String(localized: "Enter a valid non-empty value for \(name), or use Delete Field to remove it. No changes were saved.")

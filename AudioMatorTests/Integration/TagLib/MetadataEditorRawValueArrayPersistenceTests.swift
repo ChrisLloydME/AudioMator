@@ -2222,6 +2222,152 @@ nonisolated final class MetadataEditorRawValueArrayPersistenceTests: XCTestCase 
         }
     }
 
+    @MainActor
+    func testMP4ContentGroupAddAndDeletePreserveLegacyContentGroupFreeform() async throws {
+        let cgDraftKey = MetadataEditorDraftKey.MP4StorageKey.contentGroup.draftKey
+        let cgRowID = MetadataEditorRow.ID(key: cgDraftKey, format: "mp4")
+        let groupingDraftKey = MetadataEditorDraftKey.MP4StorageKey.canonicalGrouping.draftKey
+
+        // Control case: legacy CONTENTGROUP freeform without GROUPING creates ©grp and preserves CONTENTGROUP.
+        do {
+            let url = try makeDisposableFixture("m4a")
+            _ = try TagLibMetadataManager.applyMetadataPatch(
+                .init(fields: [.contentGroup: .remove, .grouping: .remove]),
+                to: url
+            )
+            try TagLibMetadataManager.writeStructuredMetadataWithVerification(
+                .init(mp4Atoms: [
+                    .init(key: "----:com.apple.iTunes:CONTENTGROUP", type: "stringList", value: "Keep legacy", values: ["Keep legacy"]),
+                ]),
+                to: url
+            )
+
+            let file = try await pipeline.loadAudioFile(at: url, id: UUID())
+            let store = MetadataEditorStore(metadataPipeline: pipeline)
+            store.present(targetFiles: [file])
+            try await waitUntilLoaded(store)
+
+            XCTAssertEqual(store.addField(key: "CONTENTGROUP", values: ["New value"]), .applied)
+            XCTAssertEqual(store.draftPropertyMaps[file.id]?[cgDraftKey], ["New value"])
+            XCTAssertEqual(store.draftPropertyMaps[file.id]?["CONTENTGROUP"], ["Keep legacy"])
+
+            try await save(store, files: [file])
+            let atoms = try TagLibMetadataManager.readSnapshot(from: url).structured.mp4Atoms
+            XCTAssertEqual(atoms.first { $0.key == "©grp" }?.value, "New value")
+            XCTAssertEqual(atoms.first { $0.key == "----:com.apple.iTunes:CONTENTGROUP" }?.value, "Keep legacy")
+            XCTAssertNil(atoms.first { $0.key == "----:com.apple.iTunes:GROUPING" })
+        }
+
+        // Blocker case: legacy CONTENTGROUP (or ContentGroup) + GROUPING with ©grp absent must reject
+        // Add Content Group before mutating the draft or reaching Done, preserving both freeforms.
+        for legacyDescription in ["CONTENTGROUP", "ContentGroup"] {
+            let legacyAtomKey = "----:com.apple.iTunes:\(legacyDescription)"
+            let url = try makeDisposableFixture("m4a")
+            _ = try TagLibMetadataManager.applyMetadataPatch(
+                .init(fields: [.contentGroup: .remove, .grouping: .text("Keep Grouping")]),
+                to: url
+            )
+            try TagLibMetadataManager.writeStructuredMetadataWithVerification(
+                .init(mp4Atoms: [
+                    .init(key: legacyAtomKey, type: "stringList", value: "Keep legacy", values: ["Keep legacy"]),
+                ]),
+                to: url
+            )
+            let beforeBytes = try Data(contentsOf: url)
+
+            let file = try await pipeline.loadAudioFile(at: url, id: UUID())
+            let store = MetadataEditorStore(metadataPipeline: pipeline)
+            store.present(targetFiles: [file])
+            try await waitUntilLoaded(store)
+
+            let beforeGeneration = store.draftGeneration
+            XCTAssertEqual(
+                store.addField(key: "CONTENTGROUP", values: ["New value"]),
+                .rejected(.mp4SemanticWriteWouldModifyExistingAtom(field: .contentGroup, atomKey: legacyAtomKey))
+            )
+            XCTAssertEqual(store.draftGeneration, beforeGeneration)
+            XCTAssertFalse(store.hasUnsavedChanges)
+            XCTAssertNil(store.draftPropertyMaps[file.id]?[cgDraftKey])
+            XCTAssertEqual(store.draftPropertyMaps[file.id]?[groupingDraftKey], ["Keep Grouping"])
+            XCTAssertEqual(try Data(contentsOf: url), beforeBytes)
+        }
+
+        // Existing ©grp + GROUPING + legacy CONTENTGROUP: editing ©grp alone uses the raw route and preserves
+        // both freeforms, whereas deleting ©grp requires semantic write and is rejected before mutating the draft.
+        do {
+            let url = try makeDisposableFixture("m4a")
+            _ = try TagLibMetadataManager.applyMetadataPatch(
+                .init(fields: [.contentGroup: .text("Original CG"), .grouping: .text("Keep Grouping")]),
+                to: url
+            )
+            try TagLibMetadataManager.writeStructuredMetadataWithVerification(
+                .init(mp4Atoms: [
+                    .init(key: "----:com.apple.iTunes:CONTENTGROUP", type: "stringList", value: "Keep legacy", values: ["Keep legacy"]),
+                ]),
+                to: url
+            )
+
+            let file = try await pipeline.loadAudioFile(at: url, id: UUID())
+            let store = MetadataEditorStore(metadataPipeline: pipeline)
+            store.present(targetFiles: [file])
+            try await waitUntilLoaded(store)
+
+            // Deleting ©grp is blocked at the point of deletion with feedback.
+            store.selectedRowIDs = [cgRowID]
+            let beforeGeneration = store.draftGeneration
+            XCTAssertEqual(
+                store.deleteSelectedField(),
+                .rejected(.mp4SemanticWriteWouldModifyExistingAtom(
+                    field: .contentGroup,
+                    atomKey: "----:com.apple.iTunes:CONTENTGROUP"
+                ))
+            )
+            XCTAssertEqual(store.draftGeneration, beforeGeneration)
+            XCTAssertNotNil(store.draftActionErrorMessage)
+            XCTAssertTrue(store.draftActionErrorMessage?.contains("----:com.apple.iTunes:CONTENTGROUP") == true)
+            XCTAssertEqual(store.draftPropertyMaps[file.id]?[cgDraftKey], ["Original CG"])
+
+            // Editing ©grp alone still succeeds via the non-colliding raw route and preserves both freeforms.
+            let cgEdit = try XCTUnwrap(store.makeEditFieldContext())
+            XCTAssertEqual(store.commitFieldEntry(cgEdit, typedKey: "", values: ["Updated CG"]), .applied)
+            XCTAssertNil(store.draftActionErrorMessage)
+            try await save(store, files: [file])
+
+            let atoms = try TagLibMetadataManager.readSnapshot(from: url).structured.mp4Atoms
+            XCTAssertEqual(atoms.first { $0.key == "©grp" }?.value, "Updated CG")
+            XCTAssertEqual(atoms.first { $0.key == "----:com.apple.iTunes:GROUPING" }?.value, "Keep Grouping")
+            XCTAssertEqual(atoms.first { $0.key == "----:com.apple.iTunes:CONTENTGROUP" }?.value, "Keep legacy")
+        }
+
+        // Unrelated space-separated freeform "Content Group" + GROUPING still allows adding ©grp and preserves both.
+        do {
+            let url = try makeDisposableFixture("m4a")
+            _ = try TagLibMetadataManager.applyMetadataPatch(
+                .init(fields: [.contentGroup: .remove, .grouping: .text("Keep Grouping")]),
+                to: url
+            )
+            try TagLibMetadataManager.writeStructuredMetadataWithVerification(
+                .init(mp4Atoms: [
+                    .init(key: "----:com.apple.iTunes:Content Group", type: "stringList", value: "Space alias", values: ["Space alias"]),
+                ]),
+                to: url
+            )
+
+            let file = try await pipeline.loadAudioFile(at: url, id: UUID())
+            let store = MetadataEditorStore(metadataPipeline: pipeline)
+            store.present(targetFiles: [file])
+            try await waitUntilLoaded(store)
+
+            XCTAssertEqual(store.addField(key: "CONTENTGROUP", values: ["New value"]), .applied)
+            try await save(store, files: [file])
+
+            let atoms = try TagLibMetadataManager.readSnapshot(from: url).structured.mp4Atoms
+            XCTAssertEqual(atoms.first { $0.key == "©grp" }?.value, "New value")
+            XCTAssertEqual(atoms.first { $0.key == "----:com.apple.iTunes:GROUPING" }?.value, "Keep Grouping")
+            XCTAssertEqual(atoms.first { $0.key == "----:com.apple.iTunes:Content Group" }?.value, "Space alias")
+        }
+    }
+
     // MARK: - Helpers
 
     private func makeDisposableFixture(_ fileExtension: String) throws -> URL {

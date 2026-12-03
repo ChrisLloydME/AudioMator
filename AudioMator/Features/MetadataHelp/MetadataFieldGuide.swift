@@ -129,21 +129,17 @@ nonisolated enum MetadataFieldGuide {
         if normalized == "DATE", !fileExtensions.isEmpty {
             let literalDateFamilies: Set<String> = ["flac", "ogg", "oga", "opus", "spx", "ape", "wv", "mpc"]
             let owners = Set(fileExtensions.map { literalDateFamilies.contains($0.lowercased()) ? MetadataFieldKey.standaloneDate : .year })
-            if owners.count > 1 { return displayName(for: .year) + " / " + displayName(for: .standaloneDate) }
-            if owners.contains(.standaloneDate) { return displayName(for: .standaloneDate) }
+            guard owners.count == 1, let field = owners.first else { return key }
+            return displayName(for: field)
         }
         if normalized == "GROUPING", !fileExtensions.isEmpty {
             let mp4Extensions: Set<String> = ["m4a", "mp4", "m4b", "m4r", "m4p", "m4v", "3g2"]
             let owners = Set(fileExtensions.map { mp4Extensions.contains($0.lowercased()) ? MetadataFieldKey.contentGroup : .grouping })
-            if owners.count > 1 { return displayName(for: .contentGroup) + " / " + displayName(for: .grouping) }
-            if owners.contains(.contentGroup) { return displayName(for: .contentGroup) }
+            guard owners.count == 1, let field = owners.first else { return key }
+            return displayName(for: field)
         }
         guard let schema = MetadataFieldRegistry.schema(forPropertyMapKey: normalized) else { return key }
-        let name = displayName(for: schema.key)
-        if let colon = key.firstIndex(of: ":"), schema.isRoleQualified || schema.key == .comment || schema.key == .lyrics {
-            return name + " (" + key[key.index(after: colon)...] + ")"
-        }
-        return name
+        return displayName(for: schema.key)
     }
 
     static let sources: [Source] = [

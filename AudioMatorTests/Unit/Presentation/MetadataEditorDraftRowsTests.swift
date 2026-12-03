@@ -32,7 +32,7 @@ nonisolated final class MetadataEditorDraftRowsTests: XCTestCase {
         for ext in ["m4a", "flac"] {
             let file = AudioFileTestFactory.make(id: UUID(), url: URL(fileURLWithPath: "/tmp/example.\(ext)"))
             let rows = MetadataEditorDraftRows.makeRows(targets: [MetadataEditorTarget(file: file)], draftPropertyMaps: [
-                file.id: ["DATE": ["2004"], "STANDALONEDATE": ["2017-06-09"], "ENCODING": ["Encoder"], "RELEASETIME": ["2018"], "CUSTOM": ["Keep"]]
+                file.id: ["DATE": ["2004"], "STANDALONEDATE": ["2017-06-09"], "ENCODING": ["Encoder"], "RELEASETIME": ["2018"], "CUSTOM": ["Keep"], "TRACKNUMBER": ["3/12"], "DISCNUMBER": ["1/2"], "PERFORMER:GUITAR": ["Artist"]]
             ])
             let byKey = Dictionary(uniqueKeysWithValues: rows.map { ($0.key, $0) })
             XCTAssertEqual(byKey["DATE"]?.displayName, ext == "flac" ? "Date" : "Year")
@@ -41,15 +41,44 @@ nonisolated final class MetadataEditorDraftRowsTests: XCTestCase {
             XCTAssertEqual(byKey["RELEASETIME"]?.displayName, "Release Date")
             XCTAssertEqual(byKey["CUSTOM"]?.displayName, "CUSTOM")
             XCTAssertEqual(byKey["DATE"]?.value, "2004")
-            XCTAssertEqual(Set(byKey.keys), ["DATE", "STANDALONEDATE", "ENCODING", "RELEASETIME", "CUSTOM"])
+            XCTAssertEqual(byKey["TRACKNUMBER"]?.displayName, "Track Number")
+            XCTAssertEqual(byKey["DISCNUMBER"]?.displayName, "Disc Number")
+            XCTAssertEqual(byKey["TRACKNUMBER"]?.value, "3/12")
+            XCTAssertEqual(byKey["DISCNUMBER"]?.value, "1/2")
+            XCTAssertEqual(byKey["PERFORMER:GUITAR"]?.displayName, "Performer")
+            XCTAssertEqual(byKey["PERFORMER:GUITAR"]?.storageKey, "PERFORMER:GUITAR")
         }
-        XCTAssertEqual(MetadataFieldGuide.displayName(forRawKey: "DATE", fileExtensions: ["flac", "mp3"]), "Year / Date")
-        XCTAssertEqual(MetadataFieldGuide.displayName(forRawKey: "PERFORMER:GUITAR"), "Performer (GUITAR)")
+        XCTAssertEqual(MetadataFieldGuide.displayName(forRawKey: "DATE", fileExtensions: ["flac", "mp3"]), "DATE")
     }
 
     @MainActor
     func testSuggestionsUseSharedNamesPurposesAndSeparateDisplayFromStorage() throws {
         let suggestions = MetadataFieldSuggestion.allSupported
+        let mappingTable = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Docs/Reference/METADATA_FIELD_MAPPING_TABLE.md")
+        let mappingLines = try String(contentsOf: mappingTable, encoding: .utf8).split(separator: "\n")
+        let fields = Dictionary(uniqueKeysWithValues: MetadataFieldKey.allCases.map { ("`.\($0)`", $0) })
+        var documentedFields = Set<MetadataFieldKey>()
+        for line in mappingLines where line.hasPrefix("|") {
+            let cells = line.split(separator: "|", omittingEmptySubsequences: false)
+                .map { $0.trimmingCharacters(in: .whitespaces) }
+            guard cells.count > 5, let field = fields[cells[5]] else { continue }
+            let name = cells[1]
+            documentedFields.insert(field)
+            let entry = try XCTUnwrap(MetadataFieldGuide.entries.first { $0.key == field })
+            XCTAssertEqual(entry.title, name, "\(field)")
+            if let schema = entry.schema, !schema.isArtworkField,
+               let preferredKey = schema.propertyMapKeys.first {
+                let key = MetadataFieldRegistry.normalizePropertyMapKey(preferredKey)
+                let suggestion = try XCTUnwrap(suggestions.first { $0.canonicalKey == key })
+                XCTAssertEqual(suggestion.displayName, name, "\(field)")
+                XCTAssertTrue(suggestion.matches(query: name), "\(field)")
+            }
+        }
+        XCTAssertEqual(documentedFields, Set(MetadataFieldKey.allCases))
+
         let total = try XCTUnwrap(suggestions.first { $0.canonicalKey == "TRACKTOTAL" })
         XCTAssertEqual(total.displayName, "Total Tracks")
         XCTAssertEqual(total.detailText, total.purpose)
@@ -119,7 +148,7 @@ nonisolated final class MetadataEditorDraftRowsTests: XCTestCase {
         // Raw GROUPING maps to Content Group on MP4 (©grp) and Grouping elsewhere.
         XCTAssertEqual(MetadataFieldGuide.displayName(forRawKey: "GROUPING", fileExtensions: ["m4a"]), "Content Group")
         XCTAssertEqual(MetadataFieldGuide.displayName(forRawKey: "GROUPING", fileExtensions: ["flac"]), "Grouping")
-        XCTAssertEqual(MetadataFieldGuide.displayName(forRawKey: "GROUPING", fileExtensions: ["m4a", "flac"]), "Content Group / Grouping")
+        XCTAssertEqual(MetadataFieldGuide.displayName(forRawKey: "GROUPING", fileExtensions: ["m4a", "flac"]), "GROUPING")
     }
 
     @MainActor
@@ -156,19 +185,19 @@ nonisolated final class MetadataEditorDraftRowsTests: XCTestCase {
         XCTAssertEqual(byID[.init(key: "TITLE")]?.targetIDs, [firstM4A.id, secondM4A.id, ogg.id])
         XCTAssertEqual(byID[.init(key: "TITLE", format: "xm")]?.targetIDs, [xm.id])
         XCTAssertEqual(byID[.init(key: yearKey, format: "mp4")]?.targetIDs, [firstM4A.id, secondM4A.id])
-        XCTAssertEqual(byID[.init(key: yearKey, format: "mp4")]?.displayName, "Year (MP4)")
+        XCTAssertEqual(byID[.init(key: yearKey, format: "mp4")]?.displayName, "Year")
         XCTAssertEqual(byID[.init(key: yearKey, format: "mp4")]?.storageKey, "©day")
         XCTAssertEqual(byID[.init(key: yearKey, format: "mp4")]?.supportsTextUtilities, true)
 
         XCTAssertEqual(byID[.init(key: dateKey, format: "mp4")]?.targetIDs, [secondM4A.id])
-        XCTAssertEqual(byID[.init(key: dateKey, format: "mp4")]?.displayName, "Date (MP4)")
+        XCTAssertEqual(byID[.init(key: dateKey, format: "mp4")]?.displayName, "Date")
         XCTAssertEqual(byID[.init(key: dateKey, format: "mp4")]?.storageKey, "----:com.apple.iTunes:DATE")
         XCTAssertEqual(byID[.init(key: dateKey, format: "mp4")]?.supportsTextUtilities, true)
 
         XCTAssertEqual(byID[.init(key: cgKey, format: "mp4")]?.targetIDs, [firstM4A.id, secondM4A.id])
-        XCTAssertEqual(byID[.init(key: cgKey, format: "mp4")]?.displayName, "Content Group (MP4)")
+        XCTAssertEqual(byID[.init(key: cgKey, format: "mp4")]?.displayName, "Content Group")
         XCTAssertEqual(byID[.init(key: groupingKey, format: "mp4")]?.targetIDs, [secondM4A.id])
-        XCTAssertEqual(byID[.init(key: groupingKey, format: "mp4")]?.displayName, "Grouping (MP4)")
+        XCTAssertEqual(byID[.init(key: groupingKey, format: "mp4")]?.displayName, "Grouping")
         XCTAssertEqual(byID[.init(key: "X-LEGACY", format: "mp4")]?.targetIDs, [firstM4A.id])
 
         // Raw MP4 numeric rules match package applyRawMetadataPatch limits.

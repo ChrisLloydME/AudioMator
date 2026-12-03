@@ -107,11 +107,6 @@ nonisolated enum MetadataEditorDraftKey {
         var isMixedCaseFreeform: Bool {
             !isNativeAtom && !isCanonicalFreeform
         }
-
-        var freeformDescription: String? {
-            guard atomKey.hasPrefix(Self.iTunesFreeformPrefix) else { return nil }
-            return String(atomKey.dropFirst(Self.iTunesFreeformPrefix.count))
-        }
     }
 
     enum MP4WriteRejection: Equatable, Sendable {

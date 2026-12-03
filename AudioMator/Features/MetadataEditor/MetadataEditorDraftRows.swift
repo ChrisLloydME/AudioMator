@@ -82,7 +82,6 @@ enum MetadataEditorDraftRows {
         draftPropertyMaps: [AudioFile.ID: RawMetadataValueMap],
         originalPropertyMaps: [AudioFile.ID: RawMetadataValueMap] = [:]
     ) -> [MetadataEditorRow] {
-        let formats = Set(targets.map(\.propertyMapFormat))
         let targetsByFormat = Dictionary(grouping: targets, by: \.propertyMapFormat)
         var presentTargets: [MetadataEditorRow.ID: Set<AudioFile.ID>] = [:]
         for target in targets {
@@ -137,15 +136,6 @@ enum MetadataEditorDraftRows {
             let values = fieldTargets.compactMap { draftPropertyMaps[$0.id]?[id.key] }
             let firstValues = values.first ?? []
             let isUniform = values.count == fieldTargets.count && values.dropFirst().allSatisfy { $0 == firstValues }
-            let name = displayName(for: id.key, targets: fieldTargets)
-            let isNativeEditorAtom = MetadataEditorDraftKey.atomKey(for: id.key) != nil
-                && MetadataEditorDraftKey.MP4StorageKey(draftKey: id.key) == nil
-            let label: String
-            if let format = id.format, formats.count > 1, !isNativeEditorAtom {
-                label = "\(name) (\(format.uppercased()))"
-            } else {
-                label = name
-            }
             let isBlockedMixedCase: Bool
             if let storage = MetadataEditorDraftKey.MP4StorageKey(draftKey: id.key), storage.isMixedCaseFreeform {
                 isBlockedMixedCase = fieldTargets.contains { target in
@@ -162,7 +152,7 @@ enum MetadataEditorDraftRows {
                 targetIDs: Set(fieldTargets.map(\.id)),
                 value: firstValues.joined(separator: "\n"),
                 isMixed: !isUniform,
-                displayName: label,
+                displayName: displayName(for: id.key, targets: fieldTargets),
                 requiresInspectorForPair: fieldTargets.contains { $0.requiresInspectorForMP4Pair(id.key) },
                 isBlockedMixedCaseMP4Freeform: isBlockedMixedCase
             )
@@ -177,24 +167,13 @@ enum MetadataEditorDraftRows {
 
     static func displayName(for key: String, targets: [MetadataEditorTarget]) -> String {
         if let storage = MetadataEditorDraftKey.MP4StorageKey(draftKey: key) {
-            let base = MetadataFieldGuide.displayName(for: storage.field)
-            if storage.isMixedCaseFreeform, let description = storage.freeformDescription {
-                return "\(base) (\(description))"
-            }
-            return base
+            return MetadataFieldGuide.displayName(for: storage.field)
         }
         if let atom = MetadataEditorDraftKey.atomKey(for: key) {
             if let field = targets.lazy.compactMap({ $0.mp4EditorFieldKey(for: key) }).first {
-                return "\(MetadataFieldGuide.displayName(for: field)) (\(atom))"
+                return MetadataFieldGuide.displayName(for: field)
             }
             return atom
-        }
-        if targets.first?.isMP4EditorTarget == true {
-            switch key {
-            case "TRACKNUMBER": return String(localized: "Track Number and Total Tracks")
-            case "DISCNUMBER": return String(localized: "Disc Number and Total Discs")
-            default: break
-            }
         }
         return MetadataFieldGuide.displayName(forRawKey: key, fileExtensions: targets.map { $0.url.pathExtension })
     }

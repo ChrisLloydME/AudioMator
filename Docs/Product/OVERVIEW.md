@@ -41,7 +41,7 @@ The following features are implemented in the repository. Format-specific capabi
 | Metadata Field Guide | Offline Help window with searchable field explanations, storage locations, and references. [Field Guide](METADATA_FIELD_GUIDE.md) | `Features/MetadataHelp` |
 | Manual update check | Compares the GitHub Releases tag with the running version and opens the releases page. | `Infrastructure/Updates` |
 | Operation result HUD | Noninteractive success/warning/failure card for saves and batch results. | `MetadataWriteHUD`, `BatchMetadataOperationSummary`, `ContentView` |
-| Localization | String catalogs for localizable UI text; the bundle declares English localization. | `Localizable.xcstrings`, `InfoPlist.xcstrings` |
+| Interface language | AudioMator ships its interface in US English only. | `Localizable.xcstrings`, `InfoPlist.xcstrings` |
 
 ## Metadata Model
 

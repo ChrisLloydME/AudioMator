@@ -2,6 +2,8 @@
 
 This guide describes the workflows implemented in AudioMator for macOS. Button placement can change; behavior described here is tied to the current source.
 
+AudioMator's interface is available in US English only. The iTunes catalog language is selected separately in [Online Metadata](#online-metadata-artwork-and-lyrics).
+
 AudioMator edits metadata in place. It does not create a project file, and it does not keep a backup copy of the original audio file or an undo history. Work on copies, or make a backup, when testing unfamiliar formats or tools.
 
 ## Getting Files Into the App

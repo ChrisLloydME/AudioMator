@@ -157,16 +157,10 @@
 				};
 			};
 			buildConfigurationList = 6ED09D112ED1ED550031CDAD /* Build configuration list for PBXProject "AudioMator" */;
-			developmentRegion = en;
+			developmentRegion = "en-US";
 			hasScannedForEncodings = 0;
 			knownRegions = (
-				en,
-				Base,
-				"zh-TW",
-				"zh-Hant",
-				"zh-HK",
-				"zh-Hans",
-				"en-GB",
+				"en-US",
 			);
 			mainGroup = 6ED09D0D2ED1ED550031CDAD;
 			minimizedProjectReferenceProxies = 1;

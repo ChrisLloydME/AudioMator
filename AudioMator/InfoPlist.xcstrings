@@ -1,40 +1,10 @@
 {
-  "sourceLanguage" : "en",
+  "sourceLanguage" : "en-US",
   "strings" : {
     "CFBundleDisplayName" : {
       "comment" : "Bundle display name shown by macOS; keep the product name unless the locale has an official localized brand.",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "AudioMator"
-          }
-        },
-        "en-GB" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "AudioMator"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "AudioMator"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "AudioMator"
-          }
-        },
-        "zh-HK" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "AudioMator"
-          }
-        },
-        "zh-TW" : {
+        "en-US" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "AudioMator"
@@ -46,39 +16,9 @@
       "comment" : "Bundle name",
       "extractionState" : "extracted_with_value",
       "localizations" : {
-        "en" : {
+        "en-US" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "AudioMator"
-          }
-        },
-        "en-GB" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "AudioMator"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "AudioMator"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "AudioMator"
-          }
-        },
-        "zh-HK" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "AudioMator"
-          }
-        },
-        "zh-TW" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "AudioMator"
           }
         }
@@ -88,39 +28,9 @@
       "comment" : "Copyright (human-readable)",
       "extractionState" : "extracted_with_value",
       "localizations" : {
-        "en" : {
+        "en-US" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Copyright © 2025-2026 Christopher Lloyd"
-          }
-        },
-        "en-GB" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Copyright © 2025-2026 Christopher Lloyd"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Copyright © 2025-2026 Christopher Lloyd"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Copyright © 2025-2026 Christopher Lloyd"
-          }
-        },
-        "zh-HK" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Copyright © 2025-2026 Christopher Lloyd"
-          }
-        },
-        "zh-TW" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "Copyright © 2025-2026 Christopher Lloyd"
           }
         }

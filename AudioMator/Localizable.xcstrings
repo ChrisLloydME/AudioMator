@@ -4,30 +4,6 @@
     "" : {
 
     },
-    "Choose Date… is available on a raw ITUNESPURCHASEDATE row when its files use ID3v2.4, Vorbis comments, or APEv2. For MP4/M4A, use the native iTunes Purchase Date (purd) row and enter the value directly. Any pre-existing legacy text row stays separate." : {
-
-    },
-    "Disc Number and Total Discs" : {
-
-    },
-    "Enter a whole number or a pair such as 8/12, with each part from 0 to 65535. Enter 8 to keep the total or 8/0 to clear it." : {
-
-    },
-    "Enter one whole number from 0 to %@." : {
-
-    },
-    "For MP4 Grouping, enable Grouping in Settings → Interface and edit it in the Inspector. To edit Content Group here, choose Content Group." : {
-
-    },
-    "Rows with different storage rules are shown separately. Each edit applies to the files covered by its row." : {
-
-    },
-    "These MP4 files contain legacy numbering tags. Edit or clear the number and total in the Inspector so they are saved together." : {
-
-    },
-    "Track Number and Total Tracks" : {
-
-    },
     "“%@” — observed: %@" : {
       "localizations" : {
         "en-US" : {
@@ -57,6 +33,15 @@
           }
         }
       }
+    },
+    "“%@” can’t be edited or removed while another Year/Date or Content Group/Grouping tag exists in this MP4 file." : {
+
+    },
+    "“%@” can’t be edited or removed while another Year/Date or Content Group/Grouping tag exists in this MP4 file. No changes were saved." : {
+
+    },
+    "“%@” can’t be edited while another Year/Date or Content Group/Grouping tag exists in this MP4 file." : {
+
     },
     "“%@” can’t be reached right now. Reauthorize it in Settings → Folders, then refresh again." : {
 
@@ -337,13 +322,10 @@
     "1 Genre" : {
 
     },
-    "A content advisory: Not Explicit (0), Explicit (1), Clean (2), or Unset when absent. This describes the content, not its audio quality." : {
+    "A catalog description supplied for an iTunes Store item." : {
 
     },
-    "A content-group label. AudioMator stores it separately from Grouping and Work; other editors may name these slots differently." : {
-
-    },
-    "A copyright notice, including any year and owner." : {
+    "A content-group label for related tracks. Stored separately from Grouping and Work." : {
 
     },
     "A CSV cell contains a quote in the wrong place. Enclose the whole cell in quotes and write quotes inside it as two double quotes." : {
@@ -353,12 +335,6 @@
 
     },
     "A CSV cell is too large to import. Shorten its value or split the data into smaller parts." : {
-
-    },
-    "A description supplied for a store item." : {
-
-    },
-    "A field you name yourself. Use it only when no existing field describes the information." : {
 
     },
     "A file in this preview needs to be reloaded before it can be renamed again. Choose Reload from Disk for that file, then reopen this tool." : {
@@ -377,28 +353,22 @@
     "A finished rename record needs review. Open Settings > Folders, then Rename Recovery to inspect or remove it. No files are moved automatically." : {
 
     },
-    "A grouping label for organising related tracks. AudioMator keeps this separate from Work and Content Group." : {
+    "A label for organizing related tracks. Stored separately from Content Group and Work." : {
 
     },
-    "A mood description for browsing." : {
+    "A legacy MusicIP audio-matching identifier. Keep existing values unless you want to remove them." : {
 
     },
-    "A name for this disc within a set." : {
+    "A listed storage location shows how a field maps to that format, not that every file is editable. Check each format’s note below for limits. Clear a text field in the Inspector by leaving it empty, or choose Delete Field in Metadata Editor." : {
 
     },
     "A newer artwork command replaced the unfinished one for %@, so the older artwork wasn’t applied. Nothing was written." : {
-
-    },
-    "A playback volume adjustment for this track." : {
 
     },
     "A previous save is still finishing. Wait before saving again." : {
 
     },
     "A quoted CSV cell is missing its closing quote. Add the closing quote before importing." : {
-
-    },
-    "A recording’s industry identification code." : {
 
     },
     "A recovery record already exists for this operation. Open Settings > Folders, review Rename Recovery, then try again. No files were moved." : {
@@ -425,31 +395,19 @@
     "A saved rename recovery record was created by a newer version and was kept for inspection." : {
 
     },
-    "A separate Date value already used by some files. Leave it empty unless you need it; AudioMator never fills it from Year or Release Date." : {
+    "A standalone date stored separately from Year, Release Date, and Original Release Date. AudioMator never fills it automatically." : {
 
     },
-    "A shared playback adjustment preserving an album’s relative levels." : {
-
-    },
-    "A sorting name for the album artist." : {
-
-    },
-    "A sorting name for the composer." : {
-
-    },
-    "A stored gapless-playback flag; it does not remove silence." : {
-
-    },
-    "A stored high-definition video flag." : {
-
-    },
-    "A style used for browsing music." : {
+    "A tag with a name you define. Use it only when no standard field fits." : {
 
     },
     "A temporary name for the file at position %lld is too long. No files were moved." : {
 
     },
     "A temporary name for the file at position %lld is unavailable. No files were moved." : {
+
+    },
+    "A text identifier for an episode, such as a production code, separate from TV Episode." : {
 
     },
     "A value in the response uses an unexpected format.\nDetails: expected %@ at %@." : {
@@ -702,7 +660,7 @@
     "Additional files with issues: %lld." : {
 
     },
-    "Additional title information." : {
+    "Additional title text, such as a version or mix name." : {
 
     },
     "Additional unsupported files: %lld." : {
@@ -713,9 +671,6 @@
     },
     "Affected field: %@" : {
 
-    },
-    "Africa" : {
-      "extractionState" : "stale"
     },
     "Album" : {
       "comment" : "Audio metadata field label; prefer the term users expect in music tag editors. Used around: AudioMator/Domain/UIState/InspectorMetadataField.swift:31, AudioMator/Domain/UIState/MiddleListColumn.swift:37, AudioMator/Domain/MetadataExchange/MetadataExchange.swift:116, AudioMator/Domain/AudioFiles/SingleFileEditModel.swift:34.",
@@ -762,46 +717,34 @@
     "Ambiguous Match" : {
 
     },
-    "Americas" : {
-      "extractionState" : "stale"
-    },
-    "An AcoustID match identifier." : {
+    "An alternate album artist name used for alphabetical sorting." : {
 
     },
-    "An alternative album name used for sorting." : {
+    "An alternate album name used for alphabetical sorting." : {
 
     },
-    "An alternative artist name used for sorting." : {
+    "An alternate artist name used for alphabetical sorting." : {
 
     },
-    "An alternative series name used for sorting." : {
+    "An alternate composer name used for alphabetical sorting." : {
 
     },
-    "An alternative title used for sorting." : {
+    "An alternate series name used for alphabetical sorting." : {
 
     },
-    "An Amazon catalogue identifier." : {
-
-    },
-    "An audio fingerprint used for matching." : {
+    "An alternate title used for alphabetical sorting." : {
 
     },
     "An empty value list can’t be saved. Add at least one value, or use Delete Field to remove the metadata field." : {
 
     },
-    "An episode’s text identifier, separate from its number." : {
-
-    },
-    "An existing rating value. AudioMator does not offer typed editing because no rating scale is established." : {
+    "An existing rating value stored in the file. Read-only in AudioMator because rating scales vary across apps." : {
 
     },
     "An incomplete rename recovery record was kept for inspection." : {
 
     },
     "An interrupted rename needs to be restored or acknowledged before these files can be renamed. Open Settings > Folders, review Rename Recovery, then reopen this tool." : {
-
-    },
-    "An older MusicIP matching identifier; preserve existing values." : {
 
     },
     "And %lld more groups." : {
@@ -831,16 +774,10 @@
     "Another save is still in progress. Wait for it to finish, then try applying lyrics again." : {
 
     },
-    "Antarctica" : {
-      "extractionState" : "stale"
-    },
     "Any" : {
 
     },
-    "Apple’s AVFoundation documentation leaves the native MP4 purd syntax unspecified; store files and tools vary in practice (for example, space-separated date-time strings or ISO 8601 UTC). Conventions for text tags and native MP4 purd do not govern each other." : {
-
-    },
-    "Apple’s iTunes Store assigns a numeric identifier to each genre within a media type—for example, 21 for Rock under Music. This numeric ID is stored separately from the text Genre field." : {
+    "Apple’s documentation does not specify a single syntax for native MP4 purd; store files and tools vary (for example, space-separated date-time strings or ISO 8601 UTC). Text-tag conventions do not govern MP4 purd." : {
 
     },
     "Applied" : {
@@ -880,9 +817,6 @@
     },
     "Arabic" : {
 
-    },
-    "Arctic" : {
-      "extractionState" : "stale"
     },
     "Artist" : {
       "comment" : "Audio metadata field label; prefer the term users expect in music tag editors. Used around: AudioMator/Domain/UIState/InspectorMetadataField.swift:15, AudioMator/Domain/UIState/MiddleListColumn.swift:8, AudioMator/Domain/MetadataExchange/MetadataExchange.swift:85, AudioMator/Domain/AudioFiles/SingleFileEditModel.swift:29.",
@@ -970,10 +904,7 @@
         }
       }
     },
-    "Asia" : {
-      "extractionState" : "stale"
-    },
-    "Asks compatible players to display work and movement information." : {
+    "ASF/WMA defines WM/OriginalReleaseYear as text traditionally holding a four-digit year. MP4, Vorbis Comment, and APEv2 leave syntax unspecified." : {
 
     },
     "At a temporary name" : {
@@ -983,12 +914,6 @@
 
     },
     "At the original name" : {
-
-    },
-    "Atlantic" : {
-      "extractionState" : "stale"
-    },
-    "Audio samples per second. Changing this requires audio conversion, not a metadata edit." : {
 
     },
     "AudioMator" : {
@@ -1006,9 +931,6 @@
     "AudioMator couldn't load this photo. Choose another photo or import an image file." : {
 
     },
-    "AudioMator displays this value as read-only." : {
-
-    },
     "AudioMator doesn't support clearing metadata in this file format." : {
 
     },
@@ -1022,9 +944,6 @@
 
     },
     "AudioMator found saved rename recovery records. Reviewing them is read-only; no files are moved until you explicitly restore or acknowledge an operation." : {
-
-    },
-    "AudioMator has no standard way to save this field in this tag format." : {
 
     },
     "AudioMator is an independent project and is not affiliated with, endorsed by, sponsored by, or otherwise associated with MuseAmp or its developers." : {
@@ -1062,9 +981,6 @@
         }
       }
     },
-    "AudioMator keeps existing date values in this older ID3 tag read-only." : {
-
-    },
     "AudioMator matches the current filename without its extension. The template must match the whole filename, and only extracted metadata fields will be written." : {
       "comment" : "Explanatory helper text, warning, or validation copy. Context: filename and metadata conversion workflow. Used around: AudioMator/Features/MetadataFilenameTool/Views/MetadataFilenameRenameSheet.swift:548.",
       "extractionState" : "stale",
@@ -1077,9 +993,6 @@
         }
       }
     },
-    "AudioMator reads this RIFF INFO field. To edit the same information in a WAV file, use its ID3 tag where supported." : {
-
-    },
     "AudioMator runs in the macOS App Sandbox. It can read and edit files only in folders you choose." : {
 
     },
@@ -1088,9 +1001,6 @@
     },
     "AudioMator will move each recorded file back only when the exact file entry is verified. No file is overwritten. If another file now has a recorded name, restoration stops and nothing at that step is overwritten." : {
 
-    },
-    "Australia" : {
-      "extractionState" : "stale"
     },
     "Authorize & Restore…" : {
 
@@ -1198,13 +1108,19 @@
     "Calendar" : {
 
     },
-    "Calendar date (or YYYY / YYYY-MM). Defined by ID3v2.4 and used by MusicBrainz Picard." : {
+    "Calendar date (or 1973 / 1973-03). Defined by ID3v2.4 (TDOR) and used by MusicBrainz Picard for MP4, Vorbis Comment, and APEv2." : {
 
     },
-    "Calendar date (or YYYY / YYYY-MM). Defined by ID3v2.4; practical convention for text tags." : {
+    "Calendar date (or 2024 / 2024-06). Defined by ID3v2.4 (TDRL); practical convention for MP4, Vorbis Comment, and APEv2." : {
 
     },
-    "Calendar date (or YYYY-MM). Defined by ID3v2.4 and RIFF INFO; practical convention for MP4, Vorbis, and APEv2." : {
+    "Calendar date (or 2024 / 2024-06). Practical ISO 8601 convention for Vorbis Comment, APEv2, MP4, ID3v2.4, and ASF/WMA." : {
+
+    },
+    "Calendar date. Defined by ID3v2.4 (TDRC, which also allows 2024-06) and RIFF INFO (ICRD, YYYY-MM-DD only, read-only here); common convention for MP4 (©day), Vorbis Comment, and APEv2." : {
+
+    },
+    "Calendar date. Practical convention for text tags when only the date is known." : {
 
     },
     "Can't Edit Artwork for This Selection" : {
@@ -1328,6 +1244,9 @@
     "Choose a Field" : {
 
     },
+    "Choose a media type below to browse or search genre IDs offline, then enter the numeric ID in Metadata Editor." : {
+
+    },
     "Choose a result to preview the lyrics before applying." : {
 
     },
@@ -1417,9 +1336,6 @@
         }
       }
     },
-    "Choose Not Explicit, Clean, or Explicit. Choose Unset to remove the setting." : {
-
-    },
     "Choose one artwork result." : {
       "comment" : "Explanatory helper text, warning, or validation copy. Context: album artwork editing or lookup workflow. Used around: AudioMator/Features/Main/Views/AlbumArtworkLookupSheet.swift:142.",
       "localizations" : {
@@ -1469,9 +1385,6 @@
           }
         }
       }
-    },
-    "Choose Yes or No. In Metadata Editor, use the stored value for this format." : {
-
     },
     "Clean" : {
       "comment" : "Short UI label. Used around: AudioMator/Domain/AudioFiles/SingleFileEditModel.swift:441, AudioMator/Features/Main/Views/InspectorPane.swift:922, AudioMator/Features/iPad/Views/IPadInspectorView.swift:212.",
@@ -1706,7 +1619,7 @@
         }
       }
     },
-    "Cover images stored with the audio." : {
+    "Cover images embedded in the audio file." : {
 
     },
     "Create IDs" : {
@@ -1887,12 +1800,6 @@
         }
       }
     },
-    "Direct typing or pasting adds no format checks, missing parts, or time-zone conversion, though the file’s tag still determines what saves. Where the picker appears, it offers Year, Year & Month, and Full Date (with optional Add Time and Time Zone), keeps pure dates as chosen, converts timed values to UTC in Tag Value Preview (without Z if any target uses ID3v2.4), and updates the draft on Apply until you save." : {
-
-    },
-    "Direct typing or pasting adds no format checks, missing parts, or time-zone conversion, though the file’s tag still determines what saves. Where the picker appears, it offers Year, Year & Month, and Full Date (with optional Add Time and Time Zone), keeps pure dates as chosen, converts timed values to UTC with Z in Tag Value Preview, and updates the draft on Apply until you save." : {
-
-    },
     "Disc" : {
       "comment" : "Short UI label. Context: disc-number metadata context. Used around: AudioMator/Domain/UIState/InspectorMetadataField.swift:13, AudioMator/Domain/UIState/MiddleListColumn.swift:49, AudioMator/Domain/MetadataExchange/MetadataExchange.swift:128, AudioMator/Domain/AudioFiles/SingleFileEditModel.swift:247.",
       "extractionState" : "stale",
@@ -1942,6 +1849,9 @@
     "Discard Metadata Editor Changes?" : {
 
     },
+    "Displayed as read-only in AudioMator." : {
+
+    },
     "Don't ask again" : {
 
     },
@@ -1981,13 +1891,44 @@
         }
       }
     },
-    "Edit in Metadata Editor only—this field is not an Inspector row and stays separate from all release and recording date fields." : {
+    "Each iTunes Store genre has a numeric ID within its media type—for example, 21 for Rock under Music. This number is stored separately from the text Genre field." : {
 
     },
-    "Edit in the Inspector (visible by default) or Metadata Editor. Release Date stays independent of Year, Date, and Original Release Date." : {
+    "Edit in Metadata Editor by entering text directly in the native purd row. See Format and Examples above." : {
 
     },
-    "Edit in the Inspector (visible by default) or Metadata Editor. Year stays independent of Date, Release Date, and Original Release Date, and routes that support full dates or timestamps keep that precision." : {
+    "Edit in Metadata Editor by entering text directly. See Format and Examples above." : {
+
+    },
+    "Edit in Metadata Editor directly or with Choose Date…. See Format and Examples above." : {
+
+    },
+    "Edit in Metadata Editor only—this field is not an Inspector row and stays separate from Year, Date, Release Date, and Original Release Date." : {
+
+    },
+    "Edit in Metadata Editor using this format’s stored flag value (typically 1 or 0). Choose Delete Field to remove it." : {
+
+    },
+    "Edit in Metadata Editor: enter 1 (or true/yes) to enable, or 0 (or false/no) to disable. Choose Delete Field to remove it." : {
+
+    },
+    "Edit in Metadata Editor: enter 1 to enable or 0 to disable. Choose Delete Field to remove it." : {
+
+    },
+    "Edit in Metadata Editor: enter a whole number from %@ to %@." : {
+      "localizations" : {
+        "en-US" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Edit in Metadata Editor: enter a whole number from %1$@ to %2$@."
+          }
+        }
+      }
+    },
+    "Edit in the Inspector (shown by default) or Metadata Editor. Release Date stays separate from Year, Date, and Original Release Date." : {
+
+    },
+    "Edit in the Inspector (shown by default) or Metadata Editor. Year stays separate from Date, Release Date, and Original Release Date, and formats that support full dates or timestamps keep their full text." : {
 
     },
     "Edit Metadata Field" : {
@@ -2027,13 +1968,13 @@
         }
       }
     },
-    "Editing depends on the tag in the file." : {
+    "Editable if the file’s tag supports it." : {
+
+    },
+    "Editable in XM files (fixed-width header). Displayed as read-only in S3M and IT files." : {
 
     },
     "Editing in AudioMator" : {
-
-    },
-    "Editing this field in Matroska is unavailable." : {
 
     },
     "Edits apply to all selected files. Fields you leave untouched stay as they are." : {
@@ -2050,7 +1991,16 @@
     "Embedded provider pages" : {
 
     },
+    "Enable Content Group in Settings → Interface to edit it in the Inspector, or edit it in Metadata Editor. Stored in ©grp, separate from Grouping (----:com.apple.iTunes:GROUPING) and Work (©wrk)." : {
+
+    },
+    "Enable Date in Settings → Interface to edit it in the Inspector, or edit it in Metadata Editor. Date stays separate from Year, Release Date, and Original Release Date." : {
+
+    },
     "Enable MuseAmp Compatibility" : {
+
+    },
+    "Enable Original Release Date in Settings → Interface to edit it in the Inspector, or edit it in Metadata Editor. It stays separate from Year, Date, and Release Date." : {
 
     },
     "Engineer" : {
@@ -2122,32 +2072,31 @@
     "Enter a two-letter store region code, such as US or GB." : {
 
     },
+    "Enter a valid non-empty value for %@, or use Delete Field to remove it. No changes were saved." : {
+
+    },
     "Enter a valid start number before applying changes." : {
 
     },
     "Enter a valid value for this native MP4 field. Use Delete Field to clear the value." : {
 
     },
-    "Enter a whole number from %@ to %@." : {
-      "localizations" : {
-        "en-US" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Enter a whole number from %1$@ to %2$@."
-          }
-        }
-      }
-    },
-    "Enter a whole number from 1 to %@. Clear the field to remove its value." : {
+    "Enter a whole number or a pair such as 8/12, with each part from 0 to 32,767. Enter 8 to keep the total or 8/0 to clear it. For values up to 65,535, edit in the Inspector." : {
 
     },
     "Enter a year from 1 to 9999." : {
 
     },
-    "Enter date text. See the examples above for this tag format." : {
+    "Enter date text directly or use the date picker where available. See Format and Examples above." : {
 
     },
-    "Enter one text value. The Inspector removes spaces and line breaks at the beginning and end." : {
+    "Enter one text value at a time; multiple values can fail to save in WMA." : {
+
+    },
+    "Enter one text value. The Inspector trims leading and trailing spaces and line breaks." : {
+
+    },
+    "Enter one whole number from 0 to %@." : {
 
     },
     "Enter something to search for." : {
@@ -2156,7 +2105,7 @@
     "Enter text above to preview changes." : {
 
     },
-    "Enter text. When the tag supports separate values, you can edit them individually in Metadata Editor." : {
+    "Enter text. In Metadata Editor, you can edit separate values individually when the tag supports multiple values." : {
 
     },
     "Enter the start number using digits 0–9 only. Signs, fractions and other digit characters aren’t supported." : {
@@ -2176,13 +2125,7 @@
     "Erase all metadata tags?" : {
 
     },
-    "Europe" : {
-      "extractionState" : "stale"
-    },
-    "Existing iTunes playback data associated with encoder delay and padding. Preserve it; AudioMator does not interpret its internal encoding." : {
-
-    },
-    "Existing Sound Check data; leave unchanged unless you know its encoding." : {
+    "Existing ID3v2.3 date values are read-only in AudioMator." : {
 
     },
     "Explicit" : {
@@ -2343,9 +2286,6 @@
         }
       }
     },
-    "Find out what a field means and where AudioMator stores it." : {
-
-    },
     "Find the best recording match from the selected file's metadata." : {
       "comment" : "Explanatory helper text, warning, or validation copy. Context: audio metadata/tag editing workflow. Used around: AudioMator/Features/OnlineMetadataBrowser/Views/OnlineMetadataBrowserView.swift:628.",
       "extractionState" : "stale",
@@ -2357,9 +2297,6 @@
           }
         }
       }
-    },
-    "Find your tag format to see what you can save. To clear a text field in the Inspector, leave it empty. In Metadata Editor, choose Delete Field." : {
-
     },
     "Finder" : {
 
@@ -2380,6 +2317,12 @@
 
     },
     "First row is header" : {
+
+    },
+    "Flags an MP4 file as high-definition video." : {
+
+    },
+    "Flags the track as part of a gapless album; it does not trim silence from the audio." : {
 
     },
     "Folder access is required" : {
@@ -2451,6 +2394,9 @@
     "For Content Advisory, enter a supported advisory label or a whole-number code from 0 to 255." : {
 
     },
+    "For MP4 Grouping, enable Grouping in Settings → Interface and edit it in the Inspector. To edit Content Group here, choose Content Group." : {
+
+    },
     "Format" : {
       "comment" : "Audio metadata field label; prefer the term users expect in music tag editors. Used around: AudioMator/Domain/UIState/MiddleListColumn.swift:71, AudioMator/Domain/AudioFiles/AudioFile.swift:556, AudioMator/Infrastructure/MusicBrainz/MusicBrainzClient.swift:232, AudioMator/Features/Main/ViewModels/AudioViewModel+MetadataWrite.swift:3.",
       "localizations" : {
@@ -2465,10 +2411,13 @@
     "Format and Examples" : {
 
     },
-    "Four-digit year. Defined for ID3v2.3 (read-only here) and conventional for Windows Media." : {
+    "Four-digit year. Defined by ID3v2.3 (TORY, read-only here) and conventional for ASF/WMA (WM/OriginalReleaseYear)." : {
 
     },
-    "Four-digit year. Standard for ID3v2.3 and Windows Media; widely accepted across formats." : {
+    "Four-digit year. Standard in ID3v2.3 (TYER, read-only here) and ASF/WMA (WM/Year); accepted in ID3v2.4, MP4, Vorbis Comment, and APEv2." : {
+
+    },
+    "Freeform notes about the track." : {
 
     },
     "French" : {
@@ -2520,9 +2469,6 @@
         }
       }
     },
-    "Genre Catalog Unavailable" : {
-
-    },
     "Genre ID" : {
 
     },
@@ -2552,19 +2498,25 @@
     "Hour precision can’t preserve the selected daylight saving time choice." : {
 
     },
-    "How long the audio plays. Changing a tag does not change its length." : {
+    "How many discs are in the release." : {
 
     },
-    "How many discs the release contains." : {
+    "How many movements are in the work." : {
 
     },
-    "How many movements the work has." : {
+    "How many tracks are on this disc." : {
 
     },
-    "How many tracks are on that disc." : {
+    "ID3v2.4 defines TDRC as recording time; AudioMator maps it to Year without assigning that meaning to Year in other formats. MP4, Vorbis Comment, APEv2, and ASF/WMA do not require one date syntax—treat these examples as references, not input rules." : {
 
     },
-    "ID3v2.4 UTC timestamp (spec format, no Z). Append Z (RFC 3339) as a practical convention for timed text tags." : {
+    "ID3v2.4 UTC timestamp (spec format, no Z). For timed text tags in MP4, Vorbis Comment, APEv2, or ASF/WMA, 1973-03-01T00:00:00Z (RFC 3339) is a practical convention." : {
+
+    },
+    "ID3v2.4 UTC timestamp (spec format, no Z). For timed text tags in MP4, Vorbis Comment, APEv2, or ASF/WMA, 2024-06-01T16:30:00Z (RFC 3339) is a practical convention." : {
+
+    },
+    "ID3v2.4 UTC timestamp (spec format, no Z). For timed text tags in MP4, Vorbis Comment, or APEv2, 2024-06-01T16:30:00Z (RFC 3339) is a practical convention." : {
 
     },
     "Identifiers" : {
@@ -2579,34 +2531,10 @@
         }
       }
     },
-    "Identifies a MusicBrainz recording, even though the tag name says Track ID." : {
-
-    },
-    "Identifies a particular MusicBrainz release edition." : {
-
-    },
-    "Identifies a track artist in MusicBrainz." : {
-
-    },
-    "Identifies a track entry on a particular release." : {
-
-    },
-    "Identifies an album artist in MusicBrainz." : {
-
-    },
-    "Identifies the release family that groups related editions." : {
-
-    },
-    "Identifies the underlying musical work in MusicBrainz." : {
-
-    },
     "If a folder is moved or renamed, macOS may require you to authorize it again." : {
 
     },
-    "If artwork editing is available for your file, add an image in the Inspector or choose Clear Artwork to remove it. Replacing artwork saves one cover per file." : {
-
-    },
-    "If the number contains letters, such as A1, the Inspector can’t save changes to the number or total. Enter a whole number, or use Metadata Editor to work with the stored tag." : {
+    "If a stored number includes letters (such as A1), the Inspector can’t save changes to that number or total. Enter a whole number in the Inspector, or edit the raw tag in Metadata Editor." : {
 
     },
     "If you authorize a folder now, AudioMator remembers that permission for later saves inside it. Authorizing does not save or change any file." : {
@@ -2638,16 +2566,16 @@
     "Importing Metadata" : {
 
     },
-    "In Metadata Editor, choose Add Field and enter a name. Use an existing field when it already describes your value." : {
+    "In Metadata Editor, choose Add Field and enter a field name. Prefer a standard field if one fits." : {
 
     },
     "Include header row" : {
 
     },
-    "Indian Ocean" : {
-      "extractionState" : "stale"
+    "Includes a role or instrument (for example, PERFORMER:GUITAR). Edit role-specific entries in Metadata Editor." : {
+
     },
-    "Individual artist names rather than a joined credit." : {
+    "Individual artist names stored as separate entries instead of one combined credit." : {
 
     },
     "Inspector Draft Needs Review" : {
@@ -2663,6 +2591,64 @@
           }
         }
       }
+    },
+    "Inspector: choose Not Explicit, Explicit, Clean, or Unset. Metadata Editor: enter 0 (Not Explicit), 1 (Explicit), or 2 (Clean), or choose Delete Field to remove it." : {
+
+    },
+    "Inspector: enter a whole number from 1 to %@; clear to remove." : {
+
+    },
+    "Inspector: enter a whole number from 1 to %@; clear to remove. Metadata Editor: shares disk with Total Discs—enter a number or pair such as 1/2 with each part from 0 to %@ (1 keeps the total; 1/0 clears it)." : {
+      "localizations" : {
+        "en-US" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Inspector: enter a whole number from 1 to %1$@; clear to remove. Metadata Editor: shares disk with Total Discs—enter a number or pair such as 1/2 with each part from 0 to %2$@ (1 keeps the total; 1/0 clears it)."
+          }
+        }
+      }
+    },
+    "Inspector: enter a whole number from 1 to %@; clear to remove. Metadata Editor: shares trkn with Total Tracks—enter a number or pair such as 7/12 with each part from 0 to %@ (7 keeps the total; 7/0 clears it)." : {
+      "localizations" : {
+        "en-US" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Inspector: enter a whole number from 1 to %1$@; clear to remove. Metadata Editor: shares trkn with Total Tracks—enter a number or pair such as 7/12 with each part from 0 to %2$@ (7 keeps the total; 7/0 clears it)."
+          }
+        }
+      }
+    },
+    "Inspector: enter a whole number from 1 to %@; clear to remove. Metadata Editor: stored inside Disc Number (disk) as a pair such as 1/2 (0 to %@ per part, or /2 for total only)." : {
+      "localizations" : {
+        "en-US" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Inspector: enter a whole number from 1 to %1$@; clear to remove. Metadata Editor: stored inside Disc Number (disk) as a pair such as 1/2 (0 to %2$@ per part, or /2 for total only)."
+          }
+        }
+      }
+    },
+    "Inspector: enter a whole number from 1 to %@; clear to remove. Metadata Editor: stored inside Track Number (trkn) as a pair such as 7/12 (0 to %@ per part, or /12 for total only)." : {
+      "localizations" : {
+        "en-US" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Inspector: enter a whole number from 1 to %1$@; clear to remove. Metadata Editor: stored inside Track Number (trkn) as a pair such as 7/12 (0 to %2$@ per part, or /12 for total only)."
+          }
+        }
+      }
+    },
+    "Inspector: the calendar button requires a writable non-ID3v2.3 route on every selected file (ID3v2.4, MP4, Vorbis Comment, or APEv2). Metadata Editor: Choose Date… appears for raw RELEASEDATE on ID3v2.4, MP4, Vorbis Comment, and APEv2. Existing RELEASETIME rows display as Release Date without renaming their key and stay text-only." : {
+
+    },
+    "Inspector: the calendar button requires a writable non-ID3v2.3 route on every selected file, and WAV files need a known ID3v2.4 tag. Metadata Editor: Choose Date… appears for MP4 Year (©day), raw DATE on MP4 and ASF/WMA, and raw YEAR on Vorbis Comment and APEv2. ID3v2.4 raw DATE (shown as Year), ID3v2.4 raw YEAR, and mixed MP4/ASF plus Vorbis/WavPack raw DATE selections stay text-only." : {
+
+    },
+    "Inspector: the calendar button requires a writable non-ID3v2.3 route on every selected file. Metadata Editor: Choose Date… appears for existing MP4 Date (----:com.apple.iTunes:DATE) rows and for raw DATE on Vorbis Comment and WavPack. Adding Date uses raw DATE on Vorbis Comment and WavPack; elsewhere it uses STANDALONEDATE, a text-only key separate from the Inspector’s Date field. Mixed MP4/ASF and Vorbis/WavPack raw DATE selections stay text-only." : {
+
+    },
+    "Inspector: the calendar button requires a writable non-ID3v2.3 route on every selected file. Metadata Editor: Choose Date… appears for raw ORIGINALDATE on ID3v2.4, MP4, Vorbis Comment, and APEv2. ASF/WMA raw keys and ORIGINAL YEAR stay text-only." : {
+
     },
     "Instrumental" : {
 
@@ -2764,7 +2750,7 @@
     "Keep Editing Paused" : {
 
     },
-    "Keep the value supplied by the app that created the file. A guessed value can change playback." : {
+    "Keep the value created by iTunes or Apple Music. Changing or guessing it can affect playback." : {
 
     },
     "Keeps the same width as numbers grow." : {
@@ -2939,7 +2925,7 @@
         }
       }
     },
-    "Marks a track as part of a compilation." : {
+    "Marks the track as part of a compilation album." : {
 
     },
     "Match case" : {
@@ -3104,6 +3090,12 @@
     "Metadata Editor Changed" : {
 
     },
+    "Metadata Editor edits the raw tag directly." : {
+
+    },
+    "Metadata Editor: Choose Date… appears for raw ITUNESPURCHASEDATE on ID3v2.4, Vorbis Comment, and APEv2. For MP4/M4A, use the native iTunes Purchase Date (purd) row and enter the value directly. Any pre-existing legacy text row stays separate." : {
+
+    },
     "Metadata field" : {
 
     },
@@ -3209,16 +3201,13 @@
         }
       }
     },
-    "MP3 and some WAV, AIFF and DSD files use ID3 tags. FLAC and supported Ogg files use Vorbis comments; WMA uses ASF. A WAV file can contain both ID3 and RIFF INFO. These are tag formats, not guarantees based on a filename." : {
-
-    },
-    "MP4 and text tags do not fix one date syntax; treat these as reference examples rather than input rules." : {
-
-    },
     "MP4 files store Total Discs inside Disc Number (for example, 1/2). Edit Disc Number, or use Total Discs in the Inspector." : {
 
     },
     "MP4 files store Total Tracks inside Track Number (for example, 7/12). Edit Track Number, or use Total Tracks in the Inspector." : {
+
+    },
+    "MP4, Vorbis Comment, and APEv2 store Release Date as freeform text with no required syntax. Other tools, such as MusicBrainz Picard, often store an edition’s release date in Year or Date instead." : {
 
     },
     "Multiple locations match" : {
@@ -3357,7 +3346,7 @@
         }
       }
     },
-    "Musicians paired with instruments or roles." : {
+    "Musicians paired with their instruments or roles." : {
 
     },
     "Needs inspection before restoration" : {
@@ -3529,10 +3518,13 @@
         }
       }
     },
-    "Non-ID3v2.4 writable tags store freeform text with no mandated syntax. Other tools such as MusicBrainz Picard often map edition release dates to Year or Date instead." : {
+    "Not editable in Matroska in AudioMator." : {
 
     },
     "Not Now" : {
+
+    },
+    "Not supported in this tag format." : {
 
     },
     "Not Written" : {
@@ -3560,6 +3552,15 @@
 
     },
     "OK" : {
+
+    },
+    "On this MP4 file, changes to Year/Date or Content Group/Grouping can’t be saved in the same step as %@." : {
+
+    },
+    "On this MP4 file, changes to Year/Date or Content Group/Grouping can’t be saved in the same step as %@. Save one change first, then apply the other." : {
+
+    },
+    "On this MP4 file, changes to Year/Date or Content Group/Grouping can’t be saved in the same step as %@. Save one change first, then apply the other. No changes were saved." : {
 
     },
     "Online Album Artwork" : {
@@ -3602,6 +3603,12 @@
     "Only files that match this row will be updated." : {
 
     },
+    "Opaque encoder-delay and padding data used for gapless playback. Leave it unchanged." : {
+
+    },
+    "Opaque Sound Check volume data created by iTunes or Apple Music. Leave it unchanged unless you know its format." : {
+
+    },
     "Open Folder" : {
 
     },
@@ -3623,7 +3630,7 @@
     "Opening a provider page sends its URL and standard browser requests to Apple or MusicBrainz, including their subdomains. Embedded pages use non-persistent browser storage. Their images, scripts, and other subresources may contact additional hosts; the page navigation allow-list does not filter subresources." : {
 
     },
-    "Opens the official reference in your browser" : {
+    "Opens this reference in your default browser" : {
 
     },
     "Operation" : {
@@ -3646,12 +3653,6 @@
     },
     "Original names were restored after verifying each file entry. Reload any affected files before editing them." : {
 
-    },
-    "Other" : {
-      "extractionState" : "stale"
-    },
-    "Pacific" : {
-      "extractionState" : "stale"
     },
     "Pad with leading zeros" : {
       "comment" : "User-facing UI text. Used around: AudioMator/Features/Main/Views/TrackRenumberSheet.swift:260.",
@@ -3690,9 +3691,6 @@
         }
       }
     },
-    "People and their instruments or performance roles." : {
-
-    },
     "People Roles" : {
       "comment" : "Audio metadata field label; prefer the term users expect in music tag editors. Used around: AudioMator/Features/MetadataEditor/MetadataFieldSuggestion.swift:125.",
       "extractionState" : "stale",
@@ -3704,6 +3702,9 @@
           }
         }
       }
+    },
+    "Performers paired with their instruments or roles." : {
+
     },
     "Phonographic copyright credits from the matched recording." : {
       "comment" : "Explanatory helper text, warning, or validation copy. Used around: AudioMator/Features/MusicBrainzBrowser/ViewModels/MusicBrainzTaggingWorkbenchStore.swift:153.",
@@ -3721,18 +3722,6 @@
 
     },
     "Portuguese (Brazil)" : {
-
-    },
-    "Practical calendar-date recommendation for text tags when only the date is known." : {
-
-    },
-    "Practical recommendation (ISO 8601 date, or YYYY / YYYY-MM) from XiphWiki and MusicBrainz Picard." : {
-
-    },
-    "Practical RFC 3339 UTC timestamp recommendation for text tags (ID3v2.4, Vorbis, APEv2)." : {
-
-    },
-    "Practical RFC 3339 UTC timestamp when storing a time." : {
 
     },
     "Pre-release" : {
@@ -3866,7 +3855,7 @@
         }
       }
     },
-    "Production credits paired with their roles." : {
+    "Production staff paired with their roles." : {
 
     },
     "Protect Your Files While Saving" : {
@@ -3890,7 +3879,13 @@
     "Re-import or restore every captured file, then resume editing. Values are not transferred to other files." : {
 
     },
-    "Read-only credits supplied by the file’s system metadata. Edit the specific Composer or Lyricist field when that is what you mean." : {
+    "Read-only credits reported by macOS system metadata. To edit credits, use specific fields such as Composer or Lyricist." : {
+
+    },
+    "Read-only in RIFF INFO. To add a custom field to a WAV file, use Metadata Editor to write to its ID3 tag." : {
+
+    },
+    "Read-only in RIFF INFO. To edit this information in a WAV file, edit its ID3 tag where supported." : {
 
     },
     "Reading from disk…" : {
@@ -4493,9 +4488,6 @@
     "Save Logs" : {
 
     },
-    "Save one text value at a time. A list of values can fail to save in WMA." : {
-
-    },
     "Save or discard the pending inspector edits before accepting a replacement file." : {
 
     },
@@ -4519,6 +4511,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Saved to Disk"
+          }
+        }
+      }
+    },
+    "Saving %@ on this MP4 file can’t preserve leading or trailing spaces." : {
+
+    },
+    "Saving %@ on this MP4 file can’t preserve leading or trailing spaces. Remove the extra spaces before deleting another field." : {
+
+    },
+    "Saving %@ on this MP4 file can’t preserve leading or trailing spaces. Remove the extra spaces to save this value." : {
+
+    },
+    "Saving %@ on this MP4 file can’t preserve leading or trailing spaces. Remove the extra spaces to save. No changes were saved." : {
+
+    },
+    "Saving %@ on this MP4 file isn’t supported while both “%@” and another Year/Date or Content Group/Grouping tag are present, because saving %@ would remove “%@”." : {
+      "localizations" : {
+        "en-US" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Saving %1$@ on this MP4 file isn’t supported while both “%2$@” and another Year/Date or Content Group/Grouping tag are present, because saving %3$@ would remove “%4$@”."
+          }
+        }
+      }
+    },
+    "Saving %@ on this MP4 file isn’t supported while both “%@” and another Year/Date or Content Group/Grouping tag are present, because saving %@ would remove “%@”. No changes were saved." : {
+      "localizations" : {
+        "en-US" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Saving %1$@ on this MP4 file isn’t supported while both “%2$@” and another Year/Date or Content Group/Grouping tag are present, because saving %3$@ would remove “%4$@”. No changes were saved."
           }
         }
       }
@@ -4618,10 +4642,10 @@
     "Second" : {
 
     },
-    "Select a File" : {
+    "Select a field from the sidebar to see what it means, where AudioMator stores it, and how to edit it." : {
 
     },
-    "Select a media type below to browse and search its genre IDs offline, then enter the numeric ID in Metadata Editor." : {
+    "Select a File" : {
 
     },
     "Select All" : {
@@ -4760,13 +4784,7 @@
         }
       }
     },
-    "Show Date in Settings → Interface to edit it in the Inspector, or use Metadata Editor. It stays independent of Year, Release Date, and Original Release Date." : {
-
-    },
     "Show Now" : {
-
-    },
-    "Show Original Release Date in Settings → Interface to edit it in the Inspector, or use Metadata Editor. It stays independent of Year, Date, and Release Date." : {
 
     },
     "Show Recovery Folder in Finder" : {
@@ -4807,9 +4825,6 @@
 
     },
     "Some selected file formats don’t support saving" : {
-
-    },
-    "Song words stored as text." : {
 
     },
     "Sorting" : {
@@ -4893,6 +4908,9 @@
     "Tag Format" : {
 
     },
+    "Tag formats depend on the file’s actual tags, not just its filename extension. MP3 and some WAV, AIFF, and DSD files use ID3; FLAC and supported Ogg files use Vorbis Comment; WMA uses ASF. WAV files can contain both ID3 and RIFF INFO (read-only here)." : {
+
+    },
     "Tag Inspector" : {
       "comment" : "Screen, sheet, section, or navigation title. Used around: AudioMator/Domain/UIState/ToolbarButtonOption.swift:21.",
       "extractionState" : "stale",
@@ -4935,6 +4953,9 @@
         }
       }
     },
+    "Tells compatible players to show Work and Movement instead of Title." : {
+
+    },
     "Template" : {
       "comment" : "Short UI label. Used around: AudioMator/Domain/MetadataExchange/MetadataExchange.swift:361, AudioMator/Domain/Rename/FileRenameTemplate.swift:195, AudioMator/Domain/Rename/FilenameMetadataTemplate.swift:274, AudioMator/Features/MetadataFilenameTool/Views/MetadataFilenameRenameSheet+iOS.swift:48.",
       "extractionState" : "stale",
@@ -4948,9 +4969,6 @@
       }
     },
     "Template Needs More Structure" : {
-
-    },
-    "Tempo in beats per minute." : {
 
     },
     "Text to find" : {
@@ -4977,19 +4995,37 @@
         }
       }
     },
-    "The account text stored with an item." : {
+    "The AcoustID identifier matched to this recording’s audio." : {
 
     },
-    "The amount of encoded audio data per second. This is a property of the audio, not an editable tag." : {
+    "The album or release this track belongs to." : {
+
+    },
+    "The Amazon Standard Identification Number for the release." : {
+
+    },
+    "The amount of encoded audio data per second. Read-only audio stream property." : {
+
+    },
+    "The Apple Account or iTunes Store account text stored in the file." : {
+
+    },
+    "The artist credited on the original version of the song." : {
 
     },
     "The artwork search results from iTunes couldn’t be read. Try again later." : {
 
     },
-    "The audio container or codec reported for the file. Renaming a file does not convert its audio." : {
+    "The audio container or codec reported for the file. Read-only; renaming the file does not convert its audio." : {
+
+    },
+    "The audio’s playback length. Read-only; editing tags never changes duration." : {
 
     },
     "The AudioMator version label isn’t on its own line. Put a line break after it, or remove the label before importing." : {
+
+    },
+    "The Chromaprint audio fingerprint used to identify this recording." : {
 
     },
     "The clipboard doesn't contain an image. Copy an image, then paste again." : {
@@ -4998,10 +5034,16 @@
     "The completion record could not be written after moving files." : {
 
     },
-    "The composition performed, such as a symphony." : {
+    "The content advisory: Not Explicit (0), Explicit (1), Clean (2), or Unset. Describes content, not audio quality." : {
 
     },
     "The converted UTC year must be from 1 to 9999." : {
+
+    },
+    "The copyright notice, typically including the year and owner." : {
+
+    },
+    "The country or market where this edition was released." : {
 
     },
     "The credited audio or video director." : {
@@ -5023,6 +5065,12 @@
     "The current app version couldn’t be determined, so updates can’t be checked." : {
 
     },
+    "The date and time the item was purchased from the iTunes Store." : {
+
+    },
+    "The date this edition was released. Kept separate from Year, Date, and Original Release Date." : {
+
+    },
     "The destination already has this value. This file will be skipped without changes." : {
 
     },
@@ -5032,19 +5080,13 @@
     "The downloaded image couldn't be opened. Choose another artwork result." : {
 
     },
-    "The earliest release date associated with the release." : {
+    "The earliest release date for this release, such as the first edition before a reissue." : {
 
     },
-    "The encoder software or settings used." : {
+    "The edition’s status, such as official, promotional, or bootleg." : {
 
     },
-    "The episode number." : {
-
-    },
-    "The explanation and format guidance draw on the official references below. AudioMator’s storage and editing choices are described above." : {
-
-    },
-    "The explanation draws on the official reference below. AudioMator’s storage and editing choices are described above." : {
+    "The episode number within a season." : {
 
     },
     "The extracted metadata already matches the file's current tags." : {
@@ -5122,9 +5164,6 @@
     "The file was removed from its source before the change was written." : {
 
     },
-    "The file’s Year value. AudioMator keeps it separate from all date fields; changing it does not change Release Date." : {
-
-    },
     "The filename can be split in more than one way. Adjust the template to make the field boundaries clear." : {
 
     },
@@ -5179,25 +5218,13 @@
         }
       }
     },
-    "The highest measured peak across the album." : {
+    "The highest measured peak amplitude across the album." : {
 
     },
     "The import file's AudioMator version label isn't valid. Check the label or export the file again from AudioMator." : {
 
     },
     "The import records can’t be matched to the selected files." : {
-
-    },
-    "The Inspector calendar button requires a writable non-ID3v2.3 route on every selected file, and WAV files need a known ID3v2.4 tag. In Metadata Editor, Choose Date… appears for raw YEAR on Vorbis/APEv2 and raw DATE on MP4/ASF. ID3v2.4 raw DATE is displayed as Year and stays text-only, as does ID3v2.4 raw YEAR. Mixed MP4/ASF and Vorbis/WavPack selections for raw DATE also stay text-only." : {
-
-    },
-    "The Inspector calendar button requires a writable non-ID3v2.3 route on every selected file. In Metadata Editor, Choose Date… appears for raw DATE on Vorbis comments and WavPack. The named Date suggestion uses raw DATE on those verified routes. Elsewhere it uses STANDALONEDATE, a text-only raw key separate from the Inspector’s standalone Date slot. Mixed MP4/ASF and Vorbis/WavPack selections for raw DATE stay text-only." : {
-
-    },
-    "The Inspector calendar button requires a writable non-ID3v2.3 route on every selected file. In Metadata Editor, Choose Date… appears for raw ORIGINALDATE except on ASF/WMA; ASF/WMA raw keys and ORIGINAL YEAR stay text-only." : {
-
-    },
-    "The Inspector calendar button requires a writable non-ID3v2.3 route on every selected file. In Metadata Editor, Choose Date… appears for raw RELEASEDATE on those formats; existing RELEASETIME rows display as Release Date without renaming their key and stay text-only." : {
 
     },
     "The Inspector draft changed before the artwork for %@ finished loading, so nothing was applied. Select the intended files again and choose the artwork again." : {
@@ -5212,6 +5239,9 @@
     "The intended name for the file at position %lld is occupied by another file. No files were moved." : {
 
     },
+    "The International Standard Recording Code identifying this recording." : {
+
+    },
     "The item at position %lld is not a regular file or symbolic link that can be renamed. No files were moved." : {
 
     },
@@ -5221,13 +5251,10 @@
     "The iTunes artwork search couldn’t be started. Check the search details and try again." : {
 
     },
-    "The label or publisher credited for the release." : {
+    "The kind of release, such as album, single, or EP." : {
 
     },
-    "The label’s catalogue reference for this release." : {
-
-    },
-    "The language of the lyrics or vocal work." : {
+    "The language of the lyrics or spoken audio." : {
 
     },
     "The latest GitHub release doesn't include a usable version number. Check GitHub Releases manually." : {
@@ -5239,13 +5266,10 @@
     "The lookup results from iTunes couldn’t be read. Try again later." : {
 
     },
-    "The main credit for the whole album." : {
+    "The main artist credited for the whole release." : {
 
     },
-    "The market where this edition was released." : {
-
-    },
-    "The measured peak level for this track." : {
+    "The measured peak amplitude of this track." : {
 
     },
     "The Metadata Editor changed before it could open these files. Choose Metadata Editor… again." : {
@@ -5260,31 +5284,106 @@
     "The metadata from MusicBrainz couldn’t be read. Try again later.\nDetails: %@" : {
 
     },
-    "The music’s key, such as C minor." : {
+    "The musical composition performed, such as a symphony. Stored separately from Content Group and Grouping." : {
 
     },
-    "The name of a section within a larger work." : {
+    "The musical key of the track, such as C minor or Am." : {
 
     },
-    "The number of audio channels, such as two for stereo. This is read-only here." : {
+    "The musical style used for browsing, stored as text." : {
+
+    },
+    "The MusicBrainz ID for a track artist." : {
+
+    },
+    "The MusicBrainz ID for an album artist." : {
+
+    },
+    "The MusicBrainz ID for the recording, not a track slot on a specific release." : {
+
+    },
+    "The MusicBrainz ID for the release group shared by related editions." : {
+
+    },
+    "The MusicBrainz ID for the underlying musical work." : {
+
+    },
+    "The MusicBrainz ID for this specific release edition." : {
+
+    },
+    "The MusicBrainz ID for this track entry on a specific release." : {
+
+    },
+    "The name of the television series." : {
+
+    },
+    "The number of audio channels, such as 2 for stereo. Read-only audio stream property." : {
+
+    },
+    "The number of audio samples per second. Read-only; changing it requires converting the audio." : {
+
+    },
+    "The numeric iTunes Store code for the media kind, such as Music or Audiobook." : {
+
+    },
+    "The numeric iTunes Store ID for the album." : {
+
+    },
+    "The numeric iTunes Store ID for the artist." : {
+
+    },
+    "The numeric iTunes Store ID for the composer." : {
+
+    },
+    "The numeric iTunes Store ID for the genre, separate from the text Genre field." : {
+
+    },
+    "The numeric iTunes Store ID for this item, separate from a label’s Catalog Number." : {
+
+    },
+    "The numeric iTunes Store storefront code, separate from Release Country." : {
 
     },
     "The operation was cancelled before it began. No changes were saved." : {
 
     },
-    "The original medium, such as CD or vinyl." : {
+    "The owner name stored in an iTunes MP4 file." : {
 
     },
-    "The original performance’s artist credit." : {
+    "The person or group who created the remix." : {
 
     },
-    "The original release’s album name." : {
+    "The person or organization that encoded the audio." : {
 
     },
-    "The person or organisation credited with encoding." : {
+    "The person who handled recording, mixing, or mastering." : {
+
+    },
+    "The person who led the orchestra or ensemble." : {
+
+    },
+    "The person who oversaw the production." : {
+
+    },
+    "The person who wrote the lyrics." : {
+
+    },
+    "The person who wrote the music." : {
+
+    },
+    "The physical or digital medium, such as CD, vinyl, or digital media." : {
 
     },
     "The previous file list will stay visible until a scan completes successfully." : {
+
+    },
+    "The primary performer or group for this track." : {
+
+    },
+    "The record label or publisher credited for the release." : {
+
+    },
+    "The record label’s catalog reference for this release." : {
 
     },
     "The recovery record couldn't be removed and was kept for inspection." : {
@@ -5293,10 +5392,7 @@
     "The release notes couldn’t be retrieved from GitHub. Try again later.\nDetails: HTTP %lld." : {
 
     },
-    "The release this track belongs to." : {
-
-    },
-    "The release’s retail barcode." : {
+    "The release’s retail barcode, such as UPC or EAN." : {
 
     },
     "The rename plan is no longer valid. Close and reopen this tool to review it again." : {
@@ -5350,7 +5446,7 @@
     "The saved folder records couldn't be read. AudioMator has kept the original records without overwriting them." : {
 
     },
-    "The season number." : {
+    "The season number of the series." : {
 
     },
     "The selected artwork will be applied to all selected files." : {
@@ -5365,49 +5461,52 @@
     "The selected files have no non-empty metadata fields to show in this editor." : {
 
     },
+    "The software or settings used to encode the audio." : {
+
+    },
+    "The song’s lyrics stored as text." : {
+
+    },
     "The source field is empty. This file will be skipped without changes." : {
 
     },
-    "The store’s album identifier." : {
+    "The staged value for %@ can’t be combined with this deletion." : {
 
     },
-    "The store’s artist identifier." : {
+    "The television network that aired the series." : {
 
     },
-    "The store’s composer identifier." : {
+    "The title for this disc within a multi-disc set." : {
 
     },
-    "The store’s content identifier; not a label catalogue number." : {
+    "The title of a movement or section within a larger work." : {
 
     },
-    "The store’s media-kind code." : {
+    "The title of the original release this recording comes from." : {
 
     },
-    "The store’s numeric genre identifier." : {
+    "The track’s tempo in beats per minute." : {
 
     },
-    "The store’s storefront identifier, separate from Release Country." : {
+    "The track’s title." : {
 
     },
-    "The stored owner name." : {
-
-    },
-    "The television network." : {
-
-    },
-    "The television series name." : {
-
-    },
-    "The track’s name." : {
-
-    },
-    "The tracker software named in a module header." : {
+    "The tracker software recorded in a module file’s header." : {
 
     },
     "The update check on GitHub couldn’t be completed. Try again later.\nDetails: HTTP %lld." : {
 
     },
     "The version information from GitHub couldn’t be read. Check GitHub Releases manually." : {
+
+    },
+    "The volume adjustment that normalizes an album’s loudness while keeping track levels relative." : {
+
+    },
+    "The volume adjustment that normalizes playback loudness for this track." : {
+
+    },
+    "The year or date stored in the file’s Year field. Kept separate from Date, Release Date, and Original Release Date." : {
 
     },
     "These date fields can't be edited separately in ID3v2.3 tags." : {
@@ -5417,6 +5516,9 @@
 
     },
     "These ID3v2.3 tags don't allow these date fields to be edited separately. Their dates will stay as they are." : {
+
+    },
+    "These MP4 files contain legacy numbering tags. Edit or clear the number and total in the Inspector so they are saved together." : {
 
     },
     "These native fields require a writable MP4 file." : {
@@ -5494,13 +5596,10 @@
     "This destination field accepts one whole number from 1 to %lld. It can't accept a number/total pair." : {
 
     },
-    "This disc’s position in a multi-disc release." : {
+    "This disc’s number in a multi-disc release." : {
 
     },
     "This draft captured files that are no longer available. The captured values are kept; Save is suspended until every file is available again and you resume editing, or you discard the edits." : {
-
-    },
-    "This field includes a role or instrument. In Metadata Editor, look for the name that includes the role." : {
 
     },
     "This file" : {
@@ -5568,6 +5667,12 @@
 
     },
     "This Folder Couldn’t Be Added" : {
+
+    },
+    "This guide works offline. Selecting a link below opens the official reference in your default browser; AudioMator’s own storage and editing rules are described above." : {
+
+    },
+    "This guide works offline. Selecting the link below opens the official reference in your default browser; AudioMator’s own storage and editing rules are described above." : {
 
     },
     "This image couldn’t be converted to PNG. Choose another image." : {
@@ -5641,7 +5746,7 @@
     "This lyrics result wasn’t built from a reviewed copy of this file. Close and reopen LRCLIB, then review the current lyrics before applying them." : {
 
     },
-    "This movement’s position within the work." : {
+    "This movement’s number within the work." : {
 
     },
     "This MusicBrainz link isn't valid. Check the link and paste it again." : {
@@ -5695,7 +5800,10 @@
     "This track number is too large to save." : {
 
     },
-    "This track’s position within its disc." : {
+    "This track’s number on its disc." : {
+
+    },
+    "This transform produces an empty or unsupported value for %@." : {
 
     },
     "Time" : {
@@ -5718,6 +5826,9 @@
           }
         }
       }
+    },
+    "To add a new MP4 Grouping, enable Grouping in Settings → Interface and edit it in the Inspector. Existing Grouping rows can also be edited or deleted in Metadata Editor, except mixed-case freeforms alongside Content Group (©grp) or another spelling." : {
+
     },
     "To safely modify these audio files, select the folder “%@”." : {
 
@@ -5906,6 +6017,12 @@
         }
       }
     },
+    "Typing or pasting text applies no format checks, date completion, or time-zone conversion; the file’s tag format still determines what saves. Where the picker is available, choose Year, Year & Month, or Full Date (with optional Add Time and Time Zone). Pure dates keep the calendar date you choose; values with a time convert to UTC in Tag Value Preview (without Z if any selected file uses ID3v2.4). Apply updates your draft only—changes write to disk when you save." : {
+
+    },
+    "Typing or pasting text applies no format checks, date completion, or time-zone conversion; the file’s tag format still determines what saves. Where the picker is available, choose Year, Year & Month, or Full Date (with optional Add Time and Time Zone). Pure dates keep the calendar date you choose; values with a time convert to UTC with Z in Tag Value Preview. Apply updates your draft only—changes write to disk when you save." : {
+
+    },
     "Unassigned" : {
       "comment" : "Status, validation, or empty-state message shown in the app UI. Used around: AudioMator/Features/iTunesBrowser/Views/iTunesTaggingWorkbenchView.swift:295, AudioMator/Features/iTunesBrowser/Views/iTunesBrowserView.swift:986, AudioMator/Features/MusicBrainzBrowser/Views/MusicBrainzTaggingWorkbenchView.swift:361, AudioMator/Features/MusicBrainzBrowser/Views/MusicBrainzMetadataDetailView.swift:195.",
       "extractionState" : "stale",
@@ -5973,9 +6090,6 @@
     "US, JP, GB" : {
 
     },
-    "Use Metadata Editor to add a named field to the ID3 tag in a WAV file. RIFF INFO fields are read-only here." : {
-
-    },
     "Use Minute Precision" : {
 
     },
@@ -5992,6 +6106,12 @@
 
     },
     "Use the add button to watch a folder." : {
+
+    },
+    "UTC timestamp (RFC 3339). Practical convention for text tags in ID3v2.4, Vorbis Comment, and APEv2." : {
+
+    },
+    "UTC timestamp (RFC 3339). Practical convention for text tags when you need a time of day." : {
 
     },
     "Utilities…" : {
@@ -6056,7 +6176,7 @@
     "Viewing selected Apple Music, iTunes, and MusicBrainz pages. HTTPS page navigation is limited to these domains and their subdomains." : {
 
     },
-    "Vorbis comments and other text tags leave syntax unspecified; ID3v2.3 uses DDMM and is read-only here." : {
+    "Vorbis Comment, APEv2, MP4 (----:com.apple.iTunes:DATE), ID3v2.4 (TXXX(DATE)), and ASF/WMA leave syntax unspecified. ID3v2.3 uses DDMM in TDAT and is read-only here." : {
 
     },
     "Warn Before Discarding Inspector Edits" : {
@@ -6103,52 +6223,22 @@
     "When edited files change on disk" : {
 
     },
-    "When the item was purchased." : {
-
-    },
-    "When this edition was released." : {
+    "When your format supports artwork writes, add or fetch an image in the Inspector, or choose Clear Artwork to remove it. Saving replaces artwork with one cover per file." : {
 
     },
     "Where This Field Is Stored" : {
 
     },
-    "Whether a MusicBrainz artist is a person, group or another type." : {
-
-    },
-    "Whether the edition is official, promotional, a bootleg or another status." : {
-
-    },
-    "Whether this is an album, single, EP or another release type." : {
-
-    },
-    "Who created this remix." : {
-
-    },
-    "Who handled the recording or production engineering." : {
-
-    },
-    "Who led the ensemble." : {
-
-    },
-    "Who oversaw the production." : {
-
-    },
-    "Who performs this track." : {
-
-    },
-    "Who wrote the music." : {
-
-    },
-    "Who wrote the words." : {
+    "Whether a MusicBrainz artist is a person, group, or another entity type." : {
 
     },
     "Why folder access is required" : {
 
     },
-    "Windows Media defines a text string traditionally holding a four-digit year; MP4, Vorbis, and APEv2 text tags leave syntax unspecified." : {
+    "WMA files need a number whenever a total is set—keep the number or clear both." : {
 
     },
-    "WMA files need a number whenever a total is set. Keep the number or clear both values." : {
+    "Words describing the track’s mood for browsing." : {
 
     },
     "Write" : {
@@ -6177,10 +6267,7 @@
     "Writing Filename Metadata" : {
 
     },
-    "XM files can save a tracker name. AudioMator displays the name from S3M and IT files as read-only." : {
-
-    },
-    "XM, S3M, and IT files can save this field as text. The file’s own layout can limit how much text it keeps." : {
+    "XM, S3M, and IT module files can save text in their fixed-width headers; longer text may be limited by the file format." : {
 
     },
     "Year" : {
@@ -6207,9 +6294,6 @@
 
     },
     "Your changes were saved, but the file couldn’t be reloaded. Close the Metadata Editor if it is open, then choose Reload from Disk from the file’s context menu to read the saved values.\nDetails: %@" : {
-
-    },
-    "Your notes about the track." : {
 
     },
     "Your saved folder permissions couldn’t be loaded. The saved records have been kept and won’t be overwritten." : {

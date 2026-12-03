@@ -16,7 +16,7 @@ struct MetadataFieldGuideView: View {
 
     @State private var query = ""
     @State private var selection: String? = MetadataFieldKey.title.rawValue
-    @State private var genreCatalog = try? iTunesStoreGenreCatalog.bundled()
+    private let genreCatalog = iTunesStoreGenreCatalog.builtIn
     @State private var genreNavigationPath: [iTunesStoreGenreCatalog.MediaCategory] = []
 
     private var results: [MetadataFieldGuide.Entry] {
@@ -51,18 +51,13 @@ struct MetadataFieldGuideView: View {
                     } else {
                         ContentUnavailableView(
                             "Choose a Field", systemImage: "text.book.closed",
-                            description: Text("Find out what a field means and where AudioMator stores it.")
+                            description: Text("Select a field from the sidebar to see what it means, where AudioMator stores it, and how to edit it.")
                         )
                     }
                 }
                 .navigationTitle("Metadata Field Guide")
                 .navigationDestination(for: iTunesStoreGenreCatalog.MediaCategory.self) { category in
-                    if let genreCatalog {
-                        iTunesStoreGenreMediaDetailView(catalog: genreCatalog, category: category)
-                    } else {
-                        ContentUnavailableView("Genre Catalog Unavailable", systemImage: "exclamationmark.triangle")
-                            .navigationTitle(category.name)
-                    }
+                    iTunesStoreGenreMediaDetailView(catalog: genreCatalog, category: category)
                 }
             }
         }
@@ -133,7 +128,7 @@ struct MetadataFieldGuideView: View {
                 if entry.key != nil {
                     VStack(alignment: .leading, spacing: 16) {
                         Text("Where This Field Is Stored").font(.headline).accessibilityAddTraits(.isHeader)
-                        Text("Find your tag format to see what you can save. To clear a text field in the Inspector, leave it empty. In Metadata Editor, choose Delete Field.")
+                        Text("A listed storage location shows how a field maps to that format, not that every file is editable. Check each format’s note below for limits. Clear a text field in the Inspector by leaving it empty, or choose Delete Field in Metadata Editor.")
                             .foregroundStyle(.secondary)
                         if let note = entry.numberingSavingNote {
                             Text(note).fixedSize(horizontal: false, vertical: true)
@@ -178,7 +173,7 @@ struct MetadataFieldGuideView: View {
                             }
                             .padding(8)
                         }
-                        Text("MP3 and some WAV, AIFF and DSD files use ID3 tags. FLAC and supported Ogg files use Vorbis comments; WMA uses ASF. A WAV file can contain both ID3 and RIFF INFO. These are tag formats, not guarantees based on a filename.")
+                        Text("Tag formats depend on the file’s actual tags, not just its filename extension. MP3 and some WAV, AIFF, and DSD files use ID3; FLAC and supported Ogg files use Vorbis Comment; WMA uses ASF. WAV files can contain both ID3 and RIFF INFO (read-only here).")
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -188,15 +183,15 @@ struct MetadataFieldGuideView: View {
                     Text("Learn More").font(.headline).accessibilityAddTraits(.isHeader)
                     Text(
                         resolvedSources.count > 1
-                            ? "The explanation and format guidance draw on the official references below. AudioMator’s storage and editing choices are described above."
-                            : "The explanation draws on the official reference below. AudioMator’s storage and editing choices are described above."
+                            ? "This guide works offline. Selecting a link below opens the official reference in your default browser; AudioMator’s own storage and editing rules are described above."
+                            : "This guide works offline. Selecting the link below opens the official reference in your default browser; AudioMator’s own storage and editing rules are described above."
                     )
                         .foregroundStyle(.secondary)
                     ForEach(resolvedSources) { source in
                         Link(destination: source.url) {
                             Label(source.title, systemImage: "arrow.up.right.square")
                         }
-                        .help("Opens the official reference in your browser")
+                        .help("Opens this reference in your default browser")
                     }
                 }
             }
@@ -220,9 +215,9 @@ struct MetadataFieldGuideView: View {
 
     private func availability(_ entry: MetadataFieldGuide.Entry, family: MetadataNativeFamily) -> String {
         guard entry.schema?.targets(for: family).isEmpty == false else {
-            return String(localized: "AudioMator has no standard way to save this field in this tag format.")
+            return String(localized: "Not supported in this tag format.")
         }
-        return String(localized: "Editing depends on the tag in the file.")
+        return String(localized: "Editable if the file’s tag supports it.")
     }
 
     private func familyTitle(_ family: MetadataNativeFamily) -> String {

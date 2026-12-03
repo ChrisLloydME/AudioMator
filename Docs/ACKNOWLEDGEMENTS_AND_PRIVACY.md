@@ -175,4 +175,4 @@ See [Security and Data Integrity](Security/SECURITY_AND_DATA_INTEGRITY.md) for s
 
 The built-in [Metadata Field Guide](Product/METADATA_FIELD_GUIDE.md) is bundled and works offline. Selecting a reference explicitly opens an HTTPS page in the default browser on ID3.org, Xiph.Org (including XiphWiki), Apple Developer, Microsoft Learn, TagLib, MusicBrainz/Picard, AcoustID, or RFC Editor. AudioMator sends no file path or track metadata with these fixed URLs. Browser privacy settings and the selected website govern that visit. No background help download or embedded web page is added. Explanations are original paraphrases with attribution links; no external documentation is bundled verbatim.
 
-The genre lookup reads only an optional app bundle resource. Standard builds display **Genre Catalog Unavailable**. [iTunes Genre ID lookup](Product/METADATA_FIELD_GUIDE.md#itunes-genre-id-lookup)
+The built-in iTunes Store genre ID lookup is embedded in the app and works offline without making network requests. [iTunes Genre ID lookup](Product/METADATA_FIELD_GUIDE.md#itunes-genre-id-lookup)

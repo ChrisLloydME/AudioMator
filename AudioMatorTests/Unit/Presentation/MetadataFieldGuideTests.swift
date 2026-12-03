@@ -55,26 +55,42 @@ nonisolated final class MetadataFieldGuideTests: XCTestCase {
         XCTAssertEqual(domains, Set(disclosure?.domains ?? []))
     }
 
-    func testGenreCatalogResourceIsAbsentFromBundle() {
-        XCTAssertThrowsError(try iTunesStoreGenreCatalog.bundled()) { error in
-            XCTAssertEqual((error as? CocoaError)?.code, .fileNoSuchFile)
-        }
+    func testBuiltInGenreCatalogContainsUniqueIDsAndSearchRespectsMediaScope() {
+        XCTAssertNil(Bundle.main.url(forResource: "iTunesStoreGenres", withExtension: "json"))
+
+        let catalog = iTunesStoreGenreCatalog.builtIn
+        let mediaIDs = Set(catalog.mediaCategories.map(\.id))
+        XCTAssertEqual(catalog.mediaCategories.count, 14)
+        XCTAssertEqual(catalog.rows.count, 2922)
+        XCTAssertEqual(Set(catalog.rows.map(\.mediaID)), mediaIDs)
+        XCTAssertEqual(Set(catalog.rows.map(\.id)).count, catalog.rows.count)
+        XCTAssertEqual(catalog.rowCount(mediaID: nil), catalog.rows.count)
+        XCTAssertEqual(
+            catalog.mediaCategories.reduce(0) { $0 + catalog.rowCount(mediaID: $1.id) },
+            catalog.rows.count
+        )
+
+        let music = iTunesStoreGenreCatalog.musicID
+        XCTAssertEqual(catalog.matching(" 21 ", mediaID: music).map(\.name), ["Rock"])
+        XCTAssertEqual(catalog.matching("rock metal", mediaID: music).first { $0.id == 1153 }?.category, "Music › Rock")
+        XCTAssertEqual(catalog.matching("50000024", mediaID: music).map(\.id), [])
+        XCTAssertEqual(catalog.matching("50000024", mediaID: nil).map(\.name), ["Audiobooks"])
     }
 
-    func testSyntheticGenreCatalogDecodesAndSearchRespectsMediaScope() throws {
-        let fixture = """
-        {
-          "snapshotDate": "2000-01-01",
-          "rows": [
-            {"id": 800300, "name": "Example Video", "category": "", "mediaID": 800300},
-            {"id": 800100, "name": "Example Audio", "category": "", "mediaID": 800100},
-            {"id": 800101, "name": "Lunar", "category": "Example Audio", "mediaID": 800100},
-            {"id": 800102, "name": "Orbit", "category": "Example Audio › Lunar", "mediaID": 800100},
-            {"id": 800301, "name": "Orbit", "category": "Example Video", "mediaID": 800300}
-          ]
-        }
+    func testSyntheticGenreCatalogParsesAndSearchRespectsMediaScope() {
+        let videoTable = """
+        800300\tExample Video
+        800301\tOrbit\tExample Video
         """
-        let catalog = try JSONDecoder().decode(iTunesStoreGenreCatalog.self, from: Data(fixture.utf8))
+        let audioTable = """
+        800100\tExample Audio
+        800101\tLunar\tExample Audio
+        800102\tOrbit\tExample Audio › Lunar
+        """
+        let rows = iTunesStoreGenreCatalog.parseTable(videoTable, mediaID: 800300)
+            + iTunesStoreGenreCatalog.parseTable(audioTable, mediaID: 800100)
+        let catalog = iTunesStoreGenreCatalog(snapshotDate: "2000-01-01", rows: rows)
+
         XCTAssertEqual(catalog.mediaCategories.map(\.id), [800100, 800300])
         XCTAssertEqual(catalog.rowCount(mediaID: nil), 5)
         XCTAssertEqual(catalog.rowCount(mediaID: 800100), 3)
@@ -83,7 +99,7 @@ nonisolated final class MetadataFieldGuideTests: XCTestCase {
         XCTAssertTrue(catalog.matching("80010", mediaID: 800100).isEmpty)
         XCTAssertEqual(catalog.matching("lunar orbit", mediaID: 800100).map(\.id), [800102])
         XCTAssertTrue(catalog.matching("800301", mediaID: 800100).isEmpty)
-        XCTAssertEqual(catalog.matching("orbit", mediaID: nil).map(\.id), [800102, 800301])
+        XCTAssertEqual(catalog.matching("orbit", mediaID: nil).map(\.id), [800301, 800102])
     }
 
     @MainActor
@@ -128,13 +144,38 @@ nonisolated final class MetadataFieldGuideTests: XCTestCase {
         XCTAssertEqual(albumID.savingNote(for: .mp4), albumID.savingNote(for: .vorbisComment))
 
         let track = try entry(.track)
-        XCTAssertTrue(try XCTUnwrap(track.savingNote(for: .mp4)).contains(65_535.formatted()))
+        let mp4TrackNote = try XCTUnwrap(track.savingNote(for: .mp4))
+        XCTAssertTrue(mp4TrackNote.contains(65_535.formatted()))
+        XCTAssertTrue(mp4TrackNote.contains(32_767.formatted()))
+        XCTAssertTrue(mp4TrackNote.contains("Inspector"))
+        XCTAssertTrue(mp4TrackNote.contains("Metadata Editor"))
         XCTAssertTrue(try XCTUnwrap(track.savingNote(for: .asf)).contains("need a number"))
         XCTAssertTrue(track.matches("A1 Metadata Editor"))
         XCTAssertTrue(try XCTUnwrap(try entry(.year).savingNote(for: .id3v23)).contains("read-only"))
         XCTAssertTrue(try XCTUnwrap(try entry(.title).savingNote(for: .riffInfo)).contains("RIFF INFO"))
         XCTAssertTrue(try XCTUnwrap(try entry(.rate).savingNote(for: .mp4)).contains("read-only"))
         XCTAssertNil(albumID.savingNote(for: .asf))
+
+        for field in [MetadataFieldKey.tvEpisode, .tvSeason] {
+            let note = try XCTUnwrap(try entry(field).savingNote(for: .mp4))
+            XCTAssertTrue(note.contains(Int32.max.formatted()), field.rawValue)
+            XCTAssertTrue(try XCTUnwrap(try entry(field).savingNote(for: .matroska)).contains("Matroska"), field.rawValue)
+        }
+
+        let mp4GroupingNote = try XCTUnwrap(try entry(.grouping).savingNote(for: .mp4))
+        XCTAssertTrue(mp4GroupingNote.contains("Settings → Interface"))
+        XCTAssertTrue(mp4GroupingNote.contains("Inspector"))
+        let mp4ContentGroupNote = try XCTUnwrap(try entry(.contentGroup).savingNote(for: .mp4))
+        XCTAssertTrue(mp4ContentGroupNote.contains("©grp"))
+
+        for field in [MetadataFieldKey.compilation, .itunesGapless, .itunesHDVideo, .showMovement] {
+            let note = try XCTUnwrap(try entry(field).savingNote(for: .mp4))
+            XCTAssertTrue(note.contains("Metadata Editor"), field.rawValue)
+            XCTAssertFalse(note.contains("Choose Yes or No"), field.rawValue)
+        }
+
+        let purchaseID3v23Note = try XCTUnwrap(try entry(.itunesPurchaseDate).savingNote(for: .id3v23))
+        XCTAssertFalse(purchaseID3v23Note.contains("Choose Date"))
 
         let tracker = try entry(.trackerName)
         XCTAssertTrue(try XCTUnwrap(tracker.trackerSavingNote).contains("XM"))
@@ -182,5 +223,26 @@ nonisolated final class MetadataFieldGuideTests: XCTestCase {
         XCTAssertTrue(purchaseGuidance.pickerAvailabilityNote.contains("native iTunes Purchase Date (purd) row"))
         XCTAssertTrue(purchaseGuidance.pickerAvailabilityNote.contains("enter the value directly"))
         XCTAssertFalse(purchaseGuidance.pickerAvailabilityNote.contains("calendar button"))
+
+        // Release Date explicitly lists eligible RELEASEDATE families and keeps RELEASETIME text-only.
+        let releaseGuidance = try XCTUnwrap(MetadataFieldGuide.entries.first { $0.key == .releaseDate }?.valueGuidance)
+        for token in ["ID3v2.4", "MP4", "Vorbis Comment", "APEv2", "RELEASEDATE", "RELEASETIME"] {
+            XCTAssertTrue(releaseGuidance.pickerAvailabilityNote.contains(token), token)
+        }
+
+        // Standalone Date documents existing MP4 Date rows alongside Vorbis Comment and WavPack.
+        let dateGuidance = try XCTUnwrap(MetadataFieldGuide.entries.first { $0.key == .standaloneDate }?.valueGuidance)
+        XCTAssertTrue(dateGuidance.pickerAvailabilityNote.contains("----:com.apple.iTunes:DATE"))
+
+        // Year keeps RIFF INFO ICRD scoped to YYYY-MM-DD and distinguishes ID3v2.4 TDRC from Year across all formats.
+        let yearGuidance = try XCTUnwrap(MetadataFieldGuide.entries.first { $0.key == .year }?.valueGuidance)
+        let yearDateExample = try XCTUnwrap(yearGuidance.examples.first { $0.id == "year-date" })
+        XCTAssertTrue(yearDateExample.note.contains("ICRD"))
+        XCTAssertTrue(yearDateExample.note.contains("YYYY-MM-DD"))
+        XCTAssertTrue(yearGuidance.formatNote.contains("TDRC"))
+
+        // MusicBrainz Track ID (recording) and Release Track ID (release track entry) stay distinct.
+        let releaseTrackID = try XCTUnwrap(MetadataFieldGuide.entries.first { $0.key == .musicBrainzReleaseTrackID })
+        XCTAssertTrue(releaseTrackID.purpose.contains("track entry"))
     }
 }

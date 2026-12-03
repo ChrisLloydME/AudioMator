@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct iTunesStoreGenreSection: View {
-    let catalog: iTunesStoreGenreCatalog?
+    let catalog: iTunesStoreGenreCatalog
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -9,27 +9,16 @@ struct iTunesStoreGenreSection: View {
                 .font(.headline)
                 .accessibilityAddTraits(.isHeader)
 
-            Text("Apple’s iTunes Store assigns a numeric identifier to each genre within a media type—for example, 21 for Rock under Music. This numeric ID is stored separately from the text Genre field.")
+            Text("Each iTunes Store genre has a numeric ID within its media type—for example, 21 for Rock under Music. This number is stored separately from the text Genre field.")
                 .font(.body)
                 .fixedSize(horizontal: false, vertical: true)
 
-            Text("Select a media type below to browse and search its genre IDs offline, then enter the numeric ID in Metadata Editor.")
+            Text("Choose a media type below to browse or search genre IDs offline, then enter the numeric ID in Metadata Editor.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
-            if let catalog {
-                mediaTypesList(in: catalog)
-            } else {
-                GroupBox {
-                    ContentUnavailableView(
-                        "Genre Catalog Unavailable",
-                        systemImage: "exclamationmark.triangle"
-                    )
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 24)
-                }
-            }
+            mediaTypesList(in: catalog)
         }
     }
 
@@ -173,7 +162,7 @@ struct iTunesStoreGenreMediaDetailView: View {
                                         Text(verbatim: row.name)
                                             .fontWeight(.medium)
                                             .fixedSize(horizontal: false, vertical: true)
-                                        if row.category != row.name {
+                                        if !row.category.isEmpty && row.category != row.name {
                                             Text(verbatim: row.category)
                                                 .font(.callout)
                                                 .foregroundStyle(.secondary)

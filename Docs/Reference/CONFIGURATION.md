@@ -57,15 +57,18 @@ Debug and Release use different bundle identifiers, so they do not share sandbox
 
 The scheme marks the testable non-parallel (`parallelizable = "NO"`) and runs it in Debug with `AUDIOMATOR_TEST_HOST=1`.
 
+## Localization
+
+The Xcode project's development region and only known region are `en-US`. The `Localizable.xcstrings` and `InfoPlist.xcstrings` catalogs both use `en-US` as their source language and compile to `en-US.lproj`. macOS discovers the localization from that directory. US English is also the bundle's fallback language.
+
 ## Info.plist
 
 `Config/Info.plist` contains:
 
-- `CFBundleDevelopmentRegion = en`
+- `CFBundleDevelopmentRegion = en-US`
 - `CFBundleDisplayName = AudioMator`
 - `CFBundleExecutable = $(EXECUTABLE_NAME)`
 - `CFBundleIdentifier = $(PRODUCT_BUNDLE_IDENTIFIER)`
-- `CFBundleLocalizations = [en]`
 - `CFBundleName = $(PRODUCT_NAME)`
 - `CFBundlePackageType = APPL`
 - `CFBundleShortVersionString = $(MARKETING_VERSION)`

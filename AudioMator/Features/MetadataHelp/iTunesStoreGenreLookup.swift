@@ -9,11 +9,15 @@ struct iTunesStoreGenreSection: View {
                 .font(.headline)
                 .accessibilityAddTraits(.isHeader)
 
-            Text("Apple’s iTunes Store assigns a numeric identifier to each genre within a media type—for example, 21 for Rock under Music. This numeric ID is stored separately from the text Genre field.")
+            Text("Each iTunes Store genre has a numeric ID within its media type—for example, 21 for Rock under Music. This number is stored separately from the text Genre field.")
                 .font(.body)
                 .fixedSize(horizontal: false, vertical: true)
 
-            Text("Select a media type below to browse and search its genre IDs offline, then enter the numeric ID in Metadata Editor.")
+            Text(
+                catalog == nil
+                    ? "The optional offline genre catalog isn’t included in this build. You can still enter a known numeric ID in Metadata Editor using the storage details below."
+                    : "Choose a media type below to browse or search genre IDs offline, then enter the numeric ID in Metadata Editor."
+            )
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

@@ -128,13 +128,38 @@ nonisolated final class MetadataFieldGuideTests: XCTestCase {
         XCTAssertEqual(albumID.savingNote(for: .mp4), albumID.savingNote(for: .vorbisComment))
 
         let track = try entry(.track)
-        XCTAssertTrue(try XCTUnwrap(track.savingNote(for: .mp4)).contains(65_535.formatted()))
+        let mp4TrackNote = try XCTUnwrap(track.savingNote(for: .mp4))
+        XCTAssertTrue(mp4TrackNote.contains(65_535.formatted()))
+        XCTAssertTrue(mp4TrackNote.contains(32_767.formatted()))
+        XCTAssertTrue(mp4TrackNote.contains("Inspector"))
+        XCTAssertTrue(mp4TrackNote.contains("Metadata Editor"))
         XCTAssertTrue(try XCTUnwrap(track.savingNote(for: .asf)).contains("need a number"))
         XCTAssertTrue(track.matches("A1 Metadata Editor"))
         XCTAssertTrue(try XCTUnwrap(try entry(.year).savingNote(for: .id3v23)).contains("read-only"))
         XCTAssertTrue(try XCTUnwrap(try entry(.title).savingNote(for: .riffInfo)).contains("RIFF INFO"))
         XCTAssertTrue(try XCTUnwrap(try entry(.rate).savingNote(for: .mp4)).contains("read-only"))
         XCTAssertNil(albumID.savingNote(for: .asf))
+
+        for field in [MetadataFieldKey.tvEpisode, .tvSeason] {
+            let note = try XCTUnwrap(try entry(field).savingNote(for: .mp4))
+            XCTAssertTrue(note.contains(Int32.max.formatted()), field.rawValue)
+            XCTAssertTrue(try XCTUnwrap(try entry(field).savingNote(for: .matroska)).contains("Matroska"), field.rawValue)
+        }
+
+        let mp4GroupingNote = try XCTUnwrap(try entry(.grouping).savingNote(for: .mp4))
+        XCTAssertTrue(mp4GroupingNote.contains("Settings → Interface"))
+        XCTAssertTrue(mp4GroupingNote.contains("Inspector"))
+        let mp4ContentGroupNote = try XCTUnwrap(try entry(.contentGroup).savingNote(for: .mp4))
+        XCTAssertTrue(mp4ContentGroupNote.contains("©grp"))
+
+        for field in [MetadataFieldKey.compilation, .itunesGapless, .itunesHDVideo, .showMovement] {
+            let note = try XCTUnwrap(try entry(field).savingNote(for: .mp4))
+            XCTAssertTrue(note.contains("Metadata Editor"), field.rawValue)
+            XCTAssertFalse(note.contains("Choose Yes or No"), field.rawValue)
+        }
+
+        let purchaseID3v23Note = try XCTUnwrap(try entry(.itunesPurchaseDate).savingNote(for: .id3v23))
+        XCTAssertFalse(purchaseID3v23Note.contains("Choose Date"))
 
         let tracker = try entry(.trackerName)
         XCTAssertTrue(try XCTUnwrap(tracker.trackerSavingNote).contains("XM"))
@@ -182,5 +207,26 @@ nonisolated final class MetadataFieldGuideTests: XCTestCase {
         XCTAssertTrue(purchaseGuidance.pickerAvailabilityNote.contains("native iTunes Purchase Date (purd) row"))
         XCTAssertTrue(purchaseGuidance.pickerAvailabilityNote.contains("enter the value directly"))
         XCTAssertFalse(purchaseGuidance.pickerAvailabilityNote.contains("calendar button"))
+
+        // Release Date explicitly lists eligible RELEASEDATE families and keeps RELEASETIME text-only.
+        let releaseGuidance = try XCTUnwrap(MetadataFieldGuide.entries.first { $0.key == .releaseDate }?.valueGuidance)
+        for token in ["ID3v2.4", "MP4", "Vorbis Comment", "APEv2", "RELEASEDATE", "RELEASETIME"] {
+            XCTAssertTrue(releaseGuidance.pickerAvailabilityNote.contains(token), token)
+        }
+
+        // Standalone Date documents existing MP4 Date rows alongside Vorbis Comment and WavPack.
+        let dateGuidance = try XCTUnwrap(MetadataFieldGuide.entries.first { $0.key == .standaloneDate }?.valueGuidance)
+        XCTAssertTrue(dateGuidance.pickerAvailabilityNote.contains("----:com.apple.iTunes:DATE"))
+
+        // Year keeps RIFF INFO ICRD scoped to YYYY-MM-DD and distinguishes ID3v2.4 TDRC from Year across all formats.
+        let yearGuidance = try XCTUnwrap(MetadataFieldGuide.entries.first { $0.key == .year }?.valueGuidance)
+        let yearDateExample = try XCTUnwrap(yearGuidance.examples.first { $0.id == "year-date" })
+        XCTAssertTrue(yearDateExample.note.contains("ICRD"))
+        XCTAssertTrue(yearDateExample.note.contains("YYYY-MM-DD"))
+        XCTAssertTrue(yearGuidance.formatNote.contains("TDRC"))
+
+        // MusicBrainz Track ID (recording) and Release Track ID (release track entry) stay distinct.
+        let releaseTrackID = try XCTUnwrap(MetadataFieldGuide.entries.first { $0.key == .musicBrainzReleaseTrackID })
+        XCTAssertTrue(releaseTrackID.purpose.contains("track entry"))
     }
 }

@@ -31,9 +31,9 @@ nonisolated enum MetadataFieldGuide {
         var sharedEditingNote: String {
             switch pickerTimeFormat {
             case .id3OrUTCText:
-                String(localized: "Direct typing or pasting adds no format checks, missing parts, or time-zone conversion, though the file’s tag still determines what saves. Where the picker appears, it offers Year, Year & Month, and Full Date (with optional Add Time and Time Zone), keeps pure dates as chosen, converts timed values to UTC in Tag Value Preview (without Z if any target uses ID3v2.4), and updates the draft on Apply until you save.")
+                String(localized: "Typing or pasting text applies no format checks, date completion, or time-zone conversion; the file’s tag format still determines what saves. Where the picker is available, choose Year, Year & Month, or Full Date (with optional Add Time and Time Zone). Pure dates keep the calendar date you choose; values with a time convert to UTC in Tag Value Preview (without Z if any selected file uses ID3v2.4). Apply updates your draft only—changes write to disk when you save.")
             case .utcTextOnly:
-                String(localized: "Direct typing or pasting adds no format checks, missing parts, or time-zone conversion, though the file’s tag still determines what saves. Where the picker appears, it offers Year, Year & Month, and Full Date (with optional Add Time and Time Zone), keeps pure dates as chosen, converts timed values to UTC with Z in Tag Value Preview, and updates the draft on Apply until you save.")
+                String(localized: "Typing or pasting text applies no format checks, date completion, or time-zone conversion; the file’s tag format still determines what saves. Where the picker is available, choose Year, Year & Month, or Full Date (with optional Add Time and Time Zone). Pure dates keep the calendar date you choose; values with a time convert to UTC with Z in Tag Value Preview. Apply updates your draft only—changes write to disk when you save.")
             }
         }
 
@@ -163,143 +163,143 @@ nonisolated enum MetadataFieldGuide {
     ]
 
     static let entries: [Entry] = [
-        Entry(key: .title, purpose: String(localized: "The track’s name."), sourceID: "xiph"),
-        Entry(key: .artist, purpose: String(localized: "Who performs this track."), sourceID: "xiph"),
-        Entry(key: .album, purpose: String(localized: "The release this track belongs to."), sourceID: "xiph"),
-        Entry(key: .albumArtist, purpose: String(localized: "The main credit for the whole album."), sourceID: "basic"),
+        Entry(key: .title, purpose: String(localized: "The track’s title."), sourceID: "xiph"),
+        Entry(key: .artist, purpose: String(localized: "The primary performer or group for this track."), sourceID: "xiph"),
+        Entry(key: .album, purpose: String(localized: "The album or release this track belongs to."), sourceID: "xiph"),
+        Entry(key: .albumArtist, purpose: String(localized: "The main artist credited for the whole release."), sourceID: "basic"),
         Entry(
             key: .year,
-            purpose: String(localized: "The file’s Year value. AudioMator keeps it separate from all date fields; changing it does not change Release Date."),
+            purpose: String(localized: "The year or date stored in the file’s Year field. Kept separate from Date, Release Date, and Original Release Date."),
             sourceID: "id3",
             additionalSourceIDs: ["id3Structure", "microsoftWMYear", "apple", "rfc3339"],
             valueGuidance: yearGuidance
         ),
         Entry(
             key: .standaloneDate,
-            purpose: String(localized: "A separate Date value already used by some files. Leave it empty unless you need it; AudioMator never fills it from Year or Release Date."),
+            purpose: String(localized: "A standalone date stored separately from Year, Release Date, and Original Release Date. AudioMator never fills it automatically."),
             sourceID: "xiph",
             additionalSourceIDs: ["xiphWiki", "mapping", "rfc3339"],
             valueGuidance: standaloneDateGuidance
         ),
         Entry(
             key: .releaseDate,
-            purpose: String(localized: "When this edition was released."),
+            purpose: String(localized: "The date this edition was released. Kept separate from Year, Date, and Original Release Date."),
             sourceID: "release",
             additionalSourceIDs: ["id3", "id3Structure", "mapping", "rfc3339"],
             valueGuidance: releaseDateGuidance
         ),
         Entry(
             key: .originalReleaseDate,
-            purpose: String(localized: "The earliest release date associated with the release."),
+            purpose: String(localized: "The earliest release date for this release, such as the first edition before a reissue."),
             sourceID: "basic",
             additionalSourceIDs: ["id3", "id3Structure", "mapping", "microsoftWMAttributes", "rfc3339"],
             valueGuidance: originalReleaseDateGuidance
         ),
-        Entry(key: .track, purpose: String(localized: "This track’s position within its disc."), sourceID: "basic"),
-        Entry(key: .trackTotal, purpose: String(localized: "How many tracks are on that disc."), sourceID: "basic"),
-        Entry(key: .disc, purpose: String(localized: "This disc’s position in a multi-disc release."), sourceID: "basic"),
-        Entry(key: .discTotal, purpose: String(localized: "How many discs the release contains."), sourceID: "basic"),
-        Entry(key: .artwork, purpose: String(localized: "Cover images stored with the audio."), sourceID: "id3"),
-        Entry(key: .lyrics, purpose: String(localized: "Song words stored as text."), sourceID: "id3"),
-        Entry(key: .comment, purpose: String(localized: "Your notes about the track."), sourceID: "xiph"),
-        Entry(key: .genre, purpose: String(localized: "A style used for browsing music."), sourceID: "xiph"),
-        Entry(key: .composer, purpose: String(localized: "Who wrote the music."), sourceID: "advanced"),
-        Entry(key: .conductor, purpose: String(localized: "Who led the ensemble."), sourceID: "advanced"),
-        Entry(key: .remixer, purpose: String(localized: "Who created this remix."), sourceID: "id3"),
-        Entry(key: .performer, purpose: String(localized: "People and their instruments or performance roles."), sourceID: "advanced"),
-        Entry(key: .producer, purpose: String(localized: "Who oversaw the production."), sourceID: "advanced"),
-        Entry(key: .engineer, purpose: String(localized: "Who handled the recording or production engineering."), sourceID: "advanced"),
-        Entry(key: .lyricist, purpose: String(localized: "Who wrote the words."), sourceID: "advanced"),
-        Entry(key: .involvedPeople, purpose: String(localized: "Production credits paired with their roles."), sourceID: "id3"),
-        Entry(key: .musicianCredits, purpose: String(localized: "Musicians paired with instruments or roles."), sourceID: "id3"),
-        Entry(key: .publisher, purpose: String(localized: "The label or publisher credited for the release."), sourceID: "basic"),
-        Entry(key: .copyright, purpose: String(localized: "A copyright notice, including any year and owner."), sourceID: "id3"),
-        Entry(key: .encodedBy, purpose: String(localized: "The person or organisation credited with encoding."), sourceID: "id3"),
-        Entry(key: .encoderSettings, purpose: String(localized: "The encoder software or settings used."), sourceID: "id3"),
-        Entry(key: .isrc, purpose: String(localized: "A recording’s industry identification code."), sourceID: "basic"),
-        Entry(key: .barcode, purpose: String(localized: "The release’s retail barcode."), sourceID: "release"),
-        Entry(key: .catalogNumber, purpose: String(localized: "The label’s catalogue reference for this release."), sourceID: "release"),
-        Entry(key: .asin, purpose: String(localized: "An Amazon catalogue identifier."), sourceID: "basic"),
-        Entry(key: .releaseType, purpose: String(localized: "Whether this is an album, single, EP or another release type."), sourceID: "release"),
-        Entry(key: .releaseStatus, purpose: String(localized: "Whether the edition is official, promotional, a bootleg or another status."), sourceID: "release"),
-        Entry(key: .releaseCountry, purpose: String(localized: "The market where this edition was released."), sourceID: "release"),
-        Entry(key: .mediaType, purpose: String(localized: "The original medium, such as CD or vinyl."), sourceID: "release"),
-        Entry(key: .work, purpose: String(localized: "The composition performed, such as a symphony."), sourceID: "work"),
-        Entry(key: .movement, purpose: String(localized: "The name of a section within a larger work."), sourceID: "mapping"),
-        Entry(key: .movementNumber, purpose: String(localized: "This movement’s position within the work."), sourceID: "mapping"),
-        Entry(key: .movementCount, purpose: String(localized: "How many movements the work has."), sourceID: "mapping"),
-        Entry(key: .discSubtitle, purpose: String(localized: "A name for this disc within a set."), sourceID: "id3"),
-        Entry(key: .subtitle, purpose: String(localized: "Additional title information."), sourceID: "id3"),
-        Entry(key: .grouping, purpose: String(localized: "A grouping label for organising related tracks. AudioMator keeps this separate from Work and Content Group."), sourceID: "taglib"),
-        Entry(key: .contentGroup, purpose: String(localized: "A content-group label. AudioMator stores it separately from Grouping and Work; other editors may name these slots differently."), sourceID: "id3"),
-        Entry(key: .artists, purpose: String(localized: "Individual artist names rather than a joined credit."), sourceID: "basic"),
-        Entry(key: .mood, purpose: String(localized: "A mood description for browsing."), sourceID: "id3"),
-        Entry(key: .language, purpose: String(localized: "The language of the lyrics or vocal work."), sourceID: "advanced"),
-        Entry(key: .musicalKey, purpose: String(localized: "The music’s key, such as C minor."), sourceID: "id3"),
-        Entry(key: .bpm, purpose: String(localized: "Tempo in beats per minute."), sourceID: "id3"),
-        Entry(key: .compilation, purpose: String(localized: "Marks a track as part of a compilation."), sourceID: "basic"),
-        Entry(key: .explicitContent, purpose: String(localized: "A content advisory: Not Explicit (0), Explicit (1), Clean (2), or Unset when absent. This describes the content, not its audio quality."), sourceID: "apple"),
-        Entry(key: .sortTitle, purpose: String(localized: "An alternative title used for sorting."), sourceID: "id3"),
-        Entry(key: .sortArtist, purpose: String(localized: "An alternative artist name used for sorting."), sourceID: "id3"),
-        Entry(key: .sortAlbum, purpose: String(localized: "An alternative album name used for sorting."), sourceID: "id3"),
-        Entry(key: .sortAlbumArtist, purpose: String(localized: "A sorting name for the album artist."), sourceID: "basic"),
-        Entry(key: .sortComposer, purpose: String(localized: "A sorting name for the composer."), sourceID: "advanced"),
-        Entry(key: .musicBrainzArtistID, purpose: String(localized: "Identifies a track artist in MusicBrainz."), sourceID: "basic"),
-        Entry(key: .musicBrainzAlbumID, purpose: String(localized: "Identifies a particular MusicBrainz release edition."), sourceID: "release"),
-        Entry(key: .musicBrainzAlbumArtistID, purpose: String(localized: "Identifies an album artist in MusicBrainz."), sourceID: "basic"),
-        Entry(key: .musicBrainzTrackID, purpose: String(localized: "Identifies a MusicBrainz recording, even though the tag name says Track ID."), sourceID: "recording"),
-        Entry(key: .musicBrainzReleaseGroupID, purpose: String(localized: "Identifies the release family that groups related editions."), sourceID: "basic"),
-        Entry(key: .musicBrainzReleaseTrackID, purpose: String(localized: "Identifies a track entry on a particular release."), sourceID: "basic"),
-        Entry(key: .musicBrainzWorkID, purpose: String(localized: "Identifies the underlying musical work in MusicBrainz."), sourceID: "work"),
-        Entry(key: .acoustID, purpose: String(localized: "An AcoustID match identifier."), sourceID: "acoustid"),
-        Entry(key: .acoustIDFingerprint, purpose: String(localized: "An audio fingerprint used for matching."), sourceID: "acoustid"),
-        Entry(key: .musicIPPUID, purpose: String(localized: "An older MusicIP matching identifier; preserve existing values."), sourceID: "basic"),
-        Entry(key: .replayGainTrackGain, purpose: String(localized: "A playback volume adjustment for this track."), sourceID: "mapping"),
-        Entry(key: .replayGainAlbumGain, purpose: String(localized: "A shared playback adjustment preserving an album’s relative levels."), sourceID: "mapping"),
-        Entry(key: .replayGainTrackPeak, purpose: String(localized: "The measured peak level for this track."), sourceID: "mapping"),
-        Entry(key: .replayGainAlbumPeak, purpose: String(localized: "The highest measured peak across the album."), sourceID: "mapping"),
-        Entry(key: .itunesAlbumID, purpose: String(localized: "The store’s album identifier."), sourceID: "apple"),
-        Entry(key: .itunesArtistID, purpose: String(localized: "The store’s artist identifier."), sourceID: "apple"),
-        Entry(key: .itunesCatalogID, purpose: String(localized: "The store’s content identifier; not a label catalogue number."), sourceID: "apple"),
-        Entry(key: .itunesGenreID, purpose: String(localized: "The store’s numeric genre identifier."), sourceID: "apple"),
-        Entry(key: .itunesMediaType, purpose: String(localized: "The store’s media-kind code."), sourceID: "apple"),
+        Entry(key: .track, purpose: String(localized: "This track’s number on its disc."), sourceID: "basic"),
+        Entry(key: .trackTotal, purpose: String(localized: "How many tracks are on this disc."), sourceID: "basic"),
+        Entry(key: .disc, purpose: String(localized: "This disc’s number in a multi-disc release."), sourceID: "basic"),
+        Entry(key: .discTotal, purpose: String(localized: "How many discs are in the release."), sourceID: "basic"),
+        Entry(key: .artwork, purpose: String(localized: "Cover images embedded in the audio file."), sourceID: "id3"),
+        Entry(key: .lyrics, purpose: String(localized: "The song’s lyrics stored as text."), sourceID: "id3"),
+        Entry(key: .comment, purpose: String(localized: "Freeform notes about the track."), sourceID: "xiph"),
+        Entry(key: .genre, purpose: String(localized: "The musical style used for browsing, stored as text."), sourceID: "xiph"),
+        Entry(key: .composer, purpose: String(localized: "The person who wrote the music."), sourceID: "advanced"),
+        Entry(key: .conductor, purpose: String(localized: "The person who led the orchestra or ensemble."), sourceID: "advanced"),
+        Entry(key: .remixer, purpose: String(localized: "The person or group who created the remix."), sourceID: "id3"),
+        Entry(key: .performer, purpose: String(localized: "Performers paired with their instruments or roles."), sourceID: "advanced"),
+        Entry(key: .producer, purpose: String(localized: "The person who oversaw the production."), sourceID: "advanced"),
+        Entry(key: .engineer, purpose: String(localized: "The person who handled recording, mixing, or mastering."), sourceID: "advanced"),
+        Entry(key: .lyricist, purpose: String(localized: "The person who wrote the lyrics."), sourceID: "advanced"),
+        Entry(key: .involvedPeople, purpose: String(localized: "Production staff paired with their roles."), sourceID: "id3"),
+        Entry(key: .musicianCredits, purpose: String(localized: "Musicians paired with their instruments or roles."), sourceID: "id3"),
+        Entry(key: .publisher, purpose: String(localized: "The record label or publisher credited for the release."), sourceID: "basic"),
+        Entry(key: .copyright, purpose: String(localized: "The copyright notice, typically including the year and owner."), sourceID: "id3"),
+        Entry(key: .encodedBy, purpose: String(localized: "The person or organization that encoded the audio."), sourceID: "id3"),
+        Entry(key: .encoderSettings, purpose: String(localized: "The software or settings used to encode the audio."), sourceID: "id3"),
+        Entry(key: .isrc, purpose: String(localized: "The International Standard Recording Code identifying this recording."), sourceID: "basic"),
+        Entry(key: .barcode, purpose: String(localized: "The release’s retail barcode, such as UPC or EAN."), sourceID: "release"),
+        Entry(key: .catalogNumber, purpose: String(localized: "The record label’s catalog reference for this release."), sourceID: "release"),
+        Entry(key: .asin, purpose: String(localized: "The Amazon Standard Identification Number for the release."), sourceID: "basic"),
+        Entry(key: .releaseType, purpose: String(localized: "The kind of release, such as album, single, or EP."), sourceID: "release"),
+        Entry(key: .releaseStatus, purpose: String(localized: "The edition’s status, such as official, promotional, or bootleg."), sourceID: "release"),
+        Entry(key: .releaseCountry, purpose: String(localized: "The country or market where this edition was released."), sourceID: "release"),
+        Entry(key: .mediaType, purpose: String(localized: "The physical or digital medium, such as CD, vinyl, or digital media."), sourceID: "release"),
+        Entry(key: .work, purpose: String(localized: "The musical composition performed, such as a symphony. Stored separately from Content Group and Grouping."), sourceID: "work"),
+        Entry(key: .movement, purpose: String(localized: "The title of a movement or section within a larger work."), sourceID: "mapping"),
+        Entry(key: .movementNumber, purpose: String(localized: "This movement’s number within the work."), sourceID: "mapping"),
+        Entry(key: .movementCount, purpose: String(localized: "How many movements are in the work."), sourceID: "mapping"),
+        Entry(key: .discSubtitle, purpose: String(localized: "The title for this disc within a multi-disc set."), sourceID: "id3"),
+        Entry(key: .subtitle, purpose: String(localized: "Additional title text, such as a version or mix name."), sourceID: "id3"),
+        Entry(key: .grouping, purpose: String(localized: "A label for organizing related tracks. Stored separately from Content Group and Work."), sourceID: "taglib"),
+        Entry(key: .contentGroup, purpose: String(localized: "A content-group label for related tracks. Stored separately from Grouping and Work."), sourceID: "id3"),
+        Entry(key: .artists, purpose: String(localized: "Individual artist names stored as separate entries instead of one combined credit."), sourceID: "basic"),
+        Entry(key: .mood, purpose: String(localized: "Words describing the track’s mood for browsing."), sourceID: "id3"),
+        Entry(key: .language, purpose: String(localized: "The language of the lyrics or spoken audio."), sourceID: "advanced"),
+        Entry(key: .musicalKey, purpose: String(localized: "The musical key of the track, such as C minor or Am."), sourceID: "id3"),
+        Entry(key: .bpm, purpose: String(localized: "The track’s tempo in beats per minute."), sourceID: "id3"),
+        Entry(key: .compilation, purpose: String(localized: "Marks the track as part of a compilation album."), sourceID: "basic"),
+        Entry(key: .explicitContent, purpose: String(localized: "The content advisory: Not Explicit (0), Explicit (1), Clean (2), or Unset. Describes content, not audio quality."), sourceID: "apple"),
+        Entry(key: .sortTitle, purpose: String(localized: "An alternate title used for alphabetical sorting."), sourceID: "id3"),
+        Entry(key: .sortArtist, purpose: String(localized: "An alternate artist name used for alphabetical sorting."), sourceID: "id3"),
+        Entry(key: .sortAlbum, purpose: String(localized: "An alternate album name used for alphabetical sorting."), sourceID: "id3"),
+        Entry(key: .sortAlbumArtist, purpose: String(localized: "An alternate album artist name used for alphabetical sorting."), sourceID: "basic"),
+        Entry(key: .sortComposer, purpose: String(localized: "An alternate composer name used for alphabetical sorting."), sourceID: "advanced"),
+        Entry(key: .musicBrainzArtistID, purpose: String(localized: "The MusicBrainz ID for a track artist."), sourceID: "basic"),
+        Entry(key: .musicBrainzAlbumID, purpose: String(localized: "The MusicBrainz ID for this specific release edition."), sourceID: "release"),
+        Entry(key: .musicBrainzAlbumArtistID, purpose: String(localized: "The MusicBrainz ID for an album artist."), sourceID: "basic"),
+        Entry(key: .musicBrainzTrackID, purpose: String(localized: "The MusicBrainz ID for the recording, not a track slot on a specific release."), sourceID: "recording"),
+        Entry(key: .musicBrainzReleaseGroupID, purpose: String(localized: "The MusicBrainz ID for the release group shared by related editions."), sourceID: "basic"),
+        Entry(key: .musicBrainzReleaseTrackID, purpose: String(localized: "The MusicBrainz ID for this track entry on a specific release."), sourceID: "basic"),
+        Entry(key: .musicBrainzWorkID, purpose: String(localized: "The MusicBrainz ID for the underlying musical work."), sourceID: "work"),
+        Entry(key: .acoustID, purpose: String(localized: "The AcoustID identifier matched to this recording’s audio."), sourceID: "acoustid"),
+        Entry(key: .acoustIDFingerprint, purpose: String(localized: "The Chromaprint audio fingerprint used to identify this recording."), sourceID: "acoustid"),
+        Entry(key: .musicIPPUID, purpose: String(localized: "A legacy MusicIP audio-matching identifier. Keep existing values unless you want to remove them."), sourceID: "basic"),
+        Entry(key: .replayGainTrackGain, purpose: String(localized: "The volume adjustment that normalizes playback loudness for this track."), sourceID: "mapping"),
+        Entry(key: .replayGainAlbumGain, purpose: String(localized: "The volume adjustment that normalizes an album’s loudness while keeping track levels relative."), sourceID: "mapping"),
+        Entry(key: .replayGainTrackPeak, purpose: String(localized: "The measured peak amplitude of this track."), sourceID: "mapping"),
+        Entry(key: .replayGainAlbumPeak, purpose: String(localized: "The highest measured peak amplitude across the album."), sourceID: "mapping"),
+        Entry(key: .itunesAlbumID, purpose: String(localized: "The numeric iTunes Store ID for the album."), sourceID: "apple"),
+        Entry(key: .itunesArtistID, purpose: String(localized: "The numeric iTunes Store ID for the artist."), sourceID: "apple"),
+        Entry(key: .itunesCatalogID, purpose: String(localized: "The numeric iTunes Store ID for this item, separate from a label’s Catalog Number."), sourceID: "apple"),
+        Entry(key: .itunesGenreID, purpose: String(localized: "The numeric iTunes Store ID for the genre, separate from the text Genre field."), sourceID: "apple"),
+        Entry(key: .itunesMediaType, purpose: String(localized: "The numeric iTunes Store code for the media kind, such as Music or Audiobook."), sourceID: "apple"),
         Entry(
             key: .itunesPurchaseDate,
-            purpose: String(localized: "When the item was purchased."),
+            purpose: String(localized: "The date and time the item was purchased from the iTunes Store."),
             sourceID: "apple",
             additionalSourceIDs: ["rfc3339"],
             valueGuidance: itunesPurchaseDateGuidance
         ),
-        Entry(key: .itunesNorm, purpose: String(localized: "Existing Sound Check data; leave unchanged unless you know its encoding."), sourceID: "apple"),
-        Entry(key: .itunesSMPB, purpose: String(localized: "Existing iTunes playback data associated with encoder delay and padding. Preserve it; AudioMator does not interpret its internal encoding."), sourceID: "taglib"),
-        Entry(key: .originalAlbum, purpose: String(localized: "The original release’s album name."), sourceID: "id3"),
-        Entry(key: .originalArtist, purpose: String(localized: "The original performance’s artist credit."), sourceID: "id3"),
-        Entry(key: .artistType, purpose: String(localized: "Whether a MusicBrainz artist is a person, group or another type."), sourceID: "artist"),
-        Entry(key: .trackerName, purpose: String(localized: "The tracker software named in a module header."), sourceID: "taglib"),
+        Entry(key: .itunesNorm, purpose: String(localized: "Opaque Sound Check volume data created by iTunes or Apple Music. Leave it unchanged unless you know its format."), sourceID: "apple"),
+        Entry(key: .itunesSMPB, purpose: String(localized: "Opaque encoder-delay and padding data used for gapless playback. Leave it unchanged."), sourceID: "taglib"),
+        Entry(key: .originalAlbum, purpose: String(localized: "The title of the original release this recording comes from."), sourceID: "id3"),
+        Entry(key: .originalArtist, purpose: String(localized: "The artist credited on the original version of the song."), sourceID: "id3"),
+        Entry(key: .artistType, purpose: String(localized: "Whether a MusicBrainz artist is a person, group, or another entity type."), sourceID: "artist"),
+        Entry(key: .trackerName, purpose: String(localized: "The tracker software recorded in a module file’s header."), sourceID: "taglib"),
         Entry(key: .director, purpose: String(localized: "The credited audio or video director."), sourceID: "advanced"),
-        Entry(key: .itunesAccount, purpose: String(localized: "The account text stored with an item."), sourceID: "apple"),
-        Entry(key: .itunesComposerID, purpose: String(localized: "The store’s composer identifier."), sourceID: "apple"),
-        Entry(key: .itunesCountryID, purpose: String(localized: "The store’s storefront identifier, separate from Release Country."), sourceID: "apple"),
-        Entry(key: .itunesGapless, purpose: String(localized: "A stored gapless-playback flag; it does not remove silence."), sourceID: "apple"),
-        Entry(key: .itunesHDVideo, purpose: String(localized: "A stored high-definition video flag."), sourceID: "apple"),
-        Entry(key: .itunesOwner, purpose: String(localized: "The stored owner name."), sourceID: "apple"),
-        Entry(key: .rate, purpose: String(localized: "An existing rating value. AudioMator does not offer typed editing because no rating scale is established."), sourceID: "taglib"),
-        Entry(key: .showMovement, purpose: String(localized: "Asks compatible players to display work and movement information."), sourceID: "apple"),
-        Entry(key: .storeDescription, purpose: String(localized: "A description supplied for a store item."), sourceID: "apple"),
-        Entry(key: .tvEpisode, purpose: String(localized: "The episode number."), sourceID: "apple"),
-        Entry(key: .tvEpisodeID, purpose: String(localized: "An episode’s text identifier, separate from its number."), sourceID: "apple"),
-        Entry(key: .tvNetwork, purpose: String(localized: "The television network."), sourceID: "apple"),
-        Entry(key: .tvSeason, purpose: String(localized: "The season number."), sourceID: "apple"),
-        Entry(key: .tvShow, purpose: String(localized: "The television series name."), sourceID: "apple"),
-        Entry(key: .tvShowSort, purpose: String(localized: "An alternative series name used for sorting."), sourceID: "taglib"),
-        Entry(key: .custom, purpose: String(localized: "A field you name yourself. Use it only when no existing field describes the information."), sourceID: "id3"),
+        Entry(key: .itunesAccount, purpose: String(localized: "The Apple Account or iTunes Store account text stored in the file."), sourceID: "apple"),
+        Entry(key: .itunesComposerID, purpose: String(localized: "The numeric iTunes Store ID for the composer."), sourceID: "apple"),
+        Entry(key: .itunesCountryID, purpose: String(localized: "The numeric iTunes Store storefront code, separate from Release Country."), sourceID: "apple"),
+        Entry(key: .itunesGapless, purpose: String(localized: "Flags the track as part of a gapless album; it does not trim silence from the audio."), sourceID: "apple"),
+        Entry(key: .itunesHDVideo, purpose: String(localized: "Flags an MP4 file as high-definition video."), sourceID: "apple"),
+        Entry(key: .itunesOwner, purpose: String(localized: "The owner name stored in an iTunes MP4 file."), sourceID: "apple"),
+        Entry(key: .rate, purpose: String(localized: "An existing rating value stored in the file. Read-only in AudioMator because rating scales vary across apps."), sourceID: "taglib"),
+        Entry(key: .showMovement, purpose: String(localized: "Tells compatible players to show Work and Movement instead of Title."), sourceID: "apple"),
+        Entry(key: .storeDescription, purpose: String(localized: "A catalog description supplied for an iTunes Store item."), sourceID: "apple"),
+        Entry(key: .tvEpisode, purpose: String(localized: "The episode number within a season."), sourceID: "apple"),
+        Entry(key: .tvEpisodeID, purpose: String(localized: "A text identifier for an episode, such as a production code, separate from TV Episode."), sourceID: "apple"),
+        Entry(key: .tvNetwork, purpose: String(localized: "The television network that aired the series."), sourceID: "apple"),
+        Entry(key: .tvSeason, purpose: String(localized: "The season number of the series."), sourceID: "apple"),
+        Entry(key: .tvShow, purpose: String(localized: "The name of the television series."), sourceID: "apple"),
+        Entry(key: .tvShowSort, purpose: String(localized: "An alternate series name used for alphabetical sorting."), sourceID: "taglib"),
+        Entry(key: .custom, purpose: String(localized: "A tag with a name you define. Use it only when no standard field fits."), sourceID: "id3"),
     ] + [
-        Entry(displayID: "credits", title: String(localized: "Credits"), purpose: String(localized: "Read-only credits supplied by the file’s system metadata. Edit the specific Composer or Lyricist field when that is what you mean.")),
-        Entry(displayID: "duration", title: String(localized: "Duration"), purpose: String(localized: "How long the audio plays. Changing a tag does not change its length.")),
-        Entry(displayID: "bitrate", title: String(localized: "Bitrate"), purpose: String(localized: "The amount of encoded audio data per second. This is a property of the audio, not an editable tag.")),
-        Entry(displayID: "sampleRate", title: String(localized: "Sample Rate"), purpose: String(localized: "Audio samples per second. Changing this requires audio conversion, not a metadata edit.")),
-        Entry(displayID: "channels", title: String(localized: "Channels"), purpose: String(localized: "The number of audio channels, such as two for stereo. This is read-only here.")),
-        Entry(displayID: "format", title: String(localized: "Format"), purpose: String(localized: "The audio container or codec reported for the file. Renaming a file does not convert its audio.")),
+        Entry(displayID: "credits", title: String(localized: "Credits"), purpose: String(localized: "Read-only credits reported by macOS system metadata. To edit credits, use specific fields such as Composer or Lyricist.")),
+        Entry(displayID: "duration", title: String(localized: "Duration"), purpose: String(localized: "The audio’s playback length. Read-only; editing tags never changes duration.")),
+        Entry(displayID: "bitrate", title: String(localized: "Bitrate"), purpose: String(localized: "The amount of encoded audio data per second. Read-only audio stream property.")),
+        Entry(displayID: "sampleRate", title: String(localized: "Sample Rate"), purpose: String(localized: "The number of audio samples per second. Read-only; changing it requires converting the audio.")),
+        Entry(displayID: "channels", title: String(localized: "Channels"), purpose: String(localized: "The number of audio channels, such as 2 for stereo. Read-only audio stream property.")),
+        Entry(displayID: "format", title: String(localized: "Format"), purpose: String(localized: "The audio container or codec reported for the file. Read-only; renaming the file does not convert its audio.")),
     ]
 
     private static let yearGuidance = ValueGuidance(
@@ -307,22 +307,22 @@ nonisolated enum MetadataFieldGuide {
             Example(
                 id: "year-yyyy",
                 value: "2024",
-                note: String(localized: "Four-digit year. Standard for ID3v2.3 and Windows Media; widely accepted across formats.")
+                note: String(localized: "Four-digit year. Standard in ID3v2.3 (TYER, read-only here) and ASF/WMA (WM/Year); accepted in ID3v2.4, MP4, Vorbis Comment, and APEv2.")
             ),
             Example(
                 id: "year-date",
                 value: "2024-06-02",
-                note: String(localized: "Calendar date (or YYYY-MM). Defined by ID3v2.4 and RIFF INFO; practical convention for MP4, Vorbis, and APEv2.")
+                note: String(localized: "Calendar date. Defined by ID3v2.4 (TDRC, which also allows 2024-06) and RIFF INFO (ICRD, YYYY-MM-DD only, read-only here); common convention for MP4 (©day), Vorbis Comment, and APEv2.")
             ),
             Example(
                 id: "year-id3-utc",
                 value: "2024-06-01T16:30:00",
-                note: String(localized: "ID3v2.4 UTC timestamp (spec format, no Z). Append Z (RFC 3339) as a practical convention for timed text tags.")
+                note: String(localized: "ID3v2.4 UTC timestamp (spec format, no Z). For timed text tags in MP4, Vorbis Comment, APEv2, or ASF/WMA, 2024-06-01T16:30:00Z (RFC 3339) is a practical convention.")
             ),
         ],
-        formatNote: String(localized: "MP4 and text tags do not fix one date syntax; treat these as reference examples rather than input rules."),
-        editingSummary: String(localized: "Edit in the Inspector (visible by default) or Metadata Editor. Year stays independent of Date, Release Date, and Original Release Date, and routes that support full dates or timestamps keep that precision."),
-        pickerAvailabilityNote: String(localized: "The Inspector calendar button requires a writable non-ID3v2.3 route on every selected file, and WAV files need a known ID3v2.4 tag. In Metadata Editor, Choose Date… appears for raw YEAR on Vorbis/APEv2 and raw DATE on MP4/ASF. ID3v2.4 raw DATE is displayed as Year and stays text-only, as does ID3v2.4 raw YEAR. Mixed MP4/ASF and Vorbis/WavPack selections for raw DATE also stay text-only."),
+        formatNote: String(localized: "ID3v2.4 defines TDRC as recording time; AudioMator maps it to Year without assigning that meaning to Year in other formats. MP4, Vorbis Comment, APEv2, and ASF/WMA do not require one date syntax—treat these examples as references, not input rules."),
+        editingSummary: String(localized: "Edit in the Inspector (shown by default) or Metadata Editor. Year stays separate from Date, Release Date, and Original Release Date, and formats that support full dates or timestamps keep their full text."),
+        pickerAvailabilityNote: String(localized: "Inspector: the calendar button requires a writable non-ID3v2.3 route on every selected file, and WAV files need a known ID3v2.4 tag. Metadata Editor: Choose Date… appears for MP4 Year (©day), raw DATE on MP4 and ASF/WMA, and raw YEAR on Vorbis Comment and APEv2. ID3v2.4 raw DATE (shown as Year), ID3v2.4 raw YEAR, and mixed MP4/ASF plus Vorbis/WavPack raw DATE selections stay text-only."),
         pickerTimeFormat: .id3OrUTCText
     )
 
@@ -331,17 +331,17 @@ nonisolated enum MetadataFieldGuide {
             Example(
                 id: "date-iso",
                 value: "2024-06-02",
-                note: String(localized: "Practical recommendation (ISO 8601 date, or YYYY / YYYY-MM) from XiphWiki and MusicBrainz Picard.")
+                note: String(localized: "Calendar date (or 2024 / 2024-06). Practical ISO 8601 convention for Vorbis Comment, APEv2, MP4, ID3v2.4, and ASF/WMA.")
             ),
             Example(
                 id: "date-rfc3339",
                 value: "2024-06-01T16:30:00Z",
-                note: String(localized: "Practical RFC 3339 UTC timestamp when storing a time.")
+                note: String(localized: "UTC timestamp (RFC 3339). Practical convention for text tags when you need a time of day.")
             ),
         ],
-        formatNote: String(localized: "Vorbis comments and other text tags leave syntax unspecified; ID3v2.3 uses DDMM and is read-only here."),
-        editingSummary: String(localized: "Show Date in Settings → Interface to edit it in the Inspector, or use Metadata Editor. It stays independent of Year, Release Date, and Original Release Date."),
-        pickerAvailabilityNote: String(localized: "The Inspector calendar button requires a writable non-ID3v2.3 route on every selected file. In Metadata Editor, Choose Date… appears for raw DATE on Vorbis comments and WavPack. The named Date suggestion uses raw DATE on those verified routes. Elsewhere it uses STANDALONEDATE, a text-only raw key separate from the Inspector’s standalone Date slot. Mixed MP4/ASF and Vorbis/WavPack selections for raw DATE stay text-only."),
+        formatNote: String(localized: "Vorbis Comment, APEv2, MP4 (----:com.apple.iTunes:DATE), ID3v2.4 (TXXX(DATE)), and ASF/WMA leave syntax unspecified. ID3v2.3 uses DDMM in TDAT and is read-only here."),
+        editingSummary: String(localized: "Enable Date in Settings → Interface to edit it in the Inspector, or edit it in Metadata Editor. Date stays separate from Year, Release Date, and Original Release Date."),
+        pickerAvailabilityNote: String(localized: "Inspector: the calendar button requires a writable non-ID3v2.3 route on every selected file. Metadata Editor: Choose Date… appears for existing MP4 Date (----:com.apple.iTunes:DATE) rows and for raw DATE on Vorbis Comment and WavPack. Adding Date uses raw DATE on Vorbis Comment and WavPack; elsewhere it uses STANDALONEDATE, a text-only key separate from the Inspector’s Date field. Mixed MP4/ASF and Vorbis/WavPack raw DATE selections stay text-only."),
         pickerTimeFormat: .utcTextOnly
     )
 
@@ -350,17 +350,17 @@ nonisolated enum MetadataFieldGuide {
             Example(
                 id: "release-date-iso",
                 value: "2024-06-02",
-                note: String(localized: "Calendar date (or YYYY / YYYY-MM). Defined by ID3v2.4; practical convention for text tags.")
+                note: String(localized: "Calendar date (or 2024 / 2024-06). Defined by ID3v2.4 (TDRL); practical convention for MP4, Vorbis Comment, and APEv2.")
             ),
             Example(
                 id: "release-date-id3-utc",
                 value: "2024-06-01T16:30:00",
-                note: String(localized: "ID3v2.4 UTC timestamp (spec format, no Z). Append Z (RFC 3339) as a practical convention for timed text tags.")
+                note: String(localized: "ID3v2.4 UTC timestamp (spec format, no Z). For timed text tags in MP4, Vorbis Comment, or APEv2, 2024-06-01T16:30:00Z (RFC 3339) is a practical convention.")
             ),
         ],
-        formatNote: String(localized: "Non-ID3v2.4 writable tags store freeform text with no mandated syntax. Other tools such as MusicBrainz Picard often map edition release dates to Year or Date instead."),
-        editingSummary: String(localized: "Edit in the Inspector (visible by default) or Metadata Editor. Release Date stays independent of Year, Date, and Original Release Date."),
-        pickerAvailabilityNote: String(localized: "The Inspector calendar button requires a writable non-ID3v2.3 route on every selected file. In Metadata Editor, Choose Date… appears for raw RELEASEDATE on those formats; existing RELEASETIME rows display as Release Date without renaming their key and stay text-only."),
+        formatNote: String(localized: "MP4, Vorbis Comment, and APEv2 store Release Date as freeform text with no required syntax. Other tools, such as MusicBrainz Picard, often store an edition’s release date in Year or Date instead."),
+        editingSummary: String(localized: "Edit in the Inspector (shown by default) or Metadata Editor. Release Date stays separate from Year, Date, and Original Release Date."),
+        pickerAvailabilityNote: String(localized: "Inspector: the calendar button requires a writable non-ID3v2.3 route on every selected file (ID3v2.4, MP4, Vorbis Comment, or APEv2). Metadata Editor: Choose Date… appears for raw RELEASEDATE on ID3v2.4, MP4, Vorbis Comment, and APEv2. Existing RELEASETIME rows display as Release Date without renaming their key and stay text-only."),
         pickerTimeFormat: .id3OrUTCText
     )
 
@@ -369,22 +369,22 @@ nonisolated enum MetadataFieldGuide {
             Example(
                 id: "orig-date-iso",
                 value: "1973-03-01",
-                note: String(localized: "Calendar date (or YYYY / YYYY-MM). Defined by ID3v2.4 and used by MusicBrainz Picard.")
+                note: String(localized: "Calendar date (or 1973 / 1973-03). Defined by ID3v2.4 (TDOR) and used by MusicBrainz Picard for MP4, Vorbis Comment, and APEv2.")
             ),
             Example(
                 id: "orig-date-year",
                 value: "1973",
-                note: String(localized: "Four-digit year. Defined for ID3v2.3 (read-only here) and conventional for Windows Media.")
+                note: String(localized: "Four-digit year. Defined by ID3v2.3 (TORY, read-only here) and conventional for ASF/WMA (WM/OriginalReleaseYear).")
             ),
             Example(
                 id: "orig-date-id3-utc",
                 value: "1973-03-01T00:00:00",
-                note: String(localized: "ID3v2.4 UTC timestamp (spec format, no Z). Append Z (RFC 3339) as a practical convention for timed text tags.")
+                note: String(localized: "ID3v2.4 UTC timestamp (spec format, no Z). For timed text tags in MP4, Vorbis Comment, APEv2, or ASF/WMA, 1973-03-01T00:00:00Z (RFC 3339) is a practical convention.")
             ),
         ],
-        formatNote: String(localized: "Windows Media defines a text string traditionally holding a four-digit year; MP4, Vorbis, and APEv2 text tags leave syntax unspecified."),
-        editingSummary: String(localized: "Show Original Release Date in Settings → Interface to edit it in the Inspector, or use Metadata Editor. It stays independent of Year, Date, and Release Date."),
-        pickerAvailabilityNote: String(localized: "The Inspector calendar button requires a writable non-ID3v2.3 route on every selected file. In Metadata Editor, Choose Date… appears for raw ORIGINALDATE except on ASF/WMA; ASF/WMA raw keys and ORIGINAL YEAR stay text-only."),
+        formatNote: String(localized: "ASF/WMA defines WM/OriginalReleaseYear as text traditionally holding a four-digit year. MP4, Vorbis Comment, and APEv2 leave syntax unspecified."),
+        editingSummary: String(localized: "Enable Original Release Date in Settings → Interface to edit it in the Inspector, or edit it in Metadata Editor. It stays separate from Year, Date, and Release Date."),
+        pickerAvailabilityNote: String(localized: "Inspector: the calendar button requires a writable non-ID3v2.3 route on every selected file. Metadata Editor: Choose Date… appears for raw ORIGINALDATE on ID3v2.4, MP4, Vorbis Comment, and APEv2. ASF/WMA raw keys and ORIGINAL YEAR stay text-only."),
         pickerTimeFormat: .id3OrUTCText
     )
 
@@ -393,17 +393,17 @@ nonisolated enum MetadataFieldGuide {
             Example(
                 id: "purchase-rfc3339",
                 value: "2024-06-01T16:30:00Z",
-                note: String(localized: "Practical RFC 3339 UTC timestamp recommendation for text tags (ID3v2.4, Vorbis, APEv2).")
+                note: String(localized: "UTC timestamp (RFC 3339). Practical convention for text tags in ID3v2.4, Vorbis Comment, and APEv2.")
             ),
             Example(
                 id: "purchase-date",
                 value: "2024-06-02",
-                note: String(localized: "Practical calendar-date recommendation for text tags when only the date is known.")
+                note: String(localized: "Calendar date. Practical convention for text tags when only the date is known.")
             ),
         ],
-        formatNote: String(localized: "Apple’s AVFoundation documentation leaves the native MP4 purd syntax unspecified; store files and tools vary in practice (for example, space-separated date-time strings or ISO 8601 UTC). Conventions for text tags and native MP4 purd do not govern each other."),
-        editingSummary: String(localized: "Edit in Metadata Editor only—this field is not an Inspector row and stays separate from all release and recording date fields."),
-        pickerAvailabilityNote: String(localized: "Choose Date… is available on a raw ITUNESPURCHASEDATE row when its files use ID3v2.4, Vorbis comments, or APEv2. For MP4/M4A, use the native iTunes Purchase Date (purd) row and enter the value directly. Any pre-existing legacy text row stays separate."),
+        formatNote: String(localized: "Apple’s documentation does not specify a single syntax for native MP4 purd; store files and tools vary (for example, space-separated date-time strings or ISO 8601 UTC). Text-tag conventions do not govern MP4 purd."),
+        editingSummary: String(localized: "Edit in Metadata Editor only—this field is not an Inspector row and stays separate from Year, Date, Release Date, and Original Release Date."),
+        pickerAvailabilityNote: String(localized: "Metadata Editor: Choose Date… appears for raw ITUNESPURCHASEDATE on ID3v2.4, Vorbis Comment, and APEv2. For MP4/M4A, use the native iTunes Purchase Date (purd) row and enter the value directly. Any pre-existing legacy text row stays separate."),
         pickerTimeFormat: .utcTextOnly
     )
 }

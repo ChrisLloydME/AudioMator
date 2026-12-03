@@ -523,10 +523,10 @@ nonisolated final class MetadataEditorRawValueArrayPersistenceTests: XCTestCase 
         let mp4Group = MetadataEditorRow.ID(key: MetadataEditorDraftKey.MP4StorageKey.contentGroup.draftKey, format: "mp4")
         let flacGroup = MetadataEditorRow.ID(key: "GROUPING", format: "flac")
         let rows = Dictionary(uniqueKeysWithValues: store.rows.map { ($0.id, $0) })
-        XCTAssertEqual(rows[mp4Date]?.displayName, "Year (MP4)")
-        XCTAssertEqual(rows[flacDate]?.displayName, "Date (FLAC)")
-        XCTAssertEqual(rows[mp4Group]?.displayName, "Content Group (MP4)")
-        XCTAssertEqual(rows[flacGroup]?.displayName, "Grouping (FLAC)")
+        XCTAssertEqual(rows[mp4Date]?.displayName, "Year")
+        XCTAssertEqual(rows[flacDate]?.displayName, "Date")
+        XCTAssertEqual(rows[mp4Group]?.displayName, "Content Group")
+        XCTAssertEqual(rows[flacGroup]?.displayName, "Grouping")
 
         store.selectedRowIDs = [mp4Date]
         let dateEdit = try XCTUnwrap(store.makeEditFieldContext())
@@ -792,7 +792,7 @@ nonisolated final class MetadataEditorRawValueArrayPersistenceTests: XCTestCase 
 
         let rows = MetadataEditorDraftRows.makeRows(targets: store2.targets, draftPropertyMaps: store2.draftPropertyMaps)
         let albumRow = try XCTUnwrap(rows.first { $0.key == albumKey })
-        XCTAssertEqual(albumRow.displayName, "iTunes Album ID (plID)")
+        XCTAssertEqual(albumRow.displayName, "iTunes Album ID")
         XCTAssertEqual(albumRow.value, "300")
         XCTAssertFalse(albumRow.displayName.contains("\0"))
         XCTAssertEqual(albumRow.storageKey, "plID")
@@ -1554,6 +1554,7 @@ nonisolated final class MetadataEditorRawValueArrayPersistenceTests: XCTestCase 
             try await waitUntilLoaded(store)
 
             let row = try XCTUnwrap(store.rows.first { $0.id == rowID }, description)
+            XCTAssertEqual(row.displayName, "Grouping")
             XCTAssertEqual(row.storageKey, atomKey)
             XCTAssertFalse(row.isBlockedMixedCaseMP4Freeform)
             XCTAssertTrue(row.supportsTextUtilities)

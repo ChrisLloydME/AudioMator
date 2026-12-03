@@ -44,7 +44,7 @@ For the full date and time workflow and per-format eligibility matrix, see [Date
 
 ## Shared field names in Metadata Editor
 
-The guide and Metadata Editor use the same AudioMator labels. The Add Field list shows the label first, then its purpose, without a Native or PropertyMap key. Choosing a suggestion displays its friendly name while retaining its mapping identity separately. The Field table and Edit Field sheet show the atom name alongside the label for native MP4 rows. Hovering a field reveals its exact atom or raw key. Custom names are preserved, and role/language/description suffixes remain distinguishable.
+The Field column, Edit Field sheet, and Add Field suggestions use the same names as the guide and the [mapping table’s UI label column](../Reference/METADATA_FIELD_MAPPING_TABLE.md#complete-cross-layer-table). Suggestions show the field name and purpose. Choosing a suggestion fills the search box with that name. Hover over a field in the table to see its exact atom or raw key. Custom fields display their original keys.
 
 Existing rows keep their exact storage identity and use the [Metadata Editor's format scoping rules](USER_GUIDE.md#editing-raw-metadata-metadata-editor). On MP4 files, Metadata Editor separates **Year** (`©day`) from standalone **Date** (`----:com.apple.iTunes:DATE`) and **Content Group** (`©grp`) from **Grouping** (`----:com.apple.iTunes:GROUPING`) using the reviewed file's actual atoms; Vorbis raw `DATE` appears as **Date** and non-MP4 raw `GROUPING` appears as **Grouping**. A mixed selection shows separate rows for these fields. To add new MP4 **Grouping**, enable it in **Settings → Interface** and use the Inspector. Raw `RELEASETIME` appears as **Release Date** and keeps its original key.
 

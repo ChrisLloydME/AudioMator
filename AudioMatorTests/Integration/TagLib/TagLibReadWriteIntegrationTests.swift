@@ -1031,37 +1031,35 @@ nonisolated final class TagLibReadWriteIntegrationTests: XCTestCase {
 
         let pipeline = TagLibAudioMetadataPipeline()
         var valueMap = try pipeline.rawMetadataValueMap(for: workingURL)
-        valueMap["TRACKNUMBER"] = ["7"]
-        valueMap["TRACKTOTAL"] = ["12"]
-
-        let writeWarnings = try pipeline.writeRawMetadataValueMap(
-            valueMap,
+        let original = try Data(contentsOf: workingURL)
+        XCTAssertThrowsError(try pipeline.writeRawMetadataPatch(
+            RawMetadataPatch(valuesToSet: ["TRACKTOTAL": ["12"]]),
             to: workingURL,
             expectedVersion: pipeline.metadataFileVersion(at: workingURL)
-        ).warnings
-        XCTAssertFalse(writeWarnings.contains { $0.contains("TRACKTOTAL") || $0.contains("TOTALTRACKS") }, writeWarnings.joined(separator: "\n"))
-
-        let writtenMap = try pipeline.rawMetadataValueMap(for: workingURL)
-        // MP4's trkn pair is one native atom. TagLib projects it either as one
-        // combined TRACKNUMBER value or as separate TRACKNUMBER/TRACKTOTAL
-        // PropertyMap entries. The removed scalar property map hid that container
-        // dialect by splitting combined text; the exact value map must expose the
-        // reported arrays unchanged, never a lossy "; " join.
-        if writtenMap["TRACKNUMBER"] == ["7/12"] {
-            XCTAssertNil(writtenMap["TRACKTOTAL"], "A combined exact TRACKNUMBER value must not also carry a separate total.")
-        } else {
-            XCTAssertEqual(writtenMap["TRACKNUMBER"], ["7"], "Unexpected exact TRACKNUMBER shape.")
-            XCTAssertEqual(writtenMap["TRACKTOTAL"], ["12"], "Unexpected exact TRACKTOTAL shape.")
+        )) { error in
+            guard case TagLibManagerError.unsupportedWritePolicy(let detail) = error else {
+                return XCTFail("Unexpected TRACKTOTAL error: \(error)")
+            }
+            XCTAssertTrue(detail.contains("TRACKNUMBER"))
         }
+        XCTAssertEqual(try Data(contentsOf: workingURL), original)
 
-        valueMap.removeValue(forKey: "TRACKTOTAL")
-
-        let removalWarnings = try pipeline.writeRawMetadataValueMap(
+        valueMap["TRACKNUMBER"] = ["7/12"]
+        _ = try pipeline.writeRawMetadataValueMap(
             valueMap,
             to: workingURL,
             expectedVersion: pipeline.metadataFileVersion(at: workingURL)
-        ).warnings
-        XCTAssertFalse(removalWarnings.contains { $0.contains("TRACKTOTAL") || $0.contains("TOTALTRACKS") }, removalWarnings.joined(separator: "\n"))
+        )
+        let writtenMap = try pipeline.rawMetadataValueMap(for: workingURL)
+        XCTAssertEqual(writtenMap["TRACKNUMBER"], ["7/12"])
+        XCTAssertNil(writtenMap["TRACKTOTAL"])
+
+        valueMap["TRACKNUMBER"] = ["7"]
+        _ = try pipeline.writeRawMetadataValueMap(
+            valueMap,
+            to: workingURL,
+            expectedVersion: pipeline.metadataFileVersion(at: workingURL)
+        )
         let readBack = try pipeline.rawMetadataValueMap(for: workingURL)
         XCTAssertEqual(readBack["TRACKNUMBER"], ["7"], "Removing the total must keep the track number as an exact value array.")
         XCTAssertNil(readBack["TRACKTOTAL"])

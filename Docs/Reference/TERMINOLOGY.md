@@ -18,7 +18,7 @@ Terms used throughout the AudioMator documentation and source.
 | **Semantic write** | A metadata write expressed as typed fields (title, artist, track number, artwork intent) rather than raw keys. |
 | **Raw write** | A `RawMetadataPatch` of exact PropertyMap keys and value arrays. |
 | **Preflight** | Capability checks performed before a write: extension writable and requested fields supported. |
-| **PropertyMap** | TagLib's key → ordered value-list projection used by the raw editor and raw patches. |
+| **PropertyMap** | TagLib's key → ordered value-list projection used by Metadata Editor's raw rows and raw patches. |
 | **Tag Inspector** | Read-only Metadata Details sheet showing TagLib properties, ID3v2 frames, legacy sections, and compatibility notes. |
 | **Write plan** | A previewed set of per-file metadata changes produced by a converter or provider before applying. |
 | **Exchange profile** | The version marker at the start of text/CSV exports (`# AudioMator-Metadata-Profile: 2`) that defines column meanings and removal syntax. |

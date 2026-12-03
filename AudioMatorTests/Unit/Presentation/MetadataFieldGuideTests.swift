@@ -179,8 +179,8 @@ nonisolated final class MetadataFieldGuideTests: XCTestCase {
         let purchaseEntry = try XCTUnwrap(MetadataFieldGuide.entries.first { $0.key == .itunesPurchaseDate })
         let purchaseGuidance = try XCTUnwrap(purchaseEntry.valueGuidance)
         XCTAssertTrue(purchaseGuidance.editingSummary.contains("not an Inspector row"))
-        XCTAssertTrue(purchaseGuidance.pickerAvailabilityNote.contains("does not appear for MP4/M4A"))
-        XCTAssertTrue(purchaseGuidance.pickerAvailabilityNote.contains("purd"))
+        XCTAssertTrue(purchaseGuidance.pickerAvailabilityNote.contains("native iTunes Purchase Date (purd) row"))
+        XCTAssertTrue(purchaseGuidance.pickerAvailabilityNote.contains("enter the value directly"))
         XCTAssertFalse(purchaseGuidance.pickerAvailabilityNote.contains("calendar button"))
     }
 }

@@ -4,9 +4,9 @@ import AppKit
 
 struct MetadataEditorTable: NSViewRepresentable {
     let rows: [MetadataEditorRow]
-    @Binding var selectedFieldKeys: Set<String>
+    @Binding var selectedRowIDs: Set<MetadataEditorRow.ID>
     let onEditField: () -> Void
-    let onDeleteField: (String) -> Void
+    let onDeleteField: (MetadataEditorRow.ID) -> Void
 
     func makeCoordinator() -> Coordinator {
         Coordinator(parent: self)
@@ -121,9 +121,9 @@ extension MetadataEditorTable {
                     text: rowModel.displayName,
                     font: NSFont.systemFont(ofSize: 13, weight: .medium),
                     textColor: .labelColor,
-                    wraps: false
+                    wraps: true
                 )
-                cellView.textField?.toolTip = rowModel.key
+                cellView.textField?.toolTip = rowModel.storageKey
 
             case valueColumnIdentifier:
                 cellView.configure(
@@ -145,11 +145,11 @@ extension MetadataEditorTable {
             guard !isApplyingSelection, let tableView else { return }
 
             let newSelection = Set(tableView.selectedRowIndexes.compactMap { row in
-                row >= 0 && row < currentRows.count ? currentRows[row].key : nil
+                row >= 0 && row < currentRows.count ? currentRows[row].id : nil
             })
 
-            if parent.selectedFieldKeys != newSelection {
-                parent.selectedFieldKeys = newSelection
+            if parent.selectedRowIDs != newSelection {
+                parent.selectedRowIDs = newSelection
             }
         }
 
@@ -161,8 +161,8 @@ extension MetadataEditorTable {
             let fieldWidth = max(fieldColumnWidth(in: tableView) - 20, 120)
 
             let fieldHeight = textHeight(
-                for: rowModel.key,
-                font: NSFont.monospacedSystemFont(ofSize: 13, weight: .medium),
+                for: rowModel.displayName,
+                font: NSFont.systemFont(ofSize: 13, weight: .medium),
                 width: fieldWidth
             )
             let valueHeight = textHeight(
@@ -189,9 +189,9 @@ extension MetadataEditorTable {
                 return
             }
 
-            let key = currentRows[tableView.clickedRow].key
-            if parent.selectedFieldKeys != [key] {
-                parent.selectedFieldKeys = [key]
+            let key = currentRows[tableView.clickedRow].id
+            if parent.selectedRowIDs != [key] {
+                parent.selectedRowIDs = [key]
                 syncSelection(on: tableView)
             }
             parent.onEditField()
@@ -200,10 +200,10 @@ extension MetadataEditorTable {
         fileprivate func prepareContextMenu(forRow row: Int) {
             guard row >= 0, row < currentRows.count else { return }
 
-            let key = currentRows[row].key
-            guard !parent.selectedFieldKeys.contains(key) else { return }
+            let key = currentRows[row].id
+            guard !parent.selectedRowIDs.contains(key) else { return }
 
-            parent.selectedFieldKeys = [key]
+            parent.selectedRowIDs = [key]
             if let tableView {
                 syncSelection(on: tableView)
             }
@@ -216,16 +216,21 @@ extension MetadataEditorTable {
 
         @objc
         private func deleteSelectedFieldAction() {
-            guard let key = parent.selectedFieldKeys.sorted().first else { return }
+            guard let key = parent.selectedRowIDs.first else { return }
             parent.onDeleteField(key)
         }
 
         func menuNeedsUpdate(_ menu: NSMenu) {
-            let hasSingleSelection = parent.selectedFieldKeys.count == 1
+            let hasSingleSelection = parent.selectedRowIDs.count == 1
             for item in menu.items {
                 switch item.action {
-                case #selector(editSelectedFieldAction), #selector(deleteSelectedFieldAction):
+                case #selector(editSelectedFieldAction):
                     item.isEnabled = hasSingleSelection
+                case #selector(deleteSelectedFieldAction):
+                    item.isEnabled = hasSingleSelection && !currentRows.contains {
+                        parent.selectedRowIDs.contains($0.id)
+                            && ($0.requiresInspectorForPair || $0.isBlockedMixedCaseMP4Freeform)
+                    }
                 default:
                     break
                 }
@@ -277,7 +282,7 @@ extension MetadataEditorTable {
         private func syncSelection(on tableView: NSTableView) {
             let selectedIndexes = IndexSet(
                 currentRows.enumerated().compactMap { index, row in
-                    parent.selectedFieldKeys.contains(row.key) ? index : nil
+                    parent.selectedRowIDs.contains(row.id) ? index : nil
                 }
             )
 

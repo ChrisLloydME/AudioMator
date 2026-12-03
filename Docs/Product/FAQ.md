@@ -42,7 +42,7 @@ Before writing, AudioMator asks the dependency which fields a format can write. 
 
 ### Why can't I edit container-specific frames or atoms?
 
-The Metadata Editor exposes TagLib's PropertyMap projection. Container-native structures that TagLib does not project are not editable there. Tag Inspector may still display them.
+The Metadata Editor exposes TagLib's PropertyMap projection and the 15 native MP4 fields supported by TagLibAudioMetadata's editor API. Use Tag Inspector to view other native structures. See [Editing Raw Metadata](USER_GUIDE.md#editing-raw-metadata-metadata-editor).
 
 ### Why are Year and Release Date separate?
 

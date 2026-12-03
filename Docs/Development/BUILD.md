@@ -15,7 +15,7 @@ Environment and project values verified on 2026-11-26:
 | --- | --- |
 | Toolchain | Xcode 27.2 (27B52), Apple Swift 6.4.2 |
 | App deployment target | macOS 15.0 |
-| Package pin | Exact published `0.8.3`; [release source](https://github.com/ChrisLloydME/TagLibAudioMetadata/tree/0.8.3), revision `ebd21c7b1aa9be607133fc4a9de02d2c7890f42f` |
+| Package pin | Exact published `0.8.4`; [release source](https://github.com/ChrisLloydME/TagLibAudioMetadata/tree/0.8.4), revision `ff49c1f89afa7cac13b6b6017d3b1744e060992a` |
 | Package resolution file | `AudioMator.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved` |
 | Marketing version / build | `3.0.1` / `3605` in both app configurations |
 | Bundle identifiers | Debug `com.TheLloydME.AudioMator.Beta`; Release `com.LloydME.AudioMator` |
@@ -37,7 +37,7 @@ Select the `AudioMator` scheme and a macOS destination. Xcode resolves the remot
 xcodebuild -resolvePackageDependencies -project AudioMator.xcodeproj
 ```
 
-The committed package requirement is **exact version `0.8.3`**. Resolve and validate using `AudioMator.xcodeproj`; no sibling checkout or local override is required. Keep the generated `Package.resolved` version and revision aligned with the published tag.
+The committed package requirement is **exact version `0.8.4`**. Resolve and validate using `AudioMator.xcodeproj`; no sibling checkout or local override is required. Keep the generated `Package.resolved` version and revision aligned with the published tag.
 
 ## Scheme and Configurations
 
@@ -227,7 +227,7 @@ Run dependency resolution first and verify `Package.resolved`. App-hosted tests 
 
 ## Recorded Verification
 
-The most recent recorded full gate is the 2026-11-25 published-0.8.3 adoption: `bash scripts/validate-release.sh` passed with 33 policy and crash-recovery tests, 130 SwiftPM core tests, and 1,096 serial app-hosted tests (zero failures, skips, or expected failures), then passed the unsigned Release build and artifact validation. The earlier 2026-11-23 run used the superseded 0.8.2 lock. See the [0.8.3 adoption record](../Engineering/TAGLIB_083_ADOPTION_2026-11-25.md) for evidence paths; interactive UI acceptance remains manual.
+The [2026-11-30 published 0.8.4 gate](../Engineering/TAGLIB_084_MP4_EDITOR_2026-11-30.md) passed 33 policy and crash-recovery tests, 130 SwiftPM core tests, 1,108 serial app-hosted tests, the unsigned Release build and artifact validation. Interactive UI acceptance remains manual.
 
 The [0.8.1 Debug adoption record](../Engineering/TAGLIB_081_DEBUG_ADOPTION_2026-11-17.md) documents an earlier pin. Full repository gates with the published 0.8.1 pin are recorded in the [audit remediation acceptance record](../Engineering/AUDIOMATOR_REMEDIATION_ACCEPTANCE_2026-11-19.md) (including its 2026-11-20 follow-up addendum) and the 2026-11-18 cleanup acceptance; see [Testing](TESTING.md#release-gate-evidence) for the enforced phases and evidence location.
 

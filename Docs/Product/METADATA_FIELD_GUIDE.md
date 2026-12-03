@@ -28,7 +28,7 @@ The guide uses native SwiftUI search placement for the field sidebar and the med
 
 Each supported tag format shows what to enter below the stored field name. Look here for whole-number limits, date tags that are read-only, fields that include a role, and differences such as WMA requiring a track or disc number when you set a total. The guide also explains which tracker modules can save a tracker name. In Metadata Editor, use the stored value and choose **Delete Field** to remove the field.
 
-The guide uses the package’s field types and common ranges. Guidance about individual formats follows the [package’s write validation reference](https://github.com/ChrisLloydME/TagLibAudioMetadata/blob/bc87ad0/docs/reference/WRITE_VALIDATION.md) and AudioMator’s editing behavior. Search includes the editing notes.
+The guide uses the package’s field types and common ranges. Guidance about individual formats follows the [package’s write validation reference](https://github.com/ChrisLloydME/TagLibAudioMetadata/blob/0.8.4/docs/reference/WRITE_VALIDATION.md) and AudioMator’s editing behavior. Search includes the editing notes.
 
 ## Date and time entries
 
@@ -44,9 +44,9 @@ For the full date and time workflow and per-format eligibility matrix, see [Date
 
 ## Shared field names in Metadata Editor
 
-The guide and Metadata Editor use the same AudioMator labels. The Add Field list shows the label first, then its purpose, without a Native or PropertyMap key. Choosing a suggestion displays its friendly name while retaining its mapping identity separately. The Field table column and Edit Field sheet use friendly names; hovering a table field reveals its exact raw key. Custom names are preserved, and role/language/description suffixes remain distinguishable.
+The guide and Metadata Editor use the same AudioMator labels. The Add Field list shows the label first, then its purpose, without a Native or PropertyMap key. Choosing a suggestion displays its friendly name while retaining its mapping identity separately. The Field table and Edit Field sheet show the atom name alongside the label for native MP4 rows. Hovering a field reveals its exact atom or raw key. Custom names are preserved, and role/language/description suffixes remain distinguishable.
 
-Existing raw keys and exact value arrays remain separate draft identities, even when two keys share a label. Editing a raw row uses its original key. The editor displays raw `DATE` as **Year** for ID3, MP4 and ASF, as **Date** for Vorbis Comment and APEv2, and as **Year / Date** for mixed owners. For ID3v2.4, raw `DATE` stays text-only. The named **Date** suggestion writes raw `DATE` for verified Vorbis Comment and WavPack targets. Elsewhere it creates the text-only raw `STANDALONEDATE` key, which is separate from the Inspector's semantic **Date** slot. Raw `RELEASETIME` is displayed as **Release Date** and keeps its original key.
+Existing rows keep their exact storage identity and use the [Metadata Editor's format scoping rules](USER_GUIDE.md#editing-raw-metadata-metadata-editor). On MP4 files, Metadata Editor separates **Year** (`©day`) from standalone **Date** (`----:com.apple.iTunes:DATE`) and **Content Group** (`©grp`) from **Grouping** (`----:com.apple.iTunes:GROUPING`) using the reviewed file's actual atoms; Vorbis raw `DATE` appears as **Date** and non-MP4 raw `GROUPING` appears as **Grouping**. A mixed selection shows separate rows for these fields. To add new MP4 **Grouping**, enable it in **Settings → Interface** and use the Inspector. Raw `RELEASETIME` appears as **Release Date** and keeps its original key.
 
 ## Settings and Inspector labels
 

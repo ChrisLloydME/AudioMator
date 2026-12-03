@@ -4,6 +4,134 @@
     "" : {
 
     },
+    "Choose Date… is available on a raw ITUNESPURCHASEDATE row when its files use ID3v2.4, Vorbis comments, or APEv2. For MP4/M4A, use the native iTunes Purchase Date (purd) row and enter the value directly. Any pre-existing legacy text row stays separate." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用 ID3v2.4、Vorbis 注释或 APEv2 的文件可在原始 ITUNESPURCHASEDATE 行中使用「选择日期…」。对于 MP4/M4A，请在原生「iTunes 购买日期 (purd)」行中直接输入。已有的旧版文本标签会单独显示。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用 ID3v2.4、Vorbis 註解或 APEv2 的檔案可在原始 ITUNESPURCHASEDATE 列中使用「選擇日期…」。對於 MP4/M4A，請在原生「iTunes 購買日期 (purd)」列中直接輸入。現有的舊版文字標籤會分開顯示。"
+          }
+        }
+      }
+    },
+    "Disc Number and Total Discs" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "碟片编号和碟片总数"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "碟片編號和碟片總數"
+          }
+        }
+      }
+    },
+    "Enter a whole number or a pair such as 8/12, with each part from 0 to 65535. Enter 8 to keep the total or 8/0 to clear it." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请输入整数或类似 8/12 的组合，每个数字的范围为 0 到 65535。输入 8 保留总数，输入 8/0 清除总数。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "請輸入整數或類似 8/12 的組合，每個數字的範圍為 0 到 65535。輸入 8 保留總數，輸入 8/0 清除總數。"
+          }
+        }
+      }
+    },
+    "Enter one whole number from 0 to %@." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请输入一个 0 到 %@ 之间的整数。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "請輸入一個 0 到 %@ 之間的整數。"
+          }
+        }
+      }
+    },
+    "For MP4 Grouping, enable Grouping in Settings → Interface and edit it in the Inspector. To edit Content Group here, choose Content Group." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要编辑 MP4 的分组，请在「设置 → 界面」中启用「分组」，然后在检查器中编辑。要在此处编辑内容分组，请选择「内容分组」。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "若要編輯 MP4 的群組，請在「設定 → 介面」中啟用「群組」，然後在檢閱器中編輯。若要在此處編輯內容群組，請選擇「內容群組」。"
+          }
+        }
+      }
+    },
+    "Rows with different storage rules are shown separately. Each edit applies to the files covered by its row." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "存储规则不同的字段会分行显示。每次编辑只应用于该行对应的文件。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "儲存規則不同的欄位會分列顯示。每次編輯只會套用到該列對應的檔案。"
+          }
+        }
+      }
+    },
+    "These MP4 files contain legacy numbering tags. Edit or clear the number and total in the Inspector so they are saved together." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这些 MP4 文件包含旧版编号标签。请在检查器中编辑或清除编号和总数，以便一起保存。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "這些 MP4 檔案包含舊版編號標籤。請在檢閱器中編輯或清除編號和總數，以便一併儲存。"
+          }
+        }
+      }
+    },
+    "Track Number and Total Tracks" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "曲目编号和曲目总数"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "曲目編號和曲目總數"
+          }
+        }
+      }
+    },
     "“%@” — observed: %@" : {
       "localizations" : {
         "en" : {
@@ -2787,9 +2915,6 @@
     "Choose Date…" : {
 
     },
-    "Choose Date… appears only for raw ITUNESPURCHASEDATE when every selected file uses ID3v2.4, Vorbis comments, or APEv2. It does not appear for MP4/M4A—where raw ITUNESPURCHASEDATE writes a separate freeform atom rather than native purd—or for existing ID3v2.3 tags, custom keys, or mixed selections with an ineligible file." : {
-
-    },
     "Choose exactly which iTunes values should overwrite the current file tags." : {
 
     },
@@ -5059,6 +5184,22 @@
         }
       }
     },
+    "Enter 0 for Not Explicit, 1 for Explicit, or 2 for Clean. Use Delete Field to clear the value." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "输入 0 表示无露骨内容，1 表示露骨内容，2 表示净化版。使用“删除字段”清除该值。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "輸入 0 表示無露骨內容，1 表示露骨內容，2 表示淨化版。使用「刪除欄位」清除該值。"
+          }
+        }
+      }
+    },
     "Enter a matching template or drag metadata chips into the field." : {
       "comment" : "Explanatory helper text, warning, or validation copy. Context: audio metadata/tag editing workflow. Used around: AudioMator/Features/MetadataFilenameTool/Views/MetadataFilenameRenameSheet.swift:320.",
       "extractionState" : "stale",
@@ -5151,6 +5292,22 @@
     },
     "Enter a valid start number before applying changes." : {
 
+    },
+    "Enter a valid value for this native MP4 field. Use Delete Field to clear the value." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请输入此 MP4 原生字段的有效值。使用“删除字段”清除该值。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "請輸入此 MP4 原生欄位的有效值。使用「刪除欄位」清除該值。"
+          }
+        }
+      }
     },
     "Enter a whole number from %@ to %@." : {
       "localizations" : {
@@ -8005,6 +8162,38 @@
     "MP4 and text tags do not fix one date syntax; treat these as reference examples rather than input rules." : {
 
     },
+    "MP4 files store Total Discs inside Disc Number (for example, 1/2). Edit Disc Number, or use Total Discs in the Inspector." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MP4 文件将“光盘总数”存储在“光盘编号”中（例如 1/2）。请编辑“光盘编号”，或在检查器中使用“光盘总数”。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MP4 檔案會將「光碟總數」儲存在「光碟編號」中（例如 1/2）。請編輯「光碟編號」，或在檢閱器中使用「光碟總數」。"
+          }
+        }
+      }
+    },
+    "MP4 files store Total Tracks inside Track Number (for example, 7/12). Edit Track Number, or use Total Tracks in the Inspector." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MP4 文件将“音轨总数”存储在“音轨编号”中（例如 7/12）。请编辑“音轨编号”，或在检查器中使用“音轨总数”。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MP4 檔案會將「音軌總數」儲存在「音軌編號」中（例如 7/12）。請編輯「音軌編號」，或在檢閱器中使用「音軌總數」。"
+          }
+        }
+      }
+    },
     "Multiple locations match" : {
 
     },
@@ -9176,44 +9365,18 @@
     "Only an explicitly selected reference URL is opened in your default browser. AudioMator does not send file paths or metadata. The browser handles the website request." : {
 
     },
-    "Only non-empty metadata fields are shown. Mixed values appear as Multiple Values, and changes apply to every selected file." : {
-      "comment" : "Explanatory helper text, warning, or validation copy. Context: audio metadata/tag editing workflow. Used around: AudioMator/Features/MetadataEditor/Views/MetadataEditorWindow.swift:154.",
-      "extractionState" : "stale",
+    "Only files that match this row will be updated." : {
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Only non-empty metadata fields are shown. Mixed values appear as Multiple Values, and changes apply to every selected file."
-          }
-        },
-        "en-GB" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Only non-empty metadata fields are shown. Mixed values appear as Multiple Values, and changes apply to every selected file."
-          }
-        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "只显示非空元数据字段。混合值会显示为“多个值”，更改会应用到每个所选文件。"
+            "value" : "只会更新与此字段行匹配的文件。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "只顯示非空元資料字段。混合值會顯示為“多個值”，更改會應用到每個所選檔案。"
-          }
-        },
-        "zh-HK" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "只顯示非空元資料字段。混合值會顯示為“多個值”，更改會應用到每個所選檔案。"
-          }
-        },
-        "zh-TW" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "只顯示非空元資料字段。混合值會顯示為“多個值”，更改會應用到每個所選檔案。"
+            "value" : "只會更新符合此欄位列的檔案。"
           }
         }
       }
@@ -13722,6 +13885,22 @@
     "These ID3v2.3 tags don't allow these date fields to be edited separately. Their dates will stay as they are." : {
 
     },
+    "These native fields require a writable MP4 file." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这些原生字段需要可写入的 MP4 文件。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "這些原生欄位需要可寫入的 MP4 檔案。"
+          }
+        }
+      }
+    },
     "These results don't include synced lyrics. Try another search." : {
 
     },
@@ -15070,6 +15249,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "值"
+          }
+        }
+      }
+    },
+    "Values differ across files that match this row. Enter replacement values for those files." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "与此字段行匹配的文件包含不同的值。请输入要替换为的值。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "符合此欄位列的檔案含有不同的值。請輸入要替換為的值。"
           }
         }
       }

@@ -65,7 +65,7 @@ enum MetadataTextUtilityOperation: String, CaseIterable, Identifiable {
 struct MetadataTextUtilitiesSheet: View {
     @ObservedObject var store: MetadataEditorStore
 
-    let fieldKeys: Set<String>
+    let rowIDs: Set<MetadataEditorRow.ID>
     let onClose: () -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -80,24 +80,18 @@ struct MetadataTextUtilitiesSheet: View {
 
     init(
         store: MetadataEditorStore,
-        fieldKeys: Set<String>,
+        rowIDs: Set<MetadataEditorRow.ID>,
         initialOperation: MetadataTextUtilityOperation = .trimWhitespaceAndNewlines,
         initialFindText: String = "",
         initialReplacementText: String = "",
         onClose: @escaping () -> Void
     ) {
         self.store = store
-        self.fieldKeys = fieldKeys
+        self.rowIDs = rowIDs
         self.onClose = onClose
         _operation = State(initialValue: initialOperation)
         _findText = State(initialValue: initialFindText)
         _replacementText = State(initialValue: initialReplacementText)
-    }
-
-    private var sortedFieldKeys: [String] {
-        fieldKeys.sorted {
-            $0.localizedCaseInsensitiveCompare($1) == .orderedAscending
-        }
     }
 
     private var pipeline: TextEditPipeline? {
@@ -139,7 +133,7 @@ struct MetadataTextUtilitiesSheet: View {
 
     private func makePreview() -> MetadataTextUtilityPreview? {
         guard let pipeline else { return nil }
-        return store.makeTextUtilityPreview(pipeline: pipeline, fieldKeys: fieldKeys)
+        return store.makeTextUtilityPreview(pipeline: pipeline, rowIDs: rowIDs)
     }
 
     private func previewSummary(_ preview: MetadataTextUtilityPreview?) -> String {
@@ -151,7 +145,7 @@ struct MetadataTextUtilitiesSheet: View {
     }
 
     private var selectedFieldsText: String {
-        sortedFieldKeys.joined(separator: ", ")
+        store.rows.filter { rowIDs.contains($0.id) }.map(\.displayName).joined(separator: ", ")
     }
 
     var body: some View {
@@ -370,6 +364,8 @@ struct MetadataTextUtilitiesSheet: View {
                     onClose()
                 case .stale:
                     staleMessage = L10n.string("The values changed. Review the updated preview and apply again.")
+                case .rejected(let message):
+                    staleMessage = message
                 case .unavailable:
                     dismiss()
                     onClose()
@@ -411,12 +407,12 @@ private struct MetadataTextUtilityPreviewTableRow: View {
                 .truncationMode(.tail)
                 .help(row.fileName)
                 .frame(width: MetadataTextUtilityPreviewLayout.labelWidth, alignment: .leading)
-            Text(row.fieldKey)
+            Text(row.displayFieldKey)
                 .font(.system(size: 12, weight: .medium, design: .monospaced))
                 .foregroundStyle(.primary)
                 .lineLimit(2)
                 .truncationMode(.tail)
-                .help(row.fieldKey)
+                .help(row.displayFieldKey)
                 .frame(width: MetadataTextUtilityPreviewLayout.labelWidth, alignment: .leading)
             MetadataRawValueListText(values: row.beforeValues)
                 .frame(width: MetadataTextUtilityPreviewLayout.valueWidth, alignment: .leading)

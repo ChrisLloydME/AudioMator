@@ -1,4 +1,5 @@
 import SwiftUI
+import TagLibAudioMetadata
 
 struct MetadataFieldEntrySheet: View {
     let context: MetadataFieldEditorContext
@@ -65,7 +66,7 @@ struct MetadataFieldEntrySheet: View {
         case .add:
             return !trimmedFieldKey.isEmpty && draft.canCommit
         case .edit:
-            return draft.canCommit
+            return !isEditingBlocked && draft.canCommit
         }
     }
 
@@ -83,6 +84,12 @@ struct MetadataFieldEntrySheet: View {
         case .add:
             return L10n.string("Choose an AudioMator field or enter a custom field name.")
         case .edit:
+            if context.isScopedToMatchingFiles {
+                if context.isMixed {
+                    return String(localized: "Values differ across files that match this row. Enter replacement values for those files.")
+                }
+                return String(localized: "Only files that match this row will be updated.")
+            }
             if context.isMixed {
                 return L10n.string("Selected files currently contain different values. Add the replacement values; saving replaces the whole value list on every selected file.")
             }
@@ -151,6 +158,7 @@ struct MetadataFieldEntrySheet: View {
             }
 
             valueEditorArea
+                .disabled(isEditingBlocked)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
 
             if let commitError {
@@ -179,6 +187,23 @@ struct MetadataFieldEntrySheet: View {
         }
         .padding(20)
         .frame(width: 820, height: 540)
+    }
+
+    private var requiresInspectorForNumbering: Bool {
+        if case .legacyNumbering = context.mp4RawRule { return true }
+        return context.requiresInspectorForPair
+    }
+
+    private var isEditingBlocked: Bool {
+        requiresInspectorForNumbering || context.isBlockedMixedCaseMP4Freeform
+    }
+
+    private var legacyNumberingGuidance: String {
+        String(localized: "These MP4 files contain legacy numbering tags. Edit or clear the number and total in the Inspector so they are saved together.")
+    }
+
+    private func mixedCaseFreeformGuidance(atomKey: String) -> String {
+        String(localized: "“\(atomKey)” can’t be edited or removed while another Year/Date or Content Group/Grouping tag exists in this MP4 file.")
     }
 
     private var valueEditorArea: some View {
@@ -210,9 +235,21 @@ struct MetadataFieldEntrySheet: View {
                 }
             }
 
+            if context.isBlockedMixedCaseMP4Freeform, let key = context.key {
+                Text(mixedCaseFreeformGuidance(atomKey: MetadataEditorDraftKey.storageKey(for: key)))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else if let rule = context.mp4RawRule {
+                Text(mp4RawValueGuidance(rule))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
             MetadataFieldValueEditor(
                 text: selectedTextBinding,
-                placeholder: context.isMixed
+                placeholder: context.isMixed && !context.isScopedToMatchingFiles
                     ? L10n.string("Type the value to apply to all selected files.")
                     : L10n.string("Enter the metadata value")
             )
@@ -268,7 +305,8 @@ struct MetadataFieldEntrySheet: View {
 
     private func commit() {
         commitError = nil
-        let outcome = onSave(writeKey, draft.values)
+        let fieldKey = context.fieldKeyForSubmission(input: trimmedFieldKey, selectedMappingKey: selectedMappingKey)
+        let outcome = onSave(fieldKey, draft.values)
         switch outcome {
         case .applied, .noChange:
             dismiss()
@@ -285,6 +323,47 @@ struct MetadataFieldEntrySheet: View {
             return L10n.string("Choose a field or enter a field name.")
         case .staleDraft:
             return L10n.string("The editor changed before this field could be saved. Close and reopen the field.")
+        case .mp4GroupingRequiresInspector:
+            return String(localized: "For MP4 Grouping, enable Grouping in Settings → Interface and edit it in the Inspector. To edit Content Group here, choose Content Group.")
+        case .mp4PairedTotalRequiresCombinedNumber(let field):
+            if field == .discTotal {
+                return String(localized: "MP4 files store Total Discs inside Disc Number (for example, 1/2). Edit Disc Number, or use Total Discs in the Inspector.")
+            }
+            return String(localized: "MP4 files store Total Tracks inside Track Number (for example, 7/12). Edit Track Number, or use Total Tracks in the Inspector.")
+        case .mp4LegacyNumberingRequiresInspector:
+            return legacyNumberingGuidance
+        case .invalidNativeValue(let field):
+            if field == .explicitContent {
+                return String(localized: "Enter 0 for Not Explicit, 1 for Explicit, or 2 for Clean. Use Delete Field to clear the value.")
+            }
+            return String(localized: "Enter a valid value for this native MP4 field. Use Delete Field to clear the value.")
+        case .invalidMP4RawValue(let rule):
+            return mp4RawValueGuidance(rule)
+        case .mp4MixedCaseFreeformBlocked(let atomKey):
+            return mixedCaseFreeformGuidance(atomKey: atomKey)
+        case .mp4SemanticWriteCannotPreserveWhitespace(let field):
+            let name = MetadataFieldGuide.displayName(for: field)
+            return String(localized: "Saving \(name) on this MP4 file can’t preserve leading or trailing spaces. Remove the extra spaces to save this value.")
+        case .mp4SemanticWriteWouldModifyExistingAtom(let field, let atomKey):
+            let name = MetadataFieldGuide.displayName(for: field)
+            return String(localized: "Saving \(name) on this MP4 file isn’t supported while both “\(atomKey)” and another Year/Date or Content Group/Grouping tag are present, because saving \(name) would remove “\(atomKey)”.")
+        case .mp4CannotCombineCollidingEditWithRawKeys(let keys):
+            let labels = ListFormatter.localizedString(byJoining: keys.map {
+                MetadataEditorDraftRows.displayName(for: $0, targets: context.targets)
+            })
+            return String(localized: "On this MP4 file, changes to Year/Date or Content Group/Grouping can’t be saved in the same step as \(labels). Save one change first, then apply the other.")
+        }
+    }
+
+    private func mp4RawValueGuidance(_ rule: MetadataEditorDraftKey.MP4RawRule) -> String {
+        if context.requiresInspectorForPair { return legacyNumberingGuidance }
+        switch rule {
+        case .numberPair:
+            return String(localized: "Enter a whole number or a pair such as 8/12, with each part from 0 to 32,767. Enter 8 to keep the total or 8/0 to clear it. For values up to 65,535, edit in the Inspector.")
+        case .integer(let maximum):
+            return String(localized: "Enter one whole number from 0 to \(maximum.formatted()).")
+        case .legacyNumbering:
+            return legacyNumberingGuidance
         }
     }
 }

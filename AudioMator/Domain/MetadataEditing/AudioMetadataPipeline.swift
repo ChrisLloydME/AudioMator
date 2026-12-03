@@ -169,6 +169,17 @@ protocol AudioMetadataPipeline: Sendable {
         expectedVersion: MetadataFileVersion,
         expectedAudioContent: MetadataAudioContentIdentity
     ) throws -> AudioMetadataWriteResult
+    nonisolated func writeMP4EditorPatch(
+        _ fields: [MetadataFieldKey: MetadataPatchValue],
+        raw: RawMetadataPatch,
+        to url: URL,
+        expectedVersion: MetadataFileVersion
+    ) throws -> AudioMetadataWriteResult
+    nonisolated func writeMP4SemanticPatch(
+        _ fields: [MetadataFieldKey: MetadataPatchValue],
+        to url: URL,
+        expectedVersion: MetadataFileVersion
+    ) throws -> AudioMetadataWriteResult
     nonisolated func eraseAllMetadata(
         at url: URL,
         expectedVersion: MetadataFileVersion?
@@ -208,6 +219,23 @@ protocol AudioMetadataPipeline: Sendable {
 }
 
 extension AudioMetadataPipeline {
+    nonisolated func writeMP4EditorPatch(
+        _ fields: [MetadataFieldKey: MetadataPatchValue],
+        raw: RawMetadataPatch,
+        to url: URL,
+        expectedVersion: MetadataFileVersion
+    ) throws -> AudioMetadataWriteResult {
+        throw CocoaError(.featureUnsupported)
+    }
+
+    nonisolated func writeMP4SemanticPatch(
+        _ fields: [MetadataFieldKey: MetadataPatchValue],
+        to url: URL,
+        expectedVersion: MetadataFileVersion
+    ) throws -> AudioMetadataWriteResult {
+        throw CocoaError(.featureUnsupported)
+    }
+
     nonisolated func writeMetadata(
         _ edit: MetadataEditPayload,
         to url: URL,

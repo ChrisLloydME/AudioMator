@@ -5,7 +5,7 @@ extension MetadataFieldGuide.Entry {
     /// Help copy for the standard write path. The package registry supplies
     /// field types and common bounds. Native exceptions are documented in the
     /// pinned package's field-level write validation reference.
-    func savingNote(for family: MetadataNativeFamily) -> String? {
+    nonisolated func savingNote(for family: MetadataNativeFamily) -> String? {
         guard let key, let schema else { return nil }
         if family == .matroska, !schema.targets(for: family).isEmpty {
             return String(localized: "Editing this field in Matroska is unavailable.")
@@ -82,7 +82,7 @@ extension MetadataFieldGuide.Entry {
         return nil
     }
 
-    var numberingSavingNote: String? {
+    nonisolated var numberingSavingNote: String? {
         switch key {
         case .track, .trackTotal, .disc, .discTotal:
             String(localized: "If the number contains letters, such as A1, the Inspector can’t save changes to the number or total. Enter a whole number, or use Metadata Editor to work with the stored tag.")
@@ -91,7 +91,7 @@ extension MetadataFieldGuide.Entry {
         }
     }
 
-    var trackerSavingNote: String? {
+    nonisolated var trackerSavingNote: String? {
         switch key {
         case .title, .comment:
             String(localized: "XM, S3M, and IT files can save this field as text. The file’s own layout can limit how much text it keeps.")

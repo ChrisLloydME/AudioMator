@@ -166,7 +166,7 @@ extension AudioViewModel {
         )
     }
 
-    /// Compatibility seam for direct callers and existing integration tests.
+    /// Compatibility seam for callers with only exact PropertyMap values.
     ///
     /// It captures the same reviewed targets/deltas as the window route and
     /// returns the same per-target accounting; it must not be used to bypass the
@@ -225,7 +225,7 @@ extension AudioViewModel {
         // array against the captured original map, so the intent can never be
         // rebuilt from current disk. The compatibility seam (direct callers) has
         // no captured changes and derives the delta from the reviewed baseline.
-        let original = baseline.values
+        let original = request.hasCapturedChanges ? baseline.editorValues : baseline.values
         let patch: RawMetadataPatch
         if request.hasCapturedChanges {
             let changes = request.changes(for: target.id)
@@ -281,8 +281,36 @@ extension AudioViewModel {
             return plan(.unchanged)
         }
 
+        let intent: ReviewedMetadataWrite.Intent
+        let isReviewedMP4EditorWrite = request.hasCapturedChanges && !baseline.mp4EditorFields.isEmpty
+        if isReviewedMP4EditorWrite {
+            let mp4Plan = MetadataEditorDraftKey.planMP4Write(
+                original: original,
+                submitted: submitted,
+                mp4EditorFieldKeys: baseline.mp4EditorFields.mapValues(\.field),
+                reviewedMP4Atoms: baseline.structured.mp4Atoms,
+                requiresInspectorForPair: { target.requiresInspectorForMP4Pair($0) }
+            )
+            switch mp4Plan {
+            case .unchanged:
+                return plan(.unchanged)
+            case .raw(let raw):
+                intent = .raw(raw)
+            case .mp4Editor(let native, let raw):
+                intent = .mp4Editor(native: native, raw: raw)
+            case .mp4SemanticFields(let fields):
+                intent = .mp4SemanticFields(fields)
+            case .rejected(let rejection):
+                return plan(.rejected(Self.mp4WriteRejectionMessage(rejection, target: target)))
+            }
+        } else {
+            guard !Set(patch.valuesToSet.keys).union(patch.removingKeys).contains(where: { $0.contains("\0") }) else {
+                return plan(.rejected(Self.rawCapturedDeltaMismatchMessage))
+            }
+            intent = .raw(patch)
+        }
         guard let projection = try? TagLibAudioMetadataPipeline().projectMetadataWrite(
-            .raw(patch),
+            intent,
             fileExtension: target.url.pathExtension
         ) else {
             return plan(.rejected(Self.rawReviewedTargetUnavailableMessage))
@@ -298,15 +326,48 @@ extension AudioViewModel {
 
         let write = ReviewedMetadataWrite(
             target: reviewedTarget,
-            intent: .raw(patch),
+            intent: intent,
             projection: projection
         )
+        // The published package cannot verify audio continuity for MP4, and the
+        // reviewed MP4 editor replaces raw DATE/GROUPING with storage-backed
+        // identities. Bind captured MP4 editor writes strictly to the reviewed
+        // revision rather than recomputing a PropertyMap delta against raw values.
+        if isReviewedMP4EditorWrite {
+            return plan(.strict(write))
+        }
         return plan(.draft(ReviewedMetadataDraft(
             write: write,
             baseline: baseline,
             policy: policy,
-            rawDraft: submitted
+            rawDraft: submitted.filter { MetadataEditorDraftKey.atomKey(for: $0.key) == nil }
         )))
+    }
+
+    private static func mp4WriteRejectionMessage(
+        _ rejection: MetadataEditorDraftKey.MP4WriteRejection,
+        target: MetadataEditorTarget
+    ) -> String {
+        switch rejection {
+        case .mixedCaseCollidingFreeformUnavailable(let atomKey):
+            return String(localized: "“\(atomKey)” can’t be edited or removed while another Year/Date or Content Group/Grouping tag exists in this MP4 file. No changes were saved.")
+        case .semanticWriteCannotPreserveWhitespace(let field):
+            let name = MetadataFieldGuide.displayName(for: field)
+            return String(localized: "Saving \(name) on this MP4 file can’t preserve leading or trailing spaces. Remove the extra spaces to save. No changes were saved.")
+        case .semanticWriteWouldModifyExistingAtom(let field, let atomKey):
+            let name = MetadataFieldGuide.displayName(for: field)
+            return String(localized: "Saving \(name) on this MP4 file isn’t supported while both “\(atomKey)” and another Year/Date or Content Group/Grouping tag are present, because saving \(name) would remove “\(atomKey)”. No changes were saved.")
+        case .invalidSemanticValue(let field):
+            let name = MetadataFieldGuide.displayName(for: field)
+            return String(localized: "Enter a valid non-empty value for \(name), or use Delete Field to remove it. No changes were saved.")
+        case .cannotCombineCollidingFieldWithRawEdit(let keys):
+            let labels = ListFormatter.localizedString(byJoining: keys.map {
+                MetadataEditorDraftRows.displayName(for: $0, targets: [target])
+            })
+            return String(localized: "On this MP4 file, changes to Year/Date or Content Group/Grouping can’t be saved in the same step as \(labels). Save one change first, then apply the other. No changes were saved.")
+        case .invalidDraftKey:
+            return Self.rawCapturedDeltaMismatchMessage
+        }
     }
 
     private static func rawApplyOutcome(

@@ -12,12 +12,14 @@ struct MetadataTextExportPreviewList: View {
                 systemImage: "text.cursor",
                 description: Text(validationMessage)
             )
+            .frame(maxWidth: .infinity, minHeight: 280)
         } else if plan.rows.isEmpty {
             ContentUnavailableView(
                 "No Files Selected",
                 systemImage: "music.note.list",
                 description: Text("Select one or more files to preview text export.")
             )
+            .frame(maxWidth: .infinity, minHeight: 280)
         } else {
             MetadataConverterPreviewCard(title: "Text Lines", symbolName: "text.alignleft") {
                 MetadataTextExportPreviewAppKitList(rows: plan.rows)
@@ -36,12 +38,14 @@ struct MetadataCSVExportPreviewList: View {
                 systemImage: "tablecells",
                 description: Text(validationMessage)
             )
+            .frame(maxWidth: .infinity, minHeight: 280)
         } else if plan.rows.isEmpty {
             ContentUnavailableView(
                 "No Files Selected",
                 systemImage: "music.note.list",
                 description: Text("Select one or more files to preview CSV export.")
             )
+            .frame(maxWidth: .infinity, minHeight: 280)
         } else {
             MetadataConverterPreviewCard(title: "CSV Rows", symbolName: "tablecells") {
                 MetadataCSVExportPreviewAppKitList(
@@ -65,6 +69,7 @@ struct MetadataExchangeImportPreviewList: View {
                 systemImage: "exclamationmark.triangle",
                 description: Text(validationMessage)
             )
+            .frame(maxWidth: .infinity, minHeight: 280)
         } else if plan.rows.isEmpty {
             ContentUnavailableView(
                 isFieldTransfer ? String(localized: "Select Files") : L10n.string("Add Source Records"),
@@ -73,6 +78,7 @@ struct MetadataExchangeImportPreviewList: View {
                     ? String(localized: "Select files in the center list first.")
                     : L10n.string("Choose or paste text to preview imported metadata."))
             )
+            .frame(maxWidth: .infinity, minHeight: 280)
         } else {
             MetadataConverterPreviewCard(title: "Metadata Comparison", symbolName: "arrow.left.arrow.right") {
                 MetadataExchangeImportPreviewAppKitList(
@@ -161,8 +167,9 @@ private struct MetadataExchangeImportPreviewAppKitList: NSViewRepresentable {
     }
 }
 
-private final class MetadataExchangePreviewContainerView: NSView {
-    private let stackView = NSStackView()
+final class MetadataExchangePreviewContainerView: NSView {
+    let stackView = NSStackView()
+    private var lastReportedHeight: CGFloat = 0
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -171,6 +178,7 @@ private final class MetadataExchangePreviewContainerView: NSView {
         stackView.alignment = .leading
         stackView.distribution = .fill
         stackView.spacing = 0
+        stackView.setHuggingPriority(.required, for: .vertical)
         stackView.translatesAutoresizingMaskIntoConstraints = false
 
         addSubview(stackView)
@@ -178,8 +186,10 @@ private final class MetadataExchangePreviewContainerView: NSView {
             stackView.leadingAnchor.constraint(equalTo: leadingAnchor),
             stackView.trailingAnchor.constraint(equalTo: trailingAnchor),
             stackView.topAnchor.constraint(equalTo: topAnchor),
-            stackView.bottomAnchor.constraint(equalTo: bottomAnchor)
+            stackView.bottomAnchor.constraint(lessThanOrEqualTo: bottomAnchor)
         ])
+
+        setContentCompressionResistancePriority(.required, for: .vertical)
     }
 
     @available(*, unavailable)
@@ -188,12 +198,16 @@ private final class MetadataExchangePreviewContainerView: NSView {
     }
 
     override var intrinsicContentSize: NSSize {
-        NSSize(width: NSView.noIntrinsicMetric, height: stackView.fittingSize.height)
+        NSSize(width: NSView.noIntrinsicMetric, height: ceil(stackView.fittingSize.height))
     }
 
     override func layout() {
         super.layout()
-        invalidateIntrinsicContentSize()
+        let measuredHeight = ceil(stackView.fittingSize.height)
+        if abs(measuredHeight - lastReportedHeight) > 0.5 {
+            lastReportedHeight = measuredHeight
+            invalidateIntrinsicContentSize()
+        }
     }
 
     func replaceArrangedSubviews(with views: [NSView]) {
@@ -207,6 +221,7 @@ private final class MetadataExchangePreviewContainerView: NSView {
             view.widthAnchor.constraint(equalTo: stackView.widthAnchor).isActive = true
         }
 
+        lastReportedHeight = 0
         invalidateIntrinsicContentSize()
     }
 }
@@ -399,9 +414,12 @@ private enum MetadataExchangeAppKitRowFactory {
     }
 
     private static func badge(title: String, symbolName: String, tint: NSColor) -> NSView {
+        let titleLabel = label(title, font: .systemFont(ofSize: 11, weight: .semibold), color: tint, maximumLines: 1)
+        titleLabel.setContentHuggingPriority(.required, for: .horizontal)
+        titleLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
         let content = horizontalStack(spacing: 5, alignment: .centerY, views: [
             symbol(symbolName, color: tint, width: 12),
-            label(title, font: .systemFont(ofSize: 11, weight: .semibold), color: tint)
+            titleLabel
         ])
 
         let paddedBadge = padded(content, top: 6, left: 10, bottom: 6, right: 10)
@@ -464,6 +482,8 @@ private enum MetadataExchangeAppKitRowFactory {
         let view = NSView()
         view.translatesAutoresizingMaskIntoConstraints = false
         view.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        view.setContentHuggingPriority(.required, for: .vertical)
+        view.heightAnchor.constraint(equalToConstant: 0).isActive = true
         return view
     }
 }

@@ -770,6 +770,88 @@ nonisolated final class NativeDateTimePickerIntegrationTests: XCTestCase {
         customCoordinator.teardown()
     }
 
+    @MainActor
+    func testSearchDropdownPanelUsesRoundedSurfaceAndTransparentCornerMask() throws {
+        let dropdown = MacSearchDropdownField(
+            text: "New York",
+            placeholder: "Search time zones",
+            accessibilityLabel: "Time Zone",
+            suggestions: { _ in
+                [.init(id: "America/New_York", title: "New York", detail: "America/New_York · UTC−04:00")]
+            },
+            onSelect: { _ in true }
+        )
+        let coordinator = dropdown.makeCoordinator()
+        defer { coordinator.teardown() }
+
+        let panel = coordinator.makeDropdownWindow()
+        XCTAssertFalse(panel.isOpaque)
+        XCTAssertEqual(panel.backgroundColor, .clear)
+        XCTAssertTrue(panel.hasShadow)
+
+        panel.setFrame(NSRect(x: 0, y: 0, width: 320, height: 180), display: false)
+        panel.contentView?.layoutSubtreeIfNeeded()
+
+        let expectedCornerRadius: CGFloat = 11
+        let contentContainer: NSView
+        if #available(macOS 26.0, *) {
+            let glassView = try XCTUnwrap(panel.contentView as? NSGlassEffectView)
+            XCTAssertEqual(glassView.style, .regular)
+            XCTAssertEqual(glassView.cornerRadius, expectedCornerRadius, accuracy: 0.001)
+            contentContainer = try XCTUnwrap(glassView.contentView)
+            XCTAssertEqual(contentContainer.frame.size.width, 320, accuracy: 0.5)
+            XCTAssertEqual(contentContainer.frame.size.height, 180, accuracy: 0.5)
+        } else {
+            let materialView = try XCTUnwrap(panel.contentView as? NSVisualEffectView)
+            XCTAssertEqual(materialView.material, .menu)
+            XCTAssertEqual(materialView.blendingMode, .behindWindow)
+            XCTAssertEqual(materialView.state, .active)
+            XCTAssertNotNil(materialView.maskImage)
+            XCTAssertEqual(materialView.layer?.cornerRadius ?? 0, 0, accuracy: 0.001)
+            contentContainer = try XCTUnwrap(materialView.subviews.first)
+        }
+
+        let scrollView = try XCTUnwrap(contentContainer.subviews.first as? NSScrollView)
+        XCTAssertEqual(scrollView.frame.width, 320, accuracy: 0.5)
+        XCTAssertEqual(scrollView.frame.height, 168, accuracy: 0.5)
+
+        let maskImage = MacSearchDropdownField.Coordinator.makeRoundedCornerMaskImage(
+            cornerRadius: expectedCornerRadius
+        )
+        XCTAssertEqual(maskImage.size, NSSize(width: 23, height: 23))
+        XCTAssertEqual(maskImage.resizingMode, .stretch)
+        XCTAssertEqual(maskImage.capInsets.top, expectedCornerRadius, accuracy: 0.001)
+        XCTAssertEqual(maskImage.capInsets.left, expectedCornerRadius, accuracy: 0.001)
+        XCTAssertEqual(maskImage.capInsets.bottom, expectedCornerRadius, accuracy: 0.001)
+        XCTAssertEqual(maskImage.capInsets.right, expectedCornerRadius, accuracy: 0.001)
+
+        let bitmap = try XCTUnwrap(
+            NSBitmapImageRep(
+                bitmapDataPlanes: nil,
+                pixelsWide: 23,
+                pixelsHigh: 23,
+                bitsPerSample: 8,
+                samplesPerPixel: 4,
+                hasAlpha: true,
+                isPlanar: false,
+                colorSpaceName: .deviceRGB,
+                bytesPerRow: 0,
+                bitsPerPixel: 0
+            )
+        )
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: bitmap)
+        maskImage.draw(in: NSRect(x: 0, y: 0, width: 23, height: 23))
+        NSGraphicsContext.restoreGraphicsState()
+
+        for (x, y) in [(0, 0), (22, 0), (0, 22), (22, 22)] {
+            let cornerAlpha = try XCTUnwrap(bitmap.colorAt(x: x, y: y)).alphaComponent
+            XCTAssertEqual(cornerAlpha, 0, accuracy: 0.01, "Corner (\(x), \(y)) must remain transparent")
+        }
+        let centerAlpha = try XCTUnwrap(bitmap.colorAt(x: 11, y: 11)).alphaComponent
+        XCTAssertEqual(centerAlpha, 1, accuracy: 0.01)
+    }
+
     // MARK: - Helpers
 
     private func writerError(_ message: String, underlying: (any Error)? = nil) -> NSError {

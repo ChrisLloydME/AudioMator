@@ -37,19 +37,40 @@ enum ToolbarButtonOption: String, CaseIterable, Identifiable {
     }
 
     var systemImage: String {
+        let isMacOS26Available: Bool
+        if #available(macOS 26.0, *) {
+            isMacOS26Available = true
+        } else {
+            isMacOS26Available = false
+        }
+
+        let isMacOS15_4Available: Bool
+        if #available(macOS 15.4, *) {
+            isMacOS15_4Available = true
+        } else {
+            isMacOS15_4Available = false
+        }
+
+        return systemImage(
+            macOS26Available: isMacOS26Available,
+            macOS15_4Available: isMacOS15_4Available
+        )
+    }
+
+    func systemImage(macOS26Available: Bool, macOS15_4Available: Bool) -> String {
         switch self {
         case .addFiles:
             return "plus"
         case .tagInspector:
             return "doc.text.magnifyingglass"
         case .renumberTracks:
-            return "list.number.badge.ellipsis"
+            return macOS26Available ? "list.number.badge.ellipsis" : "list.number"
         case .onlineMetadataBrowser:
             return "globe"
         case .renameFiles:
             return "arrow.trianglehead.2.clockwise"
         case .metadataEditor:
-            return "long.text.page.and.pencil"
+            return macOS15_4Available ? "long.text.page.and.pencil" : "square.and.pencil"
         case .clearList:
             return "text.badge.minus"
         case .cancelEdits:

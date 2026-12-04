@@ -783,7 +783,7 @@
     "Applied" : {
 
     },
-    "Applies when saving Inspector and Metadata Editor drafts. Non-conflicting edits are merged under either priority strategy. Track number and total tracks, disc number and total discs, and artwork are handled as groups." : {
+    "Applies when you save changes from the Inspector or Metadata Editor. Even when you choose “Prefer my changes” or “Prefer disk changes”, edits to different fields are still combined. Track number and total tracks, disc number and total discs, and artwork are each treated as a single group." : {
 
     },
     "Apply" : {
@@ -927,6 +927,9 @@
           }
         }
       }
+    },
+    "AudioMator checks each file again right before saving. If a file was replaced, can’t be read, or changes while saving, saving stops and your unsaved edits are kept. Tools with a preview and Clear All Metadata only run when the file hasn’t changed on disk." : {
+
     },
     "AudioMator couldn't load this photo. Choose another photo or import an image file." : {
 
@@ -1335,6 +1338,9 @@
           }
         }
       }
+    },
+    "Choose how AudioMator handles files that change on disk while you have unsaved edits." : {
+
     },
     "Choose one artwork result." : {
       "comment" : "Explanatory helper text, warning, or validation copy. Context: album artwork editing or lookup workflow. Used around: AudioMator/Features/Main/Views/AlbumArtworkLookupSheet.swift:142.",
@@ -2217,9 +2223,6 @@
         }
       }
     },
-    "Files are checked again before saving. If a file was replaced, cannot be read reliably, or changes again during saving, the save stops and your draft is kept. Preview-based tools and Clear All Metadata always require an unchanged revision." : {
-
-    },
     "Files Couldn’t Be Reloaded" : {
 
     },
@@ -2505,6 +2508,9 @@
 
     },
     "How many tracks are on this disc." : {
+
+    },
+    "How Saving and Reloading Work" : {
 
     },
     "ID3v2.4 defines TDRC as recording time; AudioMator maps it to Year without assigning that meaning to Year in other formats. MP4, Vorbis Comment, APEv2, and ASF/WMA do not require one date syntax—treat these examples as references, not input rules." : {
@@ -4437,9 +4443,6 @@
     "Russian" : {
 
     },
-    "Safety and Reload" : {
-
-    },
     "Same" : {
       "comment" : "Status, validation, or empty-state message shown in the app UI. Used around: AudioMator/Domain/UIState/SharedState.swift:159, AudioMator/Domain/UIState/MiddleListColumn.swift:206, AudioMator/Domain/MetadataEditing/AudioMetadataPipeline.swift:158, AudioMator/Domain/MetadataEditing/TextEditPipeline.swift:89.",
       "extractionState" : "stale",
@@ -4721,9 +4724,6 @@
 
     },
     "Selected Fields" : {
-
-    },
-    "Selected files are checked when AudioMator becomes active. Clean Inspector fields refresh automatically; unsaved drafts are preserved. Watched folders continue to rescan after folder changes. This setting controls saving, not continuous monitoring of every open file." : {
 
     },
     "Selection" : {
@@ -6221,6 +6221,9 @@
       }
     },
     "When edited files change on disk" : {
+
+    },
+    "When you switch back to AudioMator, it checks the selected files for updates. Unedited fields in the Inspector refresh automatically, while your unsaved edits stay intact. Watched folders still update when their files change. This setting only controls how changes are saved—it doesn’t continuously watch every open file." : {
 
     },
     "When your format supports artwork writes, add or fetch an image in the Inspector, or choose Clear Artwork to remove it. Saving replaces artwork with one cover per file." : {

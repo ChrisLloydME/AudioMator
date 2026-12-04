@@ -36,7 +36,10 @@ struct MusicBrainzMetadataDetailView: View {
                 detailContent(loadedMetadata)
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(nsColor: .audiomatorWindowBackground))
         .navigationTitle(navigationTitle)
+        .toolbarBackgroundVisibility(.automatic, for: .windowToolbar)
         .task(id: destination.id) {
             await loadMetadata()
         }
@@ -71,7 +74,6 @@ struct MusicBrainzMetadataDetailView: View {
             .padding(.horizontal, 24)
             .padding(.vertical, 24)
         }
-        .audiomatorMacTitlebarScrollEdgeBar(subtractsExistingSafeArea: false)
         .audiomatorScrollEdgeEffect(.soft, for: .vertical)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(Color(nsColor: .audiomatorWindowBackground))
@@ -1257,11 +1259,11 @@ private struct MatchedFilesDetailView: View {
             .padding(.horizontal, 24)
             .padding(.vertical, 24)
         }
-        .audiomatorMacTitlebarScrollEdgeBar(subtractsExistingSafeArea: false)
         .audiomatorScrollEdgeEffect(.soft, for: .vertical)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(Color(nsColor: .audiomatorWindowBackground))
         .navigationTitle("Matched Files")
+        .toolbarBackgroundVisibility(.automatic, for: .windowToolbar)
     }
 }
 
@@ -1288,11 +1290,11 @@ private struct MetadataComparisonDetailView: View {
             .padding(.horizontal, 24)
             .padding(.vertical, 24)
         }
-        .audiomatorMacTitlebarScrollEdgeBar(subtractsExistingSafeArea: false)
         .audiomatorScrollEdgeEffect(.soft, for: .vertical)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(Color(nsColor: .audiomatorWindowBackground))
         .navigationTitle("Metadata Comparison")
+        .toolbarBackgroundVisibility(.automatic, for: .windowToolbar)
     }
 }
 
@@ -1444,6 +1446,7 @@ private struct MusicBrainzEmbeddedWebPageView: View {
             .background(Color(nsColor: .audiomatorWindowBackground))
             .navigationTitle(title)
             .audiomatorNavigationSubtitle(url.host() ?? "MusicBrainz")
+            .toolbarBackgroundVisibility(.automatic, for: .windowToolbar)
             .toolbar {
                 ToolbarItemGroup(placement: .primaryAction) {
                     Button {

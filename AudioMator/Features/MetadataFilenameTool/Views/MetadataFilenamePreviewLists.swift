@@ -35,6 +35,7 @@ struct MetadataConverterPreviewCard<Content: View>: View {
             VStack(spacing: 0) {
                 content
             }
+            .frame(maxWidth: .infinity, alignment: .topLeading)
             .background(
                 RoundedRectangle(cornerRadius: innerCardRadius, style: .continuous)
                     .fill(Color(nsColor: .audiomatorControlBackground))
@@ -129,8 +130,9 @@ private struct FilenameMetadataComparisonAppKitList: NSViewRepresentable {
     }
 }
 
-private final class MetadataFilenamePreviewContainerView: NSView {
-    private let stackView = NSStackView()
+final class MetadataFilenamePreviewContainerView: NSView {
+    let stackView = NSStackView()
+    private var lastReportedHeight: CGFloat = 0
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -139,6 +141,7 @@ private final class MetadataFilenamePreviewContainerView: NSView {
         stackView.alignment = .leading
         stackView.distribution = .fill
         stackView.spacing = 0
+        stackView.setHuggingPriority(.required, for: .vertical)
         stackView.translatesAutoresizingMaskIntoConstraints = false
 
         addSubview(stackView)
@@ -146,8 +149,10 @@ private final class MetadataFilenamePreviewContainerView: NSView {
             stackView.leadingAnchor.constraint(equalTo: leadingAnchor),
             stackView.trailingAnchor.constraint(equalTo: trailingAnchor),
             stackView.topAnchor.constraint(equalTo: topAnchor),
-            stackView.bottomAnchor.constraint(equalTo: bottomAnchor)
+            stackView.bottomAnchor.constraint(lessThanOrEqualTo: bottomAnchor)
         ])
+
+        setContentCompressionResistancePriority(.required, for: .vertical)
     }
 
     @available(*, unavailable)
@@ -156,12 +161,16 @@ private final class MetadataFilenamePreviewContainerView: NSView {
     }
 
     override var intrinsicContentSize: NSSize {
-        NSSize(width: NSView.noIntrinsicMetric, height: stackView.fittingSize.height)
+        NSSize(width: NSView.noIntrinsicMetric, height: ceil(stackView.fittingSize.height))
     }
 
     override func layout() {
         super.layout()
-        invalidateIntrinsicContentSize()
+        let measuredHeight = ceil(stackView.fittingSize.height)
+        if abs(measuredHeight - lastReportedHeight) > 0.5 {
+            lastReportedHeight = measuredHeight
+            invalidateIntrinsicContentSize()
+        }
     }
 
     func replaceArrangedSubviews(with views: [NSView]) {
@@ -175,6 +184,7 @@ private final class MetadataFilenamePreviewContainerView: NSView {
             view.widthAnchor.constraint(equalTo: stackView.widthAnchor).isActive = true
         }
 
+        lastReportedHeight = 0
         invalidateIntrinsicContentSize()
     }
 }
@@ -397,9 +407,15 @@ private enum MetadataFilenameAppKitRowFactory {
     }
 
     private static func badge(title: String, symbolName: String, tint: NSColor) -> NSView {
+        let titleLabel = label(title, font: .systemFont(ofSize: 11, weight: .semibold), color: tint)
+        titleLabel.maximumNumberOfLines = 1
+        titleLabel.lineBreakMode = .byTruncatingTail
+        titleLabel.cell?.wraps = false
+        titleLabel.setContentHuggingPriority(.required, for: .horizontal)
+        titleLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
         let content = horizontalStack(spacing: 5, alignment: .centerY, views: [
             symbol(symbolName, color: tint, width: 12),
-            label(title, font: .systemFont(ofSize: 11, weight: .semibold), color: tint)
+            titleLabel
         ])
 
         let paddedBadge = padded(content, top: 6, left: 10, bottom: 6, right: 10)
@@ -462,6 +478,8 @@ private enum MetadataFilenameAppKitRowFactory {
         let view = NSView()
         view.translatesAutoresizingMaskIntoConstraints = false
         view.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        view.setContentHuggingPriority(.required, for: .vertical)
+        view.heightAnchor.constraint(equalToConstant: 0).isActive = true
         return view
     }
 }

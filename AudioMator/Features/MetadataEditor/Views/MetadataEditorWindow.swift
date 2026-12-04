@@ -1165,6 +1165,7 @@ struct MetadataEditorWindowView: View {
             .frame(minWidth: 820, idealWidth: 920, maxWidth: 1040, minHeight: 540, idealHeight: 640)
             .background(Color(nsColor: .windowBackgroundColor))
             .navigationTitle(AppWindowTitle.metadataEditor)
+            .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
                     Color.clear

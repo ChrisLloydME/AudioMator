@@ -117,18 +117,18 @@ struct AlbumArtworkLookupSheet: View {
                     // A download fault never replaces the settled result grid.
                     resultGrid(session: session)
                 } else if let message = session.searchFailureMessage {
-                    VStack(spacing: 12) {
-                        ContentUnavailableView(
+                    ContentUnavailableView {
+                        Label(
                             String(localized: "Artwork Lookup Couldn’t Be Completed"),
-                            systemImage: "exclamationmark.triangle",
-                            description: Text(message)
+                            systemImage: "exclamationmark.triangle"
                         )
-
+                    } description: {
+                        Text(message)
+                    } actions: {
                         Button(String(localized: "Search Again")) {
                             viewModel.retryArtworkSearch()
                         }
                     }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 } else if let message = session.searchCancellationMessage {
                     ContentUnavailableView(
                         String(localized: "Search Was Cancelled"),
@@ -145,7 +145,7 @@ struct AlbumArtworkLookupSheet: View {
                     resultGrid(session: session)
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
@@ -342,7 +342,7 @@ private struct ArtworkLookupResultTile: View {
             )
             .overlay(
                 RoundedRectangle(cornerRadius: outerCornerRadius, style: .continuous)
-                    .stroke(isSelected ? Color.accentColor : Color.primary.opacity(0.08), lineWidth: isSelected ? 1.5 : 1)
+                    .strokeBorder(isSelected ? Color.accentColor : Color.primary.opacity(0.08), lineWidth: isSelected ? 1.5 : 1)
             )
         }
         .buttonStyle(.plain)

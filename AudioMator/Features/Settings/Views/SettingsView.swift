@@ -1243,6 +1243,7 @@ private struct ReleaseNotesSheet: View {
                 systemImage: "exclamationmark.triangle",
                 description: Text(message)
             )
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
 
         case .loaded(let releases):
             if releases.isEmpty {

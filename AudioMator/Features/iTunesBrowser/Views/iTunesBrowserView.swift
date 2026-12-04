@@ -25,8 +25,11 @@ struct iTunesBrowserView: View {
                 Divider()
                 content
             }
-            .audiomatorMacTitlebarScrollEdgeBar()
+            .frame(minWidth: 920, minHeight: 620)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(Color(nsColor: .audiomatorWindowBackground))
             .navigationTitle("iTunes")
+            .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
             .navigationDestination(for: iTunesBrowserDestination.self) { destination in
                 switch destination {
                 case .track(let track, let context):
@@ -76,8 +79,6 @@ struct iTunesBrowserView: View {
                 }
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Color(nsColor: .audiomatorWindowBackground))
         .onAppear {
             if store.fileSelectionSummary == nil, !selectedFiles.isEmpty {
                 seedSelection()
@@ -92,7 +93,6 @@ struct iTunesBrowserView: View {
         .onDisappear {
             store.closeWindowSession()
         }
-        .frame(minWidth: 920, minHeight: 620)
     }
 
     private var selectedFiles: [AudioFile] {

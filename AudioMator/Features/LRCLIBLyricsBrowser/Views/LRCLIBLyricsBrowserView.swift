@@ -10,36 +10,39 @@ struct LRCLIBLyricsBrowserView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            header
-            Divider()
-            content
-            Divider()
-            footer
-        }
-        .frame(minWidth: 920, minHeight: 620)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(nsColor: .audiomatorWindowBackground))
-        .audiomatorMacTitlebarScrollEdgeBar()
-        .toolbar {
-            ToolbarItem(placement: .navigation) {
-                Button {
-                    onBackToSources()
-                } label: {
-                    Label("Sources", systemImage: "chevron.left")
-                }
+        NavigationStack {
+            VStack(spacing: 0) {
+                header
+                Divider()
+                content
+                Divider()
+                footer
             }
+            .frame(minWidth: 920, minHeight: 620)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color(nsColor: .audiomatorWindowBackground))
+            .navigationTitle(AppWindowTitle.onlineMetadata)
+            .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+            .toolbar {
+                ToolbarItem(placement: .navigation) {
+                    Button {
+                        onBackToSources()
+                    } label: {
+                        Label("Sources", systemImage: "chevron.left")
+                    }
+                }
 
-            ToolbarItemGroup(placement: .primaryAction) {
-                if store.searchState == .searching && !store.isOperationActive {
-                    Button("Cancel") {
-                        store.cancelSearch()
+                ToolbarItemGroup(placement: .primaryAction) {
+                    if store.searchState == .searching && !store.isOperationActive {
+                        Button("Cancel") {
+                            store.cancelSearch()
+                        }
+                    } else {
+                        Button("Search") {
+                            store.searchCurrentFile()
+                        }
+                        .disabled(!store.hasFiles || store.isOperationActive)
                     }
-                } else {
-                    Button("Search") {
-                        store.searchCurrentFile()
-                    }
-                    .disabled(!store.hasFiles || store.isOperationActive)
                 }
             }
         }

@@ -187,7 +187,7 @@ struct iTunesStoreGenreMediaDetailView: View {
                 .audiomatorScrollEdgeEffect(.soft, for: .vertical)
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .navigationTitle(category.name)
         .searchable(
             text: $query,

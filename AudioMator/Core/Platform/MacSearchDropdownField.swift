@@ -67,6 +67,9 @@ struct MacSearchDropdownField: NSViewRepresentable {
         private let rowHeight: CGFloat = 42
         private let dropdownVerticalInset: CGFloat = 6
         private let highlightCornerRadius: CGFloat = 5
+        private var dropdownCornerRadius: CGFloat {
+            dropdownVerticalInset + highlightCornerRadius
+        }
 
         init(parent: MacSearchDropdownField) {
             self.parent = parent
@@ -255,6 +258,7 @@ struct MacSearchDropdownField: NSViewRepresentable {
             if !panel.isVisible {
                 sourceWindow.addChildWindow(panel, ordered: .above)
                 panel.orderFront(nil)
+                panel.invalidateShadow()
                 installOutsideClickMonitor()
                 if let editor = textField.currentEditor() {
                     textField.window?.makeFirstResponder(editor)
@@ -262,7 +266,7 @@ struct MacSearchDropdownField: NSViewRepresentable {
             }
         }
 
-        private func makeDropdownWindow() -> NSPanel {
+        func makeDropdownWindow() -> NSPanel {
             let tableView = DropdownTableView()
             tableView.autocompleteCoordinator = self
             tableView.delegate = self
@@ -288,22 +292,15 @@ struct MacSearchDropdownField: NSViewRepresentable {
             scrollView.borderType = .noBorder
             scrollView.translatesAutoresizingMaskIntoConstraints = false
 
-            let materialView = NSVisualEffectView()
-            materialView.material = .menu
-            materialView.blendingMode = .behindWindow
-            materialView.state = .active
-            materialView.wantsLayer = true
-            materialView.layer?.cornerRadius = dropdownVerticalInset + highlightCornerRadius
-            materialView.layer?.cornerCurve = .continuous
-            materialView.layer?.masksToBounds = true
-            materialView.addSubview(scrollView)
-
-            NSLayoutConstraint.activate([
-                scrollView.leadingAnchor.constraint(equalTo: materialView.leadingAnchor),
-                scrollView.trailingAnchor.constraint(equalTo: materialView.trailingAnchor),
-                scrollView.topAnchor.constraint(equalTo: materialView.topAnchor, constant: dropdownVerticalInset),
-                scrollView.bottomAnchor.constraint(equalTo: materialView.bottomAnchor, constant: -dropdownVerticalInset)
-            ])
+            let contentContainer = Self.makeDropdownContentContainer(
+                hosting: scrollView,
+                verticalInset: dropdownVerticalInset,
+                cornerRadius: dropdownCornerRadius
+            )
+            let surfaceView = Self.makeDropdownSurfaceView(
+                contentContainer: contentContainer,
+                cornerRadius: dropdownCornerRadius
+            )
 
             let panel = NSPanel(
                 contentRect: .zero,
@@ -318,10 +315,79 @@ struct MacSearchDropdownField: NSViewRepresentable {
             panel.backgroundColor = .clear
             panel.level = .popUpMenu
             panel.acceptsMouseMovedEvents = true
-            panel.contentView = materialView
+            panel.contentView = surfaceView
 
             self.tableView = tableView
             return panel
+        }
+
+        private static func makeDropdownContentContainer(
+            hosting scrollView: NSScrollView,
+            verticalInset: CGFloat,
+            cornerRadius: CGFloat
+        ) -> NSView {
+            let container = NSView()
+            container.autoresizingMask = [.width, .height]
+            container.wantsLayer = true
+            container.layer?.backgroundColor = NSColor.clear.cgColor
+            container.layer?.isOpaque = false
+            container.layer?.cornerRadius = cornerRadius
+            container.layer?.cornerCurve = .continuous
+            container.layer?.masksToBounds = true
+            container.addSubview(scrollView)
+
+            NSLayoutConstraint.activate([
+                scrollView.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+                scrollView.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+                scrollView.topAnchor.constraint(equalTo: container.topAnchor, constant: verticalInset),
+                scrollView.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -verticalInset)
+            ])
+            return container
+        }
+
+        private static func makeDropdownSurfaceView(
+            contentContainer: NSView,
+            cornerRadius: CGFloat
+        ) -> NSView {
+            if #available(macOS 26.0, *) {
+                let glassView = NSGlassEffectView()
+                glassView.style = .regular
+                glassView.cornerRadius = cornerRadius
+                glassView.contentView = contentContainer
+                return glassView
+            }
+
+            let materialView = NSVisualEffectView()
+            materialView.material = .menu
+            materialView.blendingMode = .behindWindow
+            materialView.state = .active
+            materialView.maskImage = makeRoundedCornerMaskImage(cornerRadius: cornerRadius)
+            contentContainer.translatesAutoresizingMaskIntoConstraints = false
+            materialView.addSubview(contentContainer)
+
+            NSLayoutConstraint.activate([
+                contentContainer.leadingAnchor.constraint(equalTo: materialView.leadingAnchor),
+                contentContainer.trailingAnchor.constraint(equalTo: materialView.trailingAnchor),
+                contentContainer.topAnchor.constraint(equalTo: materialView.topAnchor),
+                contentContainer.bottomAnchor.constraint(equalTo: materialView.bottomAnchor)
+            ])
+            return materialView
+        }
+
+        static func makeRoundedCornerMaskImage(cornerRadius: CGFloat) -> NSImage {
+            let radius = max(cornerRadius, 0)
+            let edgeLength = 2 * radius + 1
+            let image = NSImage(
+                size: NSSize(width: edgeLength, height: edgeLength),
+                flipped: false
+            ) { rect in
+                NSColor.black.setFill()
+                NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).fill()
+                return true
+            }
+            image.capInsets = NSEdgeInsets(top: radius, left: radius, bottom: radius, right: radius)
+            image.resizingMode = .stretch
+            return image
         }
 
         private func selectFirstRowIfNeeded() {
@@ -373,6 +439,7 @@ struct MacSearchDropdownField: NSViewRepresentable {
                 tableView.sizeLastColumnToFit()
             }
             dropdownWindow.displayIfNeeded()
+            dropdownWindow.invalidateShadow()
             return true
         }
 

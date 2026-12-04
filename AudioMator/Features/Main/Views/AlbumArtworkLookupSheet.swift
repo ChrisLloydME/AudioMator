@@ -342,7 +342,7 @@ private struct ArtworkLookupResultTile: View {
             )
             .overlay(
                 RoundedRectangle(cornerRadius: outerCornerRadius, style: .continuous)
-                    .stroke(isSelected ? Color.accentColor : Color.primary.opacity(0.08), lineWidth: isSelected ? 1.5 : 1)
+                    .strokeBorder(isSelected ? Color.accentColor : Color.primary.opacity(0.08), lineWidth: isSelected ? 1.5 : 1)
             )
         }
         .buttonStyle(.plain)

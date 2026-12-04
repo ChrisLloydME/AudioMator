@@ -1336,6 +1336,9 @@
         }
       }
     },
+    "Choose how AudioMator handles files that change on disk while you have unsaved edits." : {
+
+    },
     "Choose one artwork result." : {
       "comment" : "Explanatory helper text, warning, or validation copy. Context: album artwork editing or lookup workflow. Used around: AudioMator/Features/Main/Views/AlbumArtworkLookupSheet.swift:142.",
       "localizations" : {

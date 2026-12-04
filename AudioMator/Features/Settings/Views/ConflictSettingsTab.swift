@@ -12,38 +12,85 @@ struct ConflictSettingsTab: View {
     }
 
     var body: some View {
-        Form {
-            Section {
-                Picker(String(localized: "When edited files change on disk"), selection: policyBinding) {
-                    Text(String(localized: "Merge non-conflicting changes (Recommended)"))
-                        .tag(MetadataConflictPolicy.mergeNonConflicting)
-                    Text(String(localized: "Prefer my changes"))
-                        .tag(MetadataConflictPolicy.preferUserChanges)
-                    Text(String(localized: "Prefer disk changes"))
-                        .tag(MetadataConflictPolicy.preferDiskChanges)
-                    Text(String(localized: "Require manual reload"))
-                        .tag(MetadataConflictPolicy.requireReload)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(String(localized: "Conflict Handling"))
+                        .font(.title3.weight(.semibold))
+
+                    Text(String(localized: "Choose how AudioMator handles files that change on disk while you have unsaved edits."))
+                        .foregroundStyle(.secondary)
                 }
-                .pickerStyle(.radioGroup)
 
-                Text(explanation)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("conflictPolicyExplanation")
-            } header: {
-                Text(String(localized: "Conflict Handling"))
-            }
+                VStack(alignment: .leading, spacing: 20) {
+                    MacSettingsSection(title: String(localized: "When edited files change on disk")) {
+                        Picker(String(localized: "When edited files change on disk"), selection: policyBinding) {
+                            Text(String(localized: "Merge non-conflicting changes (Recommended)"))
+                                .tag(MetadataConflictPolicy.mergeNonConflicting)
+                            Text(String(localized: "Prefer my changes"))
+                                .tag(MetadataConflictPolicy.preferUserChanges)
+                            Text(String(localized: "Prefer disk changes"))
+                                .tag(MetadataConflictPolicy.preferDiskChanges)
+                            Text(String(localized: "Require manual reload"))
+                                .tag(MetadataConflictPolicy.requireReload)
+                        }
+                        .pickerStyle(.radioGroup)
+                        .labelsHidden()
+                        .accessibilityLabel(String(localized: "When edited files change on disk"))
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 12)
+                        .frame(maxWidth: .infinity, alignment: .leading)
 
-            Section {
-                Text(String(localized: "Applies when saving Inspector and Metadata Editor drafts. Non-conflicting edits are merged under either priority strategy. Track number and total tracks, disc number and total discs, and artwork are handled as groups."))
-                Text(String(localized: "Files are checked again before saving. If a file was replaced, cannot be read reliably, or changes again during saving, the save stops and your draft is kept. Preview-based tools and Clear All Metadata always require an unchanged revision."))
-                Text(String(localized: "Selected files are checked when AudioMator becomes active. Clean Inspector fields refresh automatically; unsaved drafts are preserved. Watched folders continue to rescan after folder changes. This setting controls saving, not continuous monitoring of every open file."))
-            } header: {
-                Text(String(localized: "Safety and Reload"))
+                        sectionDivider
+
+                        Text(explanation)
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("conflictPolicyExplanation")
+                            .padding(.horizontal, 18)
+                            .padding(.vertical, 12)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+
+                    MacSettingsSection(title: String(localized: "Safety and Reload")) {
+                        ForEach(Array(safetyNotes.enumerated()), id: \.offset) { index, note in
+                            Text(note)
+                                .font(.callout)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .padding(.horizontal, 18)
+                                .padding(.vertical, 12)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+
+                            if index < safetyNotes.count - 1 {
+                                sectionDivider
+                            }
+                        }
+                    }
+                }
             }
-            .foregroundStyle(.secondary)
+            .padding(20)
+            .padding(.bottom, 28)
+            .frame(maxWidth: 760, alignment: .topLeading)
+            .frame(maxWidth: .infinity, alignment: .topLeading)
         }
-        .formStyle(.grouped)
+        .audiomatorScrollEdgeEffect(.soft, for: .vertical)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    private var sectionDivider: some View {
+        Divider()
+            .padding(.horizontal, 18)
+            .overlay(Color(nsColor: .audiomatorSeparator).opacity(0.28))
+    }
+
+    private var safetyNotes: [String] {
+        [
+            String(localized: "Applies when saving Inspector and Metadata Editor drafts. Non-conflicting edits are merged under either priority strategy. Track number and total tracks, disc number and total discs, and artwork are handled as groups."),
+            String(localized: "Files are checked again before saving. If a file was replaced, cannot be read reliably, or changes again during saving, the save stops and your draft is kept. Preview-based tools and Clear All Metadata always require an unchanged revision."),
+            String(localized: "Selected files are checked when AudioMator becomes active. Clean Inspector fields refresh automatically; unsaved drafts are preserved. Watched folders continue to rescan after folder changes. This setting controls saving, not continuous monitoring of every open file.")
+        ]
     }
 
     private var policyBinding: Binding<MetadataConflictPolicy> {

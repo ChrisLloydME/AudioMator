@@ -12,12 +12,14 @@ struct MetadataTextExportPreviewList: View {
                 systemImage: "text.cursor",
                 description: Text(validationMessage)
             )
+            .frame(maxWidth: .infinity, minHeight: 280)
         } else if plan.rows.isEmpty {
             ContentUnavailableView(
                 "No Files Selected",
                 systemImage: "music.note.list",
                 description: Text("Select one or more files to preview text export.")
             )
+            .frame(maxWidth: .infinity, minHeight: 280)
         } else {
             MetadataConverterPreviewCard(title: "Text Lines", symbolName: "text.alignleft") {
                 MetadataTextExportPreviewAppKitList(rows: plan.rows)
@@ -36,12 +38,14 @@ struct MetadataCSVExportPreviewList: View {
                 systemImage: "tablecells",
                 description: Text(validationMessage)
             )
+            .frame(maxWidth: .infinity, minHeight: 280)
         } else if plan.rows.isEmpty {
             ContentUnavailableView(
                 "No Files Selected",
                 systemImage: "music.note.list",
                 description: Text("Select one or more files to preview CSV export.")
             )
+            .frame(maxWidth: .infinity, minHeight: 280)
         } else {
             MetadataConverterPreviewCard(title: "CSV Rows", symbolName: "tablecells") {
                 MetadataCSVExportPreviewAppKitList(
@@ -65,6 +69,7 @@ struct MetadataExchangeImportPreviewList: View {
                 systemImage: "exclamationmark.triangle",
                 description: Text(validationMessage)
             )
+            .frame(maxWidth: .infinity, minHeight: 280)
         } else if plan.rows.isEmpty {
             ContentUnavailableView(
                 isFieldTransfer ? String(localized: "Select Files") : L10n.string("Add Source Records"),
@@ -73,6 +78,7 @@ struct MetadataExchangeImportPreviewList: View {
                     ? String(localized: "Select files in the center list first.")
                     : L10n.string("Choose or paste text to preview imported metadata."))
             )
+            .frame(maxWidth: .infinity, minHeight: 280)
         } else {
             MetadataConverterPreviewCard(title: "Metadata Comparison", symbolName: "arrow.left.arrow.right") {
                 MetadataExchangeImportPreviewAppKitList(

@@ -10,7 +10,7 @@ AudioMator is built for local music-library maintenance:
 
 - Inspect tags and technical properties of audio files.
 - Edit common metadata fields in a curated Inspector, singly or across a selection.
-- Edit the raw TagLib PropertyMap representation for advanced work and unsupported text values.
+- Edit native MP4 fields (such as iTunes Store IDs and Explicit) and the raw TagLib PropertyMap representation for advanced work and unsupported text values.
 - Convert between metadata and filenames, plain text, or CSV.
 - Renumber tracks by the visible list order.
 - Replace or clear embedded artwork.
@@ -38,7 +38,7 @@ The following features are implemented in the repository. Format-specific capabi
 | Save issue log | Persists non-success batch save summaries locally. | `SaveIssueLogStore` |
 | Online metadata | MusicBrainz, iTunes Search API, and LRCLIB lookup and write-back. | `Features/*Browser`, `Infrastructure/*` |
 | MuseAmp compatibility IDs | Optional generation and writing of MuseAmp album/track IDs as JSON Comment values. | `Domain/MuseAmp`, `AudioViewModel+MuseAmpIDWrite.swift` |
-| Metadata Field Guide | Offline Help window with searchable field explanations, storage locations, and references. [Field Guide](METADATA_FIELD_GUIDE.md) | `Features/MetadataHelp` |
+| Metadata Field Guide | Offline Help window with searchable field explanations, format-specific editing rules, storage locations, embedded iTunes Store genre ID lookup, and references. [Field Guide](METADATA_FIELD_GUIDE.md) | `Features/MetadataHelp` |
 | Manual update check | Compares the GitHub Releases tag with the running version and opens the releases page. | `Infrastructure/Updates` |
 | Operation result HUD | Noninteractive success/warning/failure card for saves and batch results. | `MetadataWriteHUD`, `BatchMetadataOperationSummary`, `ContentView` |
 | Interface language | AudioMator ships its interface in US English only. | `Localizable.xcstrings`, `InfoPlist.xcstrings` |

@@ -24,7 +24,7 @@ AudioMator is a local-first audio metadata editor for macOS. It inspects, edits,
 - **Filename & Metadata** conversion across seven modes: metadata→filename, filename→metadata, metadata→text, text→metadata, metadata→CSV, CSV→metadata, and field copy/cut.
 - **Track renumbering** by list or selection order, with direction and a start number. Renumbering submits numeric values and has no zero-padding option.
 - **Artwork replacement** from a local image, the photo library, or clipboard data, plus optional iTunes artwork lookup.
-- **Metadata Field Guide** — an offline in-app help window explaining each editable field, with optional links to official references.
+- **Metadata Field Guide** — an offline in-app help window explaining every package metadata field, format-specific editing rules, and an embedded iTunes Store genre ID lookup, with optional links to official references.
 - **Online metadata** from MusicBrainz, the Apple iTunes Search API, and LRCLIB synced lyrics, always user initiated.
 - **Watched folders** with security-scoped bookmarks, expandable on-disk folder hierarchy browsing in the sidebar, debounced rescans, and bounded directory monitoring.
 - **Conflict strategies** for Inspector and Metadata Editor drafts when files change on disk.

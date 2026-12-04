@@ -100,7 +100,7 @@ The `AudioMatorTestHost` path substitutes temporary preferences and a temporary 
 - The middle list uses an AppKit-backed table (`MiddleListTable`) bridged into SwiftUI for native selection and column behavior. Selection is mirrored back to `AudioViewModel`; rejected draft-discard changes restore the previous native selection.
 - Sidebar sources are Quick Import (current session) and Watched Folders (the flat watched library plus individual watched folders that expand into their on-disk subfolder hierarchy via `WatchedFolderHierarchy`). Switching source or subfolder changes the visible file collection and prunes selection to visible tracks.
 - The Inspector binds to `SingleFileEditModel` or `MultiFileEditModel`. It does not own file state.
-- The Inspector and Metadata Editor share the date picker and its Foundation codec. The Inspector gates it on the semantic write target, and Metadata Editor checks the exact raw key. See [Metadata Pipeline](METADATA_PIPELINE.md#year-and-release-date).
+- The Inspector and Metadata Editor share the date picker and its Foundation codec. The Inspector gates it on the semantic write target, and Metadata Editor checks the exact raw key or MP4 storage key. See [Metadata Pipeline](METADATA_PIPELINE.md#year-and-release-date).
 - Metadata Editor, Filename & Metadata, and Online Metadata are separate `Window` scenes with their own stores. They receive the shared `AudioViewModel` and pipeline by injection. The Metadata Field Guide is a separate read-only `Window` scene.
 - Settings is a separate `Settings` scene with six tabs: General, Interface, Folders, Conflicts, Logs, About.
 - Progress and transient results are shown through a main-window overlay/HUD queue; non-success summaries also feed the local save issue log.
@@ -112,7 +112,7 @@ The `AudioMatorTestHost` path substitutes temporary preferences and a temporary 
 | `AudioViewModel` | Main-actor owner of loaded files, watched folders, selection, inspector drafts, progress/HUDs, file-access scopes, and batch orchestration. | `Features/Main/ViewModels/AudioViewModel*.swift` |
 | `SharedState` | Sidebar selection, sort order, manual list order, and persisted presentation preferences. | `Features/Main/State/SharedState.swift` |
 | `SingleFileEditModel` / `MultiFileEditModel` | Draft values independent of disk snapshots; computes changed fields and mixed state. | `Domain/AudioFiles/SingleFileEditModel.swift` |
-| `AudioMetadataPipeline` | Domain contract for loading, versioning, semantic writes, raw patches and erase. | `Domain/MetadataEditing/AudioMetadataPipeline.swift` |
+| `AudioMetadataPipeline` | Domain contract for loading, versioning, semantic writes, raw/MP4 editor patches and erase. | `Domain/MetadataEditing/AudioMetadataPipeline.swift` |
 | `TagLibAudioMetadataPipeline` | Adapter that translates app intent to package patches and interprets package errors/results. | `Infrastructure/TagLib/TagLibAudioMetadataPipeline.swift` |
 | `AudioFile` loader | Builds the immutable snapshot from a TagLib snapshot plus AVFoundation fallback and verifies a coherent revision. | `Infrastructure/TagLib/AudioFile+TagLibLoading.swift` |
 | `FileMutationCoordinator` | Actor that serializes mutations by normalized file path and supports atomic multi-path reservations. | `Domain/MetadataEditing/FileMutationCoordinator.swift` |
@@ -205,7 +205,7 @@ Provider stores own their search tasks and cancellation. Applying results constr
 | Loaded files and watched-folder lists | `AudioViewModel` | Session |
 | Selection | `AudioViewModel` | Session |
 | Inspector drafts (payload + session/baselines/ledger + detached pending review) | `AudioViewModel` (`InspectorDraftSession`) | Session |
-| Metadata Editor draft (raw editor sessions/apply) | `MetadataEditorStore` | Session/window presentation |
+| Metadata Editor draft (raw and native MP4 editor sessions/apply) | `MetadataEditorStore` | Session/window presentation |
 | Sidebar choice, sort, column/toolbar/inspector-field visibility | `SharedState` | Session, with `UserDefaults` persistence |
 | Watched folders and file-access grants | `WatchedFolderStore`, `FileAccessGrantStore` | Persisted bookmarks in `UserDefaults` |
 | Conflict policy | `MetadataConflictPolicy.load` from `metadata.conflictPolicy` | Persisted |

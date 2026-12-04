@@ -24,15 +24,16 @@ The app calls the following public package entry points. Their behavior is owned
 | --- | --- |
 | `loadAudioFile` | `TagLibMetadataManager.readSnapshot(from:includingAudioContent:)`, `numberingInventory(at:)`, then the app's `AudioFile` loader |
 | Conflict baseline/read | `TagLibMetadataManager.readSnapshot(from:includingAudioContent:)`, `fileVersion(at:)` |
-| Semantic write | `TagLibMetadataManager.applyMetadataPatch(_:to:expectedVersion:)` and its audio-content overload |
+| Semantic write | `TagLibMetadataManager.applyMetadataPatch(_:to:expectedVersion:)` and its audio-content overload (also used by `writeMP4SemanticPatch`) |
+| MP4 editor write | `TagLibMetadataManager.applyMP4MetadataEditorPatch(_:raw:to:expectedVersion:)` |
 | Raw write | `TagLibMetadataManager.applyRawMetadataPatch(_:to:expectedVersion:)` and its audio-content overload |
 | Erase | `TagLibMetadataManager.eraseAllMetadataWithVerification(from:expectedVersion:)` |
 | Raw inspection | `rawMetadataResult(from:)`, `bestEffortRawMetadataText(from:)` |
 | Capability discovery | `readableExtensions`, `writableExtensions`, `formatCapabilities`, `MetadataFieldRegistry` schemas |
 
-Shared semantic types imported across the boundary include `MetadataFieldKey`, `MetadataFileVersion`, `MetadataSnapshot`, `MetadataAudioContentIdentity`, `MetadataAudioContentError`, `RawMetadataPatch`, and the numbering inventory types. This is the controlled dependency recorded in [ADR 0003](Decisions/0003-metadata-contract-and-taglib-adapter.md).
+Shared semantic types imported across the boundary include `MetadataFieldKey`, `MetadataFileVersion`, `MetadataSnapshot`, `MetadataAudioContentIdentity`, `MetadataAudioContentError`, `MP4MetadataEditorField`, `MetadataPatchValue`, `RawMetadataPatch`, and the numbering inventory types. This is the controlled dependency recorded in [ADR 0003](Decisions/0003-metadata-contract-and-taglib-adapter.md) and [Dependency Rules](DEPENDENCY_RULES.md#the-metadata-contract-exception).
 
-The Infrastructure adapter additionally uses `MetadataPatch`, `MetadataPatchValue`, `MetadataFieldRegistry`, `RawMetadataDump`, `StructuredArtwork`, `ExplicitAdvisory`, and `TagLibManagerError`. Those concrete types must not move into Domain.
+The Infrastructure adapter additionally uses `MetadataPatch`, `MetadataFieldRegistry`, `RawMetadataDump`, `StructuredArtwork`, `ExplicitAdvisory`, and `TagLibManagerError`. Those concrete types must not move into Domain.
 
 ## Loading
 
@@ -132,7 +133,7 @@ The package's `numberingInventory` states (`native`, `recoveredLegacy`, `ambiguo
 
 No value is inferred, synchronized, completed or truncated; `2004-07-15` remains complete YEAR text.
 
-**Independent-date behavior.** No companion date writes are synthesized. Conflict comparison for the four date identities uses exact native frames and atoms through `TagLibDateNativeProjection` because the legacy PropertyMap `DATE` can address different fields. Existing ID3v2.3 separate date fields are treated as unverified for export, file transfer and filename extraction. Manual, pasted, and imported date values reach the existing write pipeline without app-level date-shape validation. The picker offers all date and time precisions on eligible date routes, and formats time in UTC using the native ID3v2.4 syntax or explicit UTC text. One batch value uses a syntax shared by the selected targets. The Inspector applies the result to the semantic draft. Metadata Editor checks the exact raw key used for saving, including the distinct Vorbis `DATE` and `YEAR` routes and MP4 `DATE` targeting `©day`. Adding the named Date field uses raw `DATE` on verified Vorbis Comment and WavPack routes. Apply returns a working value to the draft. Reviewed on-disk writes still preflight, verify readback, and report writer rejection.
+**Independent-date behavior.** No companion date writes are synthesized. Conflict comparison for the four date identities uses exact native frames and atoms through `TagLibDateNativeProjection` because the legacy PropertyMap `DATE` can address different fields. Existing ID3v2.3 separate date fields are treated as unverified for export, file transfer and filename extraction. Manual, pasted, and imported date values reach the existing write pipeline without app-level date-shape validation. The picker offers all date and time precisions on eligible date routes, and formats time in UTC using the native ID3v2.4 syntax or explicit UTC text. One batch value uses a syntax shared by the selected targets. The Inspector applies the result to the semantic draft. Metadata Editor checks the exact raw key or MP4 storage key used for saving, including the distinct Vorbis `DATE` and `YEAR` routes, MP4 Year (`©day`), existing MP4 standalone Date (`----:com.apple.iTunes:DATE`), and the raw MP4 `DATE` → Year fallback. Adding the named Date field uses raw `DATE` on verified Vorbis Comment and WavPack routes. Apply returns a working value to the draft. Reviewed on-disk writes still preflight, verify readback, and report writer rejection.
 
 The date picker preserves the stored fractional digits when reopening a seconds-precision value or changing its display time zone. Daylight saving choices stay visible while comparing occurrences. At hour precision, a choice can round down to a valid UTC hour on the same side of the transition. If multiple choices would stage that hour, the picker gives it to one choice, preferring an exact match. Other choices that need more precision remain available and can be applied at a finer precision when the target supports it. The choice label and Apply use the same staged value.
 

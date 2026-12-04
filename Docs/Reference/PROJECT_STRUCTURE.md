@@ -66,7 +66,7 @@ Business rules and value models that do not own UI or concrete file transactions
 | --- | --- |
 | `AudioFiles/` | `AudioFile`, fingerprint, edit models, metadata model core, container field identities |
 | `FileSources/` | Source modes, sidebar selection, watched-folder hierarchy (`WatchedFolderHierarchy`), bookmark records, mutation directory access plan |
-| `MetadataEditing/` | Pipeline contract, conflict policy/baseline, text pipeline, mutation coordinator |
+| `MetadataEditing/` | Pipeline contract, conflict policy/baseline, MP4 editor draft keys and write planner (`MetadataEditorDraftKey`), text pipeline, mutation coordinator |
 | `MetadataExchange/` | Converter modes/fields, exchange profile, template syntax, CSV, import/export planning, field transfer |
 | `MuseAmp/` | Deterministic MuseAmp ID generation |
 | `Rename/` | Filename templates, extraction, rename plan, collision policy |
@@ -82,7 +82,7 @@ Feature-owned views, view models, and presentation models.
 | --- | --- |
 | `Main/` | Main window, sidebar, middle list, Inspector, artwork lookup, track renumber sheet, `AudioViewModel` and write extensions, batch executor, save issue log, operation-result HUD |
 | `DateTimePicker/` | Semantic and raw-key eligibility, native date controls, time-zone selection and the shared picker sheet. Calendar serialization and draft state live in `Core/Audio/MetadataDateTimeCore.swift` |
-| `MetadataEditor/` | Raw metadata value-map editor window, table, field entry, text utilities |
+| `MetadataEditor/` | Metadata Editor window, table, field entry, and text utilities for ordered PropertyMap values and native MP4 editor fields |
 | `MetadataFilenameTool/` | Filename & Metadata window, converter modes, previews, templates, field transfer |
 | `OnlineMetadataBrowser/` | Shared online metadata window shell, source picker, embedded web view, virtualized list |
 | `MusicBrainzBrowser/` | MusicBrainz search/detail/tagging views and stores |

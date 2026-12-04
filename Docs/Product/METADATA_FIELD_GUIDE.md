@@ -16,7 +16,7 @@ The reference layout follows Apple's [Offering help](https://developer.apple.com
 
 ## iTunes Genre ID lookup
 
-Select **iTunes Genre ID** in the sidebar to see the **iTunes Store Genre IDs** section above **Where This Field Is Stored**. The section explains the numeric Store identifier and its separate text **Genre** field, and embeds the offline genre catalog directly in the guide without a separate JSON resource file.
+Select **iTunes Genre ID** in the sidebar to see the **iTunes Store Genre IDs** section above **Where This Field Is Stored**. The section explains the numeric Store identifier and its separate text **Genre** field, and embeds the 2,922-entry offline genre catalog across 14 media types directly in the guide without a separate JSON resource file.
 
 The section shows a grouped list of 14 media types with entry counts. Selecting a media type pushes a two-column list of genre names and IDs into the same detail pane. **Search by genre or ID** filters that media type by exact numeric ID or by words in the name or parent categories. The ID text is selectable for copying. Back returns to the field page, and changing the selected sidebar field clears the media navigation path.
 
@@ -47,7 +47,7 @@ For the full date and time workflow and per-format eligibility matrix, see [Date
 
 ## Shared field names in Metadata Editor
 
-The Field column, Edit Field sheet, and Add Field suggestions use the same names as the guide and the [mapping table’s UI label column](../Reference/METADATA_FIELD_MAPPING_TABLE.md#complete-cross-layer-table). Suggestions show the field name and purpose. Choosing a suggestion fills the search box with that name. Hover over a field in the table to see its exact atom or raw key. Custom fields display their original keys.
+The Field column, Edit Field sheet, and Add Field suggestions use the same plain field names as the guide and the [mapping table’s UI label column](../Reference/METADATA_FIELD_MAPPING_TABLE.md#complete-cross-layer-table), without format, atom, or role suffixes (for example, **Explicit**, **Track Number**, **Disc Number**, and **Performer** rather than appending `(rtng)`, `(MP4)`, or `(GUITAR)`). Suggestions show the field name and purpose. Choosing a suggestion fills the search box with that name. Hover over a field in the table to see its exact atom or raw key (such as `rtng`, `trkn`, or `PERFORMER:GUITAR`). Custom fields — and ambiguous raw keys across mixed extensions when no storage identity disambiguates them — display their original keys.
 
 Existing rows keep their exact storage identity and use the [Metadata Editor's format scoping rules](USER_GUIDE.md#editing-raw-metadata-metadata-editor). On MP4 files, Metadata Editor separates **Year** (`©day`) from standalone **Date** (`----:com.apple.iTunes:DATE`) and **Content Group** (`©grp`) from **Grouping** (`----:com.apple.iTunes:GROUPING`) using the reviewed file's actual atoms; Vorbis raw `DATE` appears as **Date** and non-MP4 raw `GROUPING` appears as **Grouping**. A mixed selection shows separate rows for these fields. To add new MP4 **Grouping**, enable it in **Settings → Interface** and use the Inspector. Raw `RELEASETIME` appears as **Release Date** and keeps its original key.
 
@@ -55,6 +55,6 @@ Existing rows keep their exact storage identity and use the [Metadata Editor's f
 
 Settings → Interface, single/batch Inspector rows, batch edit labels, technical information and list column labels use the same AudioMator name source as the guide and Metadata Editor. Track and Disc list headers say Track Number and Disc Number; their existing number/total display is unchanged. Stored preference identifiers, curated defaults, selection, order, visibility and native write targets are not changed by the display naming.
 
-The field list's preferred width is measured from the longest localized field name at the system body font size, including space for insets and a scrollbar. The list can be resized, and labels wrap when narrowed. The reference window opens wider to retain useful detail space alongside the list.
+The field list's preferred width is measured from the longest displayed field name at the system body font size, including space for insets and a scrollbar. The list can be resized, and labels wrap when narrowed. The reference window opens wider to retain useful detail space alongside the list.
 
 The detail pane contains the field name and purpose, format examples and AudioMator editing details for the five date and time fields, genre ID guidance for **iTunes Genre ID**, the storage and editing table for package metadata fields, and official reference links.

@@ -53,7 +53,7 @@ struct ConflictSettingsTab: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
 
-                    MacSettingsSection(title: String(localized: "Safety and Reload")) {
+                    MacSettingsSection(title: String(localized: "How Saving and Reloading Work")) {
                         ForEach(Array(safetyNotes.enumerated()), id: \.offset) { index, note in
                             Text(note)
                                 .font(.callout)
@@ -87,9 +87,9 @@ struct ConflictSettingsTab: View {
 
     private var safetyNotes: [String] {
         [
-            String(localized: "Applies when saving Inspector and Metadata Editor drafts. Non-conflicting edits are merged under either priority strategy. Track number and total tracks, disc number and total discs, and artwork are handled as groups."),
-            String(localized: "Files are checked again before saving. If a file was replaced, cannot be read reliably, or changes again during saving, the save stops and your draft is kept. Preview-based tools and Clear All Metadata always require an unchanged revision."),
-            String(localized: "Selected files are checked when AudioMator becomes active. Clean Inspector fields refresh automatically; unsaved drafts are preserved. Watched folders continue to rescan after folder changes. This setting controls saving, not continuous monitoring of every open file.")
+            String(localized: "Applies when you save changes from the Inspector or Metadata Editor. Even when you choose “Prefer my changes” or “Prefer disk changes”, edits to different fields are still combined. Track number and total tracks, disc number and total discs, and artwork are each treated as a single group."),
+            String(localized: "AudioMator checks each file again right before saving. If a file was replaced, can’t be read, or changes while saving, saving stops and your unsaved edits are kept. Tools with a preview and Clear All Metadata only run when the file hasn’t changed on disk."),
+            String(localized: "When you switch back to AudioMator, it checks the selected files for updates. Unedited fields in the Inspector refresh automatically, while your unsaved edits stay intact. Watched folders still update when their files change. This setting only controls how changes are saved—it doesn’t continuously watch every open file.")
         ]
     }
 

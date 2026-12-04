@@ -26,12 +26,21 @@ extension View {
     func audiomatorSafeAreaBar<Content: View>(
         edge: VerticalEdge,
         spacing: CGFloat? = nil,
+        showsLegacyBackdrop: Bool = true,
         @ViewBuilder content: () -> Content
     ) -> some View {
         if #available(macOS 26.0, *) {
             safeAreaBar(edge: edge, spacing: spacing, content: content)
         } else {
-            safeAreaInset(edge: edge, spacing: spacing, content: content)
+            safeAreaInset(edge: edge, spacing: spacing) {
+                content()
+                    .modifier(
+                        AudiomatorLegacySafeAreaBarBackdropModifier(
+                            edge: edge,
+                            isEnabled: showsLegacyBackdrop
+                        )
+                    )
+            }
         }
     }
 
@@ -40,7 +49,7 @@ extension View {
         if #available(macOS 26.0, *) {
             glassEffect(.regular, in: .rect(cornerRadius: cornerRadius))
         } else {
-            background(.regularMaterial, in: RoundedRectangle(cornerRadius: cornerRadius))
+            modifier(AudiomatorLegacyMaterialRoundedRectangleModifier(cornerRadius: cornerRadius))
         }
     }
 
@@ -49,13 +58,74 @@ extension View {
         if #available(macOS 26.0, *) {
             glassEffect(.regular, in: .capsule)
         } else {
-            background(.regularMaterial, in: Capsule())
+            modifier(AudiomatorLegacyMaterialCapsuleModifier())
         }
     }
 
     @ViewBuilder
     func audiomatorNavigationSubtitle(_ subtitle: String) -> some View {
         navigationSubtitle(subtitle)
+    }
+}
+
+private struct AudiomatorLegacySafeAreaBarBackdropModifier: ViewModifier {
+    let edge: VerticalEdge
+    let isEnabled: Bool
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if isEnabled {
+            content
+                .frame(maxWidth: .infinity)
+                .background(.bar)
+                .overlay(alignment: edge == .bottom ? .top : .bottom) {
+                    Divider()
+                }
+        } else {
+            content
+        }
+    }
+}
+
+private struct AudiomatorLegacyMaterialRoundedRectangleModifier: ViewModifier {
+    @Environment(\.colorScheme) private var colorScheme
+    let cornerRadius: CGFloat
+
+    func body(content: Content) -> some View {
+        content
+            .background(
+                .regularMaterial,
+                in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+            )
+            .overlay {
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .strokeBorder(borderColor, lineWidth: 1)
+            }
+    }
+
+    private var borderColor: Color {
+        colorScheme == .dark
+            ? Color.white.opacity(0.14)
+            : Color.black.opacity(0.09)
+    }
+}
+
+private struct AudiomatorLegacyMaterialCapsuleModifier: ViewModifier {
+    @Environment(\.colorScheme) private var colorScheme
+
+    func body(content: Content) -> some View {
+        content
+            .background(.regularMaterial, in: Capsule(style: .continuous))
+            .overlay {
+                Capsule(style: .continuous)
+                    .strokeBorder(borderColor, lineWidth: 1)
+            }
+    }
+
+    private var borderColor: Color {
+        colorScheme == .dark
+            ? Color.white.opacity(0.14)
+            : Color.black.opacity(0.10)
     }
 }
 
@@ -99,7 +169,7 @@ private struct AudiomatorMacWindowChromeConfigurator: NSViewRepresentable {
     }
 
     private func applyConfiguration(to window: NSWindow?) {
-        guard let window else { return }
+        guard #available(macOS 26.0, *), let window else { return }
 
         let requiredMasks: NSWindow.StyleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
         if !window.styleMask.isSuperset(of: requiredMasks) {
@@ -129,6 +199,7 @@ private struct AudiomatorMacTitlebarScrollEdgeBarModifier: ViewModifier {
     @State private var safeAreaTop: CGFloat = 0
 
     private var barHeight: CGFloat {
+        guard #available(macOS 26.0, *) else { return 0 }
         let baseHeight = max(titlebarHeight, minHeight)
         let existingSafeArea = subtractsExistingSafeArea ? safeAreaTop : 0
         return max(0, baseHeight - existingSafeArea)
@@ -146,7 +217,7 @@ private struct AudiomatorMacTitlebarScrollEdgeBarModifier: ViewModifier {
                 }
             }
             .onPreferenceChange(AudiomatorMacSafeAreaTopPreferenceKey.self) { safeAreaTop = $0 }
-            .audiomatorSafeAreaBar(edge: .top, spacing: 0) {
+            .audiomatorSafeAreaBar(edge: .top, spacing: 0, showsLegacyBackdrop: false) {
                 Color.clear
                     .frame(height: barHeight)
                     .background(AudiomatorMacTitlebarInsetReader(inset: $titlebarHeight))
@@ -179,7 +250,7 @@ private struct AudiomatorMacTitlebarInsetReader: NSViewRepresentable {
     }
 
     private func updateInset(from view: NSView) {
-        guard let window = view.window, let contentView = window.contentView else { return }
+        guard #available(macOS 26.0, *), let window = view.window, let contentView = window.contentView else { return }
 
         let contentBounds = contentView.convert(contentView.bounds, to: nil)
         let titlebarInset = max(0, contentBounds.maxY - window.contentLayoutRect.maxY)

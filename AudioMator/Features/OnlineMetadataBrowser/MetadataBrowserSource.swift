@@ -27,9 +27,20 @@ enum MetadataBrowserSource: String, CaseIterable, Identifiable {
     }
 
     var symbolName: String {
+        let isMacOS26Available: Bool
+        if #available(macOS 26.0, *) {
+            isMacOS26Available = true
+        } else {
+            isMacOS26Available = false
+        }
+
+        return symbolName(macOS26Available: isMacOS26Available)
+    }
+
+    func symbolName(macOS26Available: Bool) -> String {
         switch self {
         case .musicBrainz: return "brain.head.profile"
-        case .iTunes: return "music.pages"
+        case .iTunes: return macOS26Available ? "music.pages" : "music.note.list"
         case .lrclib: return "waveform.and.magnifyingglass"
         }
     }

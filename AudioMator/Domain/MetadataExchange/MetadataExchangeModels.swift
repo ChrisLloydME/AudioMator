@@ -50,15 +50,26 @@ nonisolated enum MetadataConverterMode: String, CaseIterable, Identifiable, Send
     }
 
     var symbolName: String {
+        let isMacOS15_4Available: Bool
+        if #available(macOS 15.4, *) {
+            isMacOS15_4Available = true
+        } else {
+            isMacOS15_4Available = false
+        }
+
+        return symbolName(macOS15_4Available: isMacOS15_4Available)
+    }
+
+    func symbolName(macOS15_4Available: Bool) -> String {
         switch self {
         case .metadataToFilename:
             return "character.cursor.ibeam"
         case .filenameToMetadata:
-            return "character.textbox.badge.sparkles"
+            return macOS15_4Available ? "character.textbox.badge.sparkles" : "character.textbox"
         case .metadataToText:
             return "text.page"
         case .textToMetadata:
-            return "long.text.page.and.pencil"
+            return macOS15_4Available ? "long.text.page.and.pencil" : "square.and.pencil"
         case .metadataToCSV:
             return "tablecells"
         case .csvToMetadata:

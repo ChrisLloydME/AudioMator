@@ -35,7 +35,7 @@ struct MacWelcomeSplashView: View {
                 .padding(.bottom, 24)
         }
         .scrollIndicators(.hidden)
-        .audiomatorSafeAreaBar(edge: .top, spacing: 0) {
+        .audiomatorSafeAreaBar(edge: .top, spacing: 0, showsLegacyBackdrop: false) {
             Color.clear
                 .frame(height: 18)
         }

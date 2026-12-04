@@ -77,7 +77,11 @@ struct OnlineMetadataBrowserView: View {
                     MetadataSourcePickerView { source in
                         session.select(source)
                     }
+                    .frame(minWidth: 920, minHeight: 620)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .background(Color(nsColor: .audiomatorWindowBackground))
                     .navigationTitle(AppWindowTitle.onlineMetadata)
+                    .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
                     .toolbar {
                         ToolbarItem(placement: .primaryAction) {
                             Color.clear
@@ -86,9 +90,6 @@ struct OnlineMetadataBrowserView: View {
                         }
                     }
                 }
-                .frame(minWidth: 920, minHeight: 620)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .background(Color(nsColor: .audiomatorWindowBackground))
             }
         }
         .onAppear {
@@ -115,7 +116,10 @@ struct OnlineMetadataBrowserView: View {
 
                 content
             }
-            .audiomatorMacTitlebarScrollEdgeBar()
+            .frame(minWidth: 920, minHeight: 620)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(Color(nsColor: .audiomatorWindowBackground))
+            .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
             .navigationDestination(for: MusicBrainzBrowserDestination.self) { destination in
                 MusicBrainzMetadataDetailView(
                     store: store,
@@ -123,45 +127,42 @@ struct OnlineMetadataBrowserView: View {
                     destination: destination
                 )
             }
+            .toolbar {
+                if navigationPath.isEmpty {
+                    ToolbarItem(placement: .navigation) {
+                        Button {
+                            leaveMusicBrainzSource()
+                        } label: {
+                            Label("Sources", systemImage: "chevron.left")
+                        }
+                    }
+                }
+
+                ToolbarItem(placement: .principal) {
+                    modePicker
+                }
+
+                if navigationPath.isEmpty {
+                    ToolbarItemGroup(placement: .primaryAction) {
+                        Button("Search") {
+                            store.search()
+                        }
+                        .keyboardShortcut(.defaultAction)
+                        .disabled(!store.hasSearchText || store.isSearching)
+
+                        Button("Clear") {
+                            store.clearSearch()
+                        }
+                        .disabled(!canClearSearch)
+                    }
+                }
+            }
         }
-        .frame(minWidth: 920, minHeight: 620)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Color(nsColor: .audiomatorWindowBackground))
         .onChange(of: store.mode) { oldMode, newMode in
             store.handleModeChange(from: oldMode, to: newMode)
         }
         .onChange(of: store.navigationResetToken) { _, _ in
             navigationPath.removeAll()
-        }
-        .toolbar {
-            if navigationPath.isEmpty {
-                ToolbarItem(placement: .navigation) {
-                    Button {
-                        leaveMusicBrainzSource()
-                    } label: {
-                        Label("Sources", systemImage: "chevron.left")
-                    }
-                }
-            }
-
-            ToolbarItem(placement: .principal) {
-                modePicker
-            }
-
-            if navigationPath.isEmpty {
-                ToolbarItemGroup(placement: .primaryAction) {
-                    Button("Search") {
-                        store.search()
-                    }
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(!store.hasSearchText || store.isSearching)
-
-                    Button("Clear") {
-                        store.clearSearch()
-                    }
-                    .disabled(!canClearSearch)
-                }
-            }
         }
     }
 

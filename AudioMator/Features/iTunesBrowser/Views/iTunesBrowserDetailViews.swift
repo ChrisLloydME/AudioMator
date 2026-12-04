@@ -13,6 +13,7 @@ struct iTunesTrackDetailView: View {
     var body: some View {
         detailContent
         .navigationTitle(track.trackName.isEmpty ? "iTunes Track" : track.trackName)
+        .toolbarBackgroundVisibility(.automatic, for: .windowToolbar)
         .sheet(item: $workbenchStore) { store in
             NavigationStack {
                 iTunesTaggingWorkbenchView(store: store, viewModel: viewModel)
@@ -55,7 +56,6 @@ struct iTunesTrackDetailView: View {
             .padding(.horizontal, 24)
             .padding(.vertical, 24)
         }
-        .audiomatorMacTitlebarScrollEdgeBar(subtractsExistingSafeArea: false)
         .audiomatorScrollEdgeEffect(.soft, for: .vertical)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(Color(nsColor: .audiomatorWindowBackground))
@@ -207,7 +207,10 @@ struct iTunesAlbumDetailView: View {
                 albumContent(loadedDetail)
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(nsColor: .audiomatorWindowBackground))
         .navigationTitle(album.collectionName.isEmpty ? "iTunes Album" : album.collectionName)
+        .toolbarBackgroundVisibility(.automatic, for: .windowToolbar)
         .task(id: detailLoadID) {
             await loadDetail()
         }
@@ -264,7 +267,6 @@ struct iTunesAlbumDetailView: View {
             .padding(.horizontal, 24)
             .padding(.vertical, 24)
         }
-        .audiomatorMacTitlebarScrollEdgeBar(subtractsExistingSafeArea: false)
         .audiomatorScrollEdgeEffect(.soft, for: .vertical)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(Color(nsColor: .audiomatorWindowBackground))
@@ -767,11 +769,11 @@ private struct iTunesMatchedFilesDetailView: View {
             .padding(.horizontal, 24)
             .padding(.vertical, 24)
         }
-        .audiomatorMacTitlebarScrollEdgeBar(subtractsExistingSafeArea: false)
         .audiomatorScrollEdgeEffect(.soft, for: .vertical)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(Color(nsColor: .audiomatorWindowBackground))
         .navigationTitle("Matched Files")
+        .toolbarBackgroundVisibility(.automatic, for: .windowToolbar)
     }
 }
 
@@ -906,11 +908,11 @@ private struct iTunesMetadataComparisonDetailView: View {
             .padding(.horizontal, 24)
             .padding(.vertical, 24)
         }
-        .audiomatorMacTitlebarScrollEdgeBar(subtractsExistingSafeArea: false)
         .audiomatorScrollEdgeEffect(.soft, for: .vertical)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(Color(nsColor: .audiomatorWindowBackground))
         .navigationTitle("Metadata Comparison")
+        .toolbarBackgroundVisibility(.automatic, for: .windowToolbar)
     }
 }
 

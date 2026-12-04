@@ -113,7 +113,6 @@ struct AudioMatorApp: App {
                 viewModel: viewModel,
                 activationStore: onlineMetadataActivationStore
             )
-            .audiomatorMacWindowChrome()
         }
         .defaultSize(width: 980, height: 700)
 
@@ -130,7 +129,6 @@ struct AudioMatorApp: App {
                 viewModel: viewModel,
                 store: metadataEditorStore
             )
-            .audiomatorMacWindowChrome()
         }
         .defaultSize(width: 920, height: 640)
     }

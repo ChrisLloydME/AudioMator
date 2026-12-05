@@ -39,13 +39,13 @@ extension MetadataFieldGuide.Entry {
                 let rawMax = Int(Int16.max).formatted()
                 switch key {
                 case .track:
-                    return String(localized: "Inspector: enter a whole number from 1 to \(semanticMax); clear to remove. Metadata Editor: shares trkn with Total Tracks—enter a number or pair such as 7/12 with each part from 0 to \(rawMax) (7 keeps the total; 7/0 clears it).")
+                    return String(localized: "Inspector: enter a whole number from 1 to \(semanticMax); clear to remove. Metadata Editor: shares trkn with Total Tracks—enter a number or pair such as 7/12 with each part from 0 to \(rawMax) (7 keeps the total; 7/0 clears it). If Metadata Editor prompts you to use the Inspector because of legacy numbering tags, edit and save there instead.")
                 case .trackTotal:
-                    return String(localized: "Inspector: enter a whole number from 1 to \(semanticMax); clear to remove. Metadata Editor: stored inside Track Number (trkn) as a pair such as 7/12 (0 to \(rawMax) per part, or /12 for total only).")
+                    return String(localized: "Inspector: enter a whole number from 1 to \(semanticMax); clear to remove. Metadata Editor: stored inside Track Number (trkn) as a pair such as 7/12 (0 to \(rawMax) per part, or /12 for total only). If Metadata Editor prompts you to use the Inspector because of legacy numbering tags, edit and save there instead.")
                 case .disc:
-                    return String(localized: "Inspector: enter a whole number from 1 to \(semanticMax); clear to remove. Metadata Editor: shares disk with Total Discs—enter a number or pair such as 1/2 with each part from 0 to \(rawMax) (1 keeps the total; 1/0 clears it).")
+                    return String(localized: "Inspector: enter a whole number from 1 to \(semanticMax); clear to remove. Metadata Editor: shares disk with Total Discs—enter a number or pair such as 1/2 with each part from 0 to \(rawMax) (1 keeps the total; 1/0 clears it). If Metadata Editor prompts you to use the Inspector because of legacy numbering tags, edit and save there instead.")
                 case .discTotal:
-                    return String(localized: "Inspector: enter a whole number from 1 to \(semanticMax); clear to remove. Metadata Editor: stored inside Disc Number (disk) as a pair such as 1/2 (0 to \(rawMax) per part, or /2 for total only).")
+                    return String(localized: "Inspector: enter a whole number from 1 to \(semanticMax); clear to remove. Metadata Editor: stored inside Disc Number (disk) as a pair such as 1/2 (0 to \(rawMax) per part, or /2 for total only). If Metadata Editor prompts you to use the Inspector because of legacy numbering tags, edit and save there instead.")
                 default:
                     break
                 }

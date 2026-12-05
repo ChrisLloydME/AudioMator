@@ -2619,42 +2619,42 @@
     "Inspector: enter a whole number from 1 to %@; clear to remove." : {
 
     },
-    "Inspector: enter a whole number from 1 to %@; clear to remove. Metadata Editor: shares disk with Total Discs—enter a number or pair such as 1/2 with each part from 0 to %@ (1 keeps the total; 1/0 clears it)." : {
+    "Inspector: enter a whole number from 1 to %@; clear to remove. Metadata Editor: shares disk with Total Discs—enter a number or pair such as 1/2 with each part from 0 to %@ (1 keeps the total; 1/0 clears it). If Metadata Editor prompts you to use the Inspector because of legacy numbering tags, edit and save there instead." : {
       "localizations" : {
         "en-US" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Inspector: enter a whole number from 1 to %1$@; clear to remove. Metadata Editor: shares disk with Total Discs—enter a number or pair such as 1/2 with each part from 0 to %2$@ (1 keeps the total; 1/0 clears it)."
+            "value" : "Inspector: enter a whole number from 1 to %1$@; clear to remove. Metadata Editor: shares disk with Total Discs—enter a number or pair such as 1/2 with each part from 0 to %2$@ (1 keeps the total; 1/0 clears it). If Metadata Editor prompts you to use the Inspector because of legacy numbering tags, edit and save there instead."
           }
         }
       }
     },
-    "Inspector: enter a whole number from 1 to %@; clear to remove. Metadata Editor: shares trkn with Total Tracks—enter a number or pair such as 7/12 with each part from 0 to %@ (7 keeps the total; 7/0 clears it)." : {
+    "Inspector: enter a whole number from 1 to %@; clear to remove. Metadata Editor: shares trkn with Total Tracks—enter a number or pair such as 7/12 with each part from 0 to %@ (7 keeps the total; 7/0 clears it). If Metadata Editor prompts you to use the Inspector because of legacy numbering tags, edit and save there instead." : {
       "localizations" : {
         "en-US" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Inspector: enter a whole number from 1 to %1$@; clear to remove. Metadata Editor: shares trkn with Total Tracks—enter a number or pair such as 7/12 with each part from 0 to %2$@ (7 keeps the total; 7/0 clears it)."
+            "value" : "Inspector: enter a whole number from 1 to %1$@; clear to remove. Metadata Editor: shares trkn with Total Tracks—enter a number or pair such as 7/12 with each part from 0 to %2$@ (7 keeps the total; 7/0 clears it). If Metadata Editor prompts you to use the Inspector because of legacy numbering tags, edit and save there instead."
           }
         }
       }
     },
-    "Inspector: enter a whole number from 1 to %@; clear to remove. Metadata Editor: stored inside Disc Number (disk) as a pair such as 1/2 (0 to %@ per part, or /2 for total only)." : {
+    "Inspector: enter a whole number from 1 to %@; clear to remove. Metadata Editor: stored inside Disc Number (disk) as a pair such as 1/2 (0 to %@ per part, or /2 for total only). If Metadata Editor prompts you to use the Inspector because of legacy numbering tags, edit and save there instead." : {
       "localizations" : {
         "en-US" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Inspector: enter a whole number from 1 to %1$@; clear to remove. Metadata Editor: stored inside Disc Number (disk) as a pair such as 1/2 (0 to %2$@ per part, or /2 for total only)."
+            "value" : "Inspector: enter a whole number from 1 to %1$@; clear to remove. Metadata Editor: stored inside Disc Number (disk) as a pair such as 1/2 (0 to %2$@ per part, or /2 for total only). If Metadata Editor prompts you to use the Inspector because of legacy numbering tags, edit and save there instead."
           }
         }
       }
     },
-    "Inspector: enter a whole number from 1 to %@; clear to remove. Metadata Editor: stored inside Track Number (trkn) as a pair such as 7/12 (0 to %@ per part, or /12 for total only)." : {
+    "Inspector: enter a whole number from 1 to %@; clear to remove. Metadata Editor: stored inside Track Number (trkn) as a pair such as 7/12 (0 to %@ per part, or /12 for total only). If Metadata Editor prompts you to use the Inspector because of legacy numbering tags, edit and save there instead." : {
       "localizations" : {
         "en-US" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Inspector: enter a whole number from 1 to %1$@; clear to remove. Metadata Editor: stored inside Track Number (trkn) as a pair such as 7/12 (0 to %2$@ per part, or /12 for total only)."
+            "value" : "Inspector: enter a whole number from 1 to %1$@; clear to remove. Metadata Editor: stored inside Track Number (trkn) as a pair such as 7/12 (0 to %2$@ per part, or /12 for total only). If Metadata Editor prompts you to use the Inspector because of legacy numbering tags, edit and save there instead."
           }
         }
       }

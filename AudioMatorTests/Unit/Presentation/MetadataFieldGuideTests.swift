@@ -144,11 +144,16 @@ nonisolated final class MetadataFieldGuideTests: XCTestCase {
         XCTAssertEqual(albumID.savingNote(for: .mp4), albumID.savingNote(for: .vorbisComment))
 
         let track = try entry(.track)
-        let mp4TrackNote = try XCTUnwrap(track.savingNote(for: .mp4))
-        XCTAssertTrue(mp4TrackNote.contains(65_535.formatted()))
-        XCTAssertTrue(mp4TrackNote.contains(32_767.formatted()))
-        XCTAssertTrue(mp4TrackNote.contains("Inspector"))
-        XCTAssertTrue(mp4TrackNote.contains("Metadata Editor"))
+        for field in [MetadataFieldKey.track, .trackTotal, .disc, .discTotal] {
+            let numberingEntry = try entry(field)
+            let mp4Note = try XCTUnwrap(numberingEntry.savingNote(for: .mp4), field.rawValue)
+            XCTAssertTrue(mp4Note.contains(65_535.formatted()), field.rawValue)
+            XCTAssertTrue(mp4Note.contains(32_767.formatted()), field.rawValue)
+            XCTAssertTrue(mp4Note.contains("Inspector"), field.rawValue)
+            XCTAssertTrue(mp4Note.contains("Metadata Editor"), field.rawValue)
+            XCTAssertTrue(mp4Note.contains("legacy numbering tags"), field.rawValue)
+            XCTAssertTrue(numberingEntry.matches("legacy numbering tags Inspector"), field.rawValue)
+        }
         XCTAssertTrue(try XCTUnwrap(track.savingNote(for: .asf)).contains("need a number"))
         XCTAssertTrue(track.matches("A1 Metadata Editor"))
         XCTAssertTrue(try XCTUnwrap(try entry(.year).savingNote(for: .id3v23)).contains("read-only"))

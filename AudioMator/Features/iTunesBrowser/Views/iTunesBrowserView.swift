@@ -221,6 +221,7 @@ struct iTunesBrowserView: View {
                 systemImage: "exclamationmark.triangle",
                 description: Text(errorMessage)
             )
+            .frame(maxWidth: .infinity)
             .padding(.top, 36)
             .listRowSeparator(.hidden)
         } else if store.results.isEmpty {
@@ -233,6 +234,7 @@ struct iTunesBrowserView: View {
                         : noResultsDescription
                 )
             )
+            .frame(maxWidth: .infinity)
             .padding(.top, 36)
             .listRowSeparator(.hidden)
         } else {

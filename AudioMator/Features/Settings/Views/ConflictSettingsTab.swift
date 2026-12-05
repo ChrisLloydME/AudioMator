@@ -89,7 +89,7 @@ struct ConflictSettingsTab: View {
         [
             String(localized: "Applies when you save changes from the Inspector or Metadata Editor. Even when you choose “Prefer my changes” or “Prefer disk changes”, edits to different fields are still combined. Track number and total tracks, disc number and total discs, and artwork are each treated as a single group."),
             String(localized: "AudioMator checks each file again right before saving. If a file was replaced, can’t be read, or changes while saving, saving stops and your unsaved edits are kept. Tools with a preview and Clear All Metadata only run when the file hasn’t changed on disk."),
-            String(localized: "When you switch back to AudioMator, it checks the selected files for updates. Unedited fields in the Inspector refresh automatically, while your unsaved edits stay intact. Watched folders still update when their files change. This setting only controls how changes are saved—it doesn’t continuously watch every open file.")
+            String(localized: "When you switch back to AudioMator, it checks the selected files for updates. Unedited fields in the Inspector refresh automatically, while your unsaved edits stay intact. Watched folders rescan when files are added, removed, or renamed; if you edit an existing file’s tags in another app, you may need to refresh the list manually. This setting only controls how changes are saved—it doesn’t continuously watch every open file.")
         ]
     }
 

@@ -6238,7 +6238,7 @@
     "When edited files change on disk" : {
 
     },
-    "When you switch back to AudioMator, it checks the selected files for updates. Unedited fields in the Inspector refresh automatically, while your unsaved edits stay intact. Watched folders still update when their files change. This setting only controls how changes are saved—it doesn’t continuously watch every open file." : {
+    "When you switch back to AudioMator, it checks the selected files for updates. Unedited fields in the Inspector refresh automatically, while your unsaved edits stay intact. Watched folders rescan when files are added, removed, or renamed; if you edit an existing file’s tags in another app, you may need to refresh the list manually. This setting only controls how changes are saved—it doesn’t continuously watch every open file." : {
 
     },
     "When your format supports artwork writes, add or fetch an image in the Inspector, or choose Clear Artwork to remove it. Saving replaces artwork with one cover per file." : {

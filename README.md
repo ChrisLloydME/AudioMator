@@ -178,4 +178,6 @@ AudioMator is licensed under the GNU Affero General Public License v3.0. See [`L
 
 E-mail: AudioMator@lloydME.com
 
+In the app, [Help → AudioMator Help](Docs/Product/USER_GUIDE.md#contacting-audiomator-support) lets you copy the email address.
+
 Project: <https://github.com/ChrisLloydME/AudioMator>

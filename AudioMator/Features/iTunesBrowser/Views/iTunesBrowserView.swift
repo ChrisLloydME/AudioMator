@@ -20,16 +20,24 @@ struct iTunesBrowserView: View {
 
     var body: some View {
         NavigationStack(path: $navigationPath) {
-            VStack(spacing: 0) {
-                searchHeader
-                Divider()
-                content
+            List {
+                VStack(spacing: 0) {
+                    searchHeader
+                    Divider()
+                }
+                .listRowInsets(EdgeInsets())
+                .listRowSeparator(.hidden)
+
+                searchResultContent
             }
+            .listStyle(.inset)
+            .contentMargins(.top, 0, for: .scrollContent)
+            .audiomatorScrollEdgeEffect(.soft, for: .vertical)
             .frame(minWidth: 920, minHeight: 620)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background(Color(nsColor: .audiomatorWindowBackground))
             .navigationTitle("iTunes")
-            .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+            .toolbarBackgroundVisibility(.automatic, for: .windowToolbar)
             .navigationDestination(for: iTunesBrowserDestination.self) { destination in
                 switch destination {
                 case .track(let track, let context):
@@ -201,45 +209,35 @@ struct iTunesBrowserView: View {
     }
 
     @ViewBuilder
-    private var content: some View {
+    private var searchResultContent: some View {
         if store.isSearching && store.results.isEmpty {
-            VStack(spacing: 0) {
-                ProgressView("Searching iTunes...")
-                    .padding(.top, 56)
-                Spacer(minLength: 0)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            ProgressView("Searching iTunes...")
+                .frame(maxWidth: .infinity)
+                .padding(.top, 56)
+                .listRowSeparator(.hidden)
         } else if let errorMessage = store.errorMessage {
-            VStack(spacing: 0) {
-                ContentUnavailableView(
-                    String(localized: "Search Couldn’t Be Completed"),
-                    systemImage: "exclamationmark.triangle",
-                    description: Text(errorMessage)
-                )
-                .padding(.top, 36)
-                Spacer(minLength: 0)
-            }
+            ContentUnavailableView(
+                String(localized: "Search Couldn’t Be Completed"),
+                systemImage: "exclamationmark.triangle",
+                description: Text(errorMessage)
+            )
+            .padding(.top, 36)
+            .listRowSeparator(.hidden)
         } else if store.results.isEmpty {
-            VStack(spacing: 0) {
-                ContentUnavailableView(
-                    store.lastSubmittedQuery == nil ? "Search iTunes" : "No Results",
-                    systemImage: "magnifyingglass",
-                    description: Text(store.lastSubmittedQuery == nil ? "Choose a search mode, then enter what you know." : noResultsDescription)
+            ContentUnavailableView(
+                store.lastSubmittedQuery == nil ? "Search iTunes" : "No Results",
+                systemImage: "magnifyingglass",
+                description: Text(
+                    store.lastSubmittedQuery == nil
+                        ? "Choose a search mode, then enter what you know."
+                        : noResultsDescription
                 )
-                .padding(.top, 36)
-                Spacer(minLength: 0)
-            }
+            )
+            .padding(.top, 36)
+            .listRowSeparator(.hidden)
         } else {
-            searchResultsList
+            searchResultRows
         }
-    }
-
-    private var searchResultsList: some View {
-            List {
-                searchResultRows
-            }
-            .listStyle(.inset)
-            .audiomatorScrollEdgeEffect(.soft, for: .vertical)
     }
 
     @ViewBuilder

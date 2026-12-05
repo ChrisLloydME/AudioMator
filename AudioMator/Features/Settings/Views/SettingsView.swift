@@ -78,12 +78,7 @@ struct SettingsView: View {
                 }
                 .tag(AppSettingsTab.logs)
 
-            AboutSettingsTab(
-                appDisplayName: appDisplayName,
-                shortVersionString: shortVersionString,
-                buildNumber: buildNumber,
-                aboutDescription: aboutDescription
-            )
+            AboutSettingsTab(aboutDescription: aboutDescription)
             .tabItem {
                 Label("About", systemImage: "info.circle")
             }
@@ -130,20 +125,6 @@ struct SettingsView: View {
 
     private func showWelcomeScreen() {
         NotificationCenter.default.post(name: .showWelcomeSplash, object: nil)
-    }
-
-    private var appDisplayName: String {
-        (Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String)
-            ?? (Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String)
-            ?? "AudioMator"
-    }
-
-    private var shortVersionString: String {
-        (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? "Unknown"
-    }
-
-    private var buildNumber: String {
-        (Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String) ?? "Unknown"
     }
 
     private var aboutDescription: String {
@@ -739,11 +720,7 @@ private extension SaveIssueLogEntry.Severity {
 }
 
 private struct AboutSettingsTab: View {
-    let appDisplayName: String
-    let shortVersionString: String
-    let buildNumber: String
     let aboutDescription: String
-    private let contactEmail = "AudioMator@lloydME.com"
 
     @State private var isAcknowledgementsPresented: Bool = false
     @State private var isPrivacyPresented: Bool = false
@@ -753,40 +730,17 @@ private struct AboutSettingsTab: View {
         VStack(spacing: 0) {
             Spacer(minLength: 28)
 
-            HStack(alignment: .center, spacing: 34) {
-                AboutAppIconView(size: 164)
+            AppIdentityView {
+                Text(aboutDescription)
+                    .font(.headline)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: 560, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
 
-                VStack(alignment: .leading, spacing: 18) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(appDisplayName)
-                            .font(.system(size: 52, weight: .medium))
-                            .foregroundStyle(.primary)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.72)
-
-                        HStack(spacing: 14) {
-                            Text("Version \(shortVersionString)")
-                                .font(.title3.weight(.semibold))
-                                .foregroundStyle(.secondary)
-
-                            Text("Build \(buildNumber)")
-                                .font(.title3.weight(.semibold))
-                                .foregroundStyle(.tertiary)
-                        }
-                    }
-
-                    Text(aboutDescription)
+                Link(destination: URL(string: "mailto:\(audioMatorSupportEmail)")!) {
+                    Label(audioMatorSupportEmail, systemImage: "envelope")
                         .font(.headline)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.leading)
-                        .frame(maxWidth: 560, alignment: .leading)
-                        .fixedSize(horizontal: false, vertical: true)
-
-                    Link(destination: URL(string: "mailto:\(contactEmail)")!) {
-                        Label(contactEmail, systemImage: "envelope")
-                            .font(.headline)
-                    }
-
                 }
             }
             .frame(maxWidth: 820, alignment: .leading)
@@ -835,25 +789,6 @@ private struct AboutSettingsTab: View {
     }
 }
 
-
-private struct AboutAppIconView: View {
-    let size: CGFloat
-
-    init(size: CGFloat = 180) {
-        self.size = size
-    }
-
-    var body: some View {
-        if let applicationIcon = MacApplication.appIconImage {
-            Image(nsImage: applicationIcon)
-                .resizable()
-                .interpolation(.high)
-                .aspectRatio(contentMode: .fit)
-                .frame(width: size, height: size)
-                .shadow(color: .black.opacity(0.18), radius: 18, y: 8)
-        }
-    }
-}
 
 private struct AcknowledgementsSheet: View {
     @Environment(\.dismiss) private var dismiss

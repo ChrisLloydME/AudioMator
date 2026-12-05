@@ -233,18 +233,3 @@ struct MetadataFieldGuideView: View {
         }
     }
 }
-
-struct MetadataFieldGuideCommands: Commands {
-    @Environment(\.openWindow) private var openWindow
-
-    var body: some Commands {
-        CommandGroup(after: .help) {
-            Button {
-                openWindow(id: MetadataFieldGuideView.windowID)
-            } label: {
-                Label("Metadata Field Guide", systemImage: "text.book.closed")
-                    .labelStyle(.titleAndIcon)
-            }
-        }
-    }
-}

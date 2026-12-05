@@ -949,6 +949,9 @@
     "AudioMator found saved rename recovery records. Reviewing them is read-only; no files are moved until you explicitly restore or acknowledge an operation." : {
 
     },
+    "AudioMator Help" : {
+
+    },
     "AudioMator is an independent project and is not affiliated with, endorsed by, sponsored by, or otherwise associated with MuseAmp or its developers." : {
       "comment" : "Disclaimer clarifying that AudioMator is independent from MuseAmp and its developers.",
       "localizations" : {
@@ -1562,6 +1565,9 @@
     "Copy All" : {
 
     },
+    "Copy Email Address" : {
+
+    },
     "Copy Link" : {
 
     },
@@ -1626,6 +1632,9 @@
       }
     },
     "Cover images embedded in the audio file." : {
+
+    },
+    "Couldn’t copy the email address." : {
 
     },
     "Create IDs" : {
@@ -1993,6 +2002,12 @@
           }
         }
       }
+    },
+    "Email address copied." : {
+
+    },
+    "Email me with questions or feedback about AudioMator." : {
+
     },
     "Embedded provider pages" : {
 

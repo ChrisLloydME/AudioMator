@@ -83,12 +83,21 @@ struct AudioMatorApp: App {
         }
         .commands {
             AppInfoCommands()
-            MetadataFieldGuideCommands()
+            HelpCommands()
             SidebarCommands()
             ToolbarEditCommands(viewModel: viewModel, sharedState: sharedState)
             ViewLayoutCommands()
         }
         .defaultSize(width: 1_360, height: 760)
+        .windowResizability(.contentMinSize)
+
+        Window(AudioMatorHelpView.title, id: AudioMatorHelpView.windowID) {
+            AudioMatorHelpView()
+        }
+        .windowStyle(.hiddenTitleBar)
+        .defaultSize(width: 640, height: 300)
+        .defaultLaunchBehavior(.suppressed)
+        .restorationBehavior(.disabled)
         .windowResizability(.contentMinSize)
 
         Window("Metadata Field Guide", id: MetadataFieldGuideView.windowID) {

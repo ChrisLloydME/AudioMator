@@ -265,6 +265,10 @@ Settings contains six tabs:
 - **Logs** — locally persisted save issue history, with copy and clear actions.
 - **About** — version, build, contact link, release notes, acknowledgements, privacy, and the manual update check.
 
+## Contacting AudioMator Support
+
+Choose **Help → AudioMator Help** to see the support email address alongside your app version and build. Click the copy icon beside the address. A checkmark briefly confirms the copy. Paste the address into a message in your preferred email app or webmail.
+
 ## Checking for Updates
 
 **Check for Updates…** (App menu or Settings → About) asks the GitHub Releases API for the latest release. The release tag must use the form `V<version>B<build>`; for the current project values that is `V3.0.1B3605`. AudioMator compares version segments and then the build number. It only reports whether a newer release exists and offers to open the GitHub Releases page; it does not download or install an update. Rate-limited or malformed responses are reported explicitly.

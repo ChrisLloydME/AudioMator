@@ -179,6 +179,7 @@ The local marketing version/build is newer than the latest GitHub release tag. T
 - Build logs: `.deriveddata-codex/xcodebuild.log`.
 - Raw tags: Tag Inspector (Metadata Details sheet).
 - Field meanings and storage: Help → Metadata Field Guide.
+- Questions and bug reports: [Help → AudioMator Help](USER_GUIDE.md#contacting-audiomator-support).
 - Dependency boundary issues: see [Dependency Limitations](../Reference/DEPENDENCY_LIMITATIONS.md).
 
 When reporting a bug, include the AudioMator version and build, macOS version, file format, the exact operation, and whether the file was on a local or network volume. Do not include sensitive file contents unless necessary.

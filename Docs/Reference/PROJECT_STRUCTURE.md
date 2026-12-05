@@ -88,11 +88,11 @@ Feature-owned views, view models, and presentation models.
 | `MusicBrainzBrowser/` | MusicBrainz search/detail/tagging views and stores |
 | `iTunesBrowser/` | iTunes search/detail/tagging views and stores |
 | `LRCLIBLyricsBrowser/` | LRCLIB lyrics views and store |
-| `MetadataHelp/` | Offline Metadata Field Guide window, field explanations, `iTunesStoreGenreCatalog.swift` and `iTunesStoreGenreCatalog+Data.swift` for the built-in offline genre catalog and matching, and `iTunesStoreGenreLookup.swift` for the genre section and media detail |
+| `MetadataHelp/` | Help menu commands, AudioMator Help and Metadata Field Guide windows, field explanations, `iTunesStoreGenreCatalog.swift` and `iTunesStoreGenreCatalog+Data.swift` for the built-in offline genre catalog and matching, and `iTunesStoreGenreLookup.swift` for the genre section and media detail |
 | `Settings/` | Settings tabs and shared grouped-row styling, privacy/acknowledgements/license sheets, release-notes rendering |
 | `Welcome/` | Welcome splash and progress |
 
-Feature folders may contain their own helpers. Do not create a shared abstraction for a single feature.
+Feature folders may contain their own helpers. `AppIdentityView.swift` provides the shared app icon, name, and version display for About and AudioMator Help. Do not create a shared abstraction for a single feature.
 
 ## `AudioMator/Infrastructure`
 

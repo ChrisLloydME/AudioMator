@@ -234,7 +234,7 @@ Open **Online Metadata** from the toolbar or the Edit menu. Choose a source:
 
 Opening Online Metadata or choosing a source only prepares the local query fields and shows the provider picker; no provider is contacted. Each provider starts network requests only from its own explicit action: the **Search** button (or Return) in the MusicBrainz or iTunes form, **Auto Apply Best Matches** or **Search** in LRCLIB, or the file list's **Find in MusicBrainz** command, which opens or retargets the MusicBrainz source and submits that captured query once. Selecting a source tile, returning to Sources, reopening the window, and LRCLIB Previous/Next do not start requests; use Search to run a query for the current row or provider.
 
-On the MusicBrainz and iTunes search pages, the search form or **Selected Files** summary, provider options, search status, and results scroll together. The window title and toolbar stay fixed above the scrolling content, with the native toolbar background separating the back button, search modes, **Search**, and **Clear** from the results as you scroll.
+On the MusicBrainz and iTunes search pages, the search form or **Selected Files** summary, provider options, and results area scroll together. The results area shows one labeled progress indicator throughout each search, including when you search again from an existing results list. The window title and toolbar stay fixed above the scrolling content, with the native toolbar background separating the back button, search modes, **Search**, and **Clear** from the results as you scroll.
 
 Review results and the write plan before applying. Provider results are written through the same metadata pipeline and revision guards as manual edits.
 

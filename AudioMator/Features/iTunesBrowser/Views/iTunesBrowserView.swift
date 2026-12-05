@@ -114,17 +114,11 @@ struct iTunesBrowserView: View {
 
             storefrontBar
 
-            HStack(spacing: 8) {
-                Spacer()
-
-                if store.isSearching {
-                    ProgressView()
-                        .controlSize(.small)
-                } else if store.lastSubmittedQuery != nil {
-                    Text("\(store.results.count) \(resultUnitLabel) result\(store.results.count == 1 ? "" : "s")")
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
-                }
+            if !store.isSearching, store.lastSubmittedQuery != nil {
+                Text("\(store.results.count) \(resultUnitLabel) result\(store.results.count == 1 ? "" : "s")")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
             }
         }
         .padding(.horizontal, 20)
@@ -210,7 +204,7 @@ struct iTunesBrowserView: View {
 
     @ViewBuilder
     private var searchResultContent: some View {
-        if store.isSearching && store.results.isEmpty {
+        if store.isSearching {
             ProgressView("Searching iTunes...")
                 .frame(maxWidth: .infinity)
                 .padding(.top, 56)

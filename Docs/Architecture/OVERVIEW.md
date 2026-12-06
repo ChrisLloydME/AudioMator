@@ -29,7 +29,7 @@ All network operations are user initiated. The app does not upload audio content
 ```mermaid
 flowchart TB
     subgraph App
-        Entry[AudioMatorApp / AppDelegate / Commands / Notifications]
+        Entry[AudioMatorApp / AppDelegate / AppTerminationGuard / Commands / Notifications]
     end
     subgraph Features
         Main[Main window + AudioViewModel]
@@ -76,8 +76,9 @@ The allowed dependency direction and its documented exceptions are in [Dependenc
 1. Creates one `TagLibAudioMetadataPipeline` and one `SaveIssueLogStore`.
 2. Injects the pipeline, log store, bookmark stores, and preferences into `AudioViewModel`.
 3. Creates `SharedState`, the provider browser and activation stores, `MetadataFilenameToolStore`, and a `MetadataEditorStore` bound to the same pipeline. It owns the `SparkleUpdateController` shared by the app menu and Settings, and connects the app delegate's quit guard to draft state and the mutation coordinator.
-4. Declares six scenes:
+4. Declares seven scenes:
    - the main `WindowGroup` (`ContentView`), default 1,360 × 760 points,
+   - the AudioMator Help `Window` (`AudioMatorHelpView`; window restoration disabled),
    - the Metadata Field Guide `Window` (`MetadataFieldGuideView`; window restoration disabled),
    - `Settings` (`SettingsView`),
    - the Online Metadata window (`OnlineMetadataBrowserView`),
@@ -92,6 +93,7 @@ The `AudioMatorTestHost` path substitutes temporary preferences and a temporary 
 - `AudioMatorApp` is the `@main` SwiftUI app and installs `AppDelegate` through `NSApplicationDelegateAdaptor`.
 - On first launch, `AppDelegate` checks `hasLaunchedBefore`, centers the first window, and stores the flag. The SwiftUI scene supplies the default size for new main windows. macOS restores the previous size for restored windows.
 - The app terminates when the last window closes (`applicationShouldTerminateAfterLastWindowClosed`).
+- On quit or Sparkle update restart, `AppDelegate.applicationShouldTerminate(_:)` (outside `AudioMatorTestHost`) returns `.terminateLater` and delegates to `AppTerminationGuard`: it checks whether Inspector/Metadata Editor/Filename Tool/rename-recovery writes are busy, reserves `FileMutationCoordinator.beginTerminationIfIdle()` so new writes cannot race an approved quit, and rechecks after the actor hop and modal alerts. Active operations block termination with a notice; unsaved Inspector or Metadata Editor drafts require discard confirmation (**Keep Editing** calls `cancelTermination()`, **Discard and Quit** proceeds). When an alert must be shown while AudioMator is inactive, `AppDelegate` requests cooperative activation via `NSApplication.activate()`; clean idle quits neither prompt nor activate.
 - The welcome sheet is presented when `WelcomeSplashProgress.shouldPresent` reports incomplete or outdated onboarding (`hasCompletedWelcomeSplash` / `completedWelcomeSplashVersion`, current version 3). It can be reopened from Settings or the Help menu.
 - Commands and cross-window actions communicate through `NotificationCenter` names in `AppNotifications.swift` or through injected bindings. The main window handles metadata dump, track renumber, online metadata, filename/metadata tool, metadata editor, clear-list confirmation, select-all, sidebar change, inspector toggle, and welcome-screen requests.
 - `ContentView` reconciles the selected files when `NSApplication.didBecomeActiveNotification` fires.
@@ -254,7 +256,6 @@ The code is extended by conforming to existing protocols and injecting at the co
 - `MusicBrainzBrowserClient`, `iTunesBrowserClient`, `LRCLIBLyricsSearching`, `iTunesArtworkServicing` — provider clients and test doubles.
 - `RenameFileSystem` — exclusive same-directory move, held-directory and durability seam.
 - `RenameJournalStoring` — versioned durable journal and stable lock seam.
-- `UpdateReleaseProviding` — update source.
 - `DirectoryMonitor` and the bookmark stores — filesystem integration.
 
 There is no plugin system, scripting surface, or public framework API. All types are internal to the app target.

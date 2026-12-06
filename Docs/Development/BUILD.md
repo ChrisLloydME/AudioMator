@@ -6,10 +6,10 @@ This document describes how to build AudioMator from this repository and what th
 
 - macOS with the stable Xcode 27 toolchain installed at `/Applications/Xcode.app`.
 - Swift Package Manager (bundled with Xcode).
-- Network access the first time the `TagLibAudioMetadata` package is resolved.
+- Network access the first time the `TagLibAudioMetadata` and `Sparkle` packages are resolved.
 - No sibling checkout of `TagLibAudioMetadata` is required.
 
-Environment and project values verified on 2026-11-26:
+Environment and project values verified on 2026-12-06:
 
 | Item | Value |
 | --- | --- |
@@ -17,7 +17,7 @@ Environment and project values verified on 2026-11-26:
 | App deployment target | macOS 15.0 |
 | Package pin | Exact published `0.8.4`; [release source](https://github.com/ChrisLloydME/TagLibAudioMetadata/tree/0.8.4), revision `ff49c1f89afa7cac13b6b6017d3b1744e060992a` |
 | Package resolution file | `AudioMator.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved` |
-| Update dependency | Exact [Sparkle 2.10.1](https://github.com/sparkle-project/Sparkle/releases/tag/2.10.1) |
+| Update dependency | Exact [Sparkle 2.10.1](https://github.com/sparkle-project/Sparkle/tree/2.10.1), revision `ab7d71291238df6e0492143b120c9b696a35f603` |
 | Marketing version / build | `3.0.3` / `3610` in both app configurations |
 | Bundle identifiers | Debug `com.TheLloydME.AudioMator.Beta`; Release `com.LloydME.AudioMator` |
 | Earlier Debug adoption | [Published 0.8.1 Debug adoption](../Engineering/TAGLIB_081_DEBUG_ADOPTION_2026-11-17.md) |
@@ -38,7 +38,7 @@ Select the `AudioMator` scheme and a macOS destination. Xcode resolves the remot
 xcodebuild -resolvePackageDependencies -project AudioMator.xcodeproj
 ```
 
-The committed package requirement is **exact version `0.8.4`**. Resolve and validate using `AudioMator.xcodeproj`; no sibling checkout or local override is required. Keep the generated `Package.resolved` version and revision aligned with the published tag.
+The committed package requirements are **exact version `0.8.4`** for `TagLibAudioMetadata` and **exact version `2.10.1`** for `Sparkle`. Resolve and validate using `AudioMator.xcodeproj`; no sibling checkout or local override is required. Keep the generated `Package.resolved` versions and revisions aligned with the published tags.
 
 ## Scheme and Configurations
 
@@ -48,7 +48,7 @@ Both configurations target macOS 15.0, use Swift 5 language mode with complete s
 
 Both configurations build the same [US English localization](../Reference/CONFIGURATION.md#localization).
 
-For the authoritative current version, build number, bundle identifiers, entitlements, preference keys, and CI settings, see [Configuration](../Reference/CONFIGURATION.md). Verify the values in `AudioMator.xcodeproj/project.pbxproj` before a release; the project settings in this document were checked there on 2026-12-04.
+For the authoritative current version, build number, bundle identifiers, entitlements, preference keys, and CI settings, see [Configuration](../Reference/CONFIGURATION.md). Verify the values in `AudioMator.xcodeproj/project.pbxproj` before a release; the project settings in this document were checked there on 2026-12-06.
 
 ## Swift Package (Core Logic Tests)
 

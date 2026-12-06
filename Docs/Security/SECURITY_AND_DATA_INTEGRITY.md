@@ -7,10 +7,10 @@ This document describes the security-relevant behavior that exists in AudioMator
 AudioMator is a sandboxed macOS app that edits files the user selects. Its main trust boundaries are:
 
 1. **User-selected files** — untrusted input parsed by TagLib; modified in place after explicit user action.
-2. **The external metadata package** — trusted to parse and write containers, but not audited by this repository.
+2. **External packages** (`TagLibAudioMetadata` and `Sparkle`) — trusted to parse/write containers and verify/install signed updates, but not audited by this repository.
 3. **Online services** — untrusted HTTP responses consumed by provider clients.
 4. **Embedded web content** — Apple/MusicBrainz pages loaded in WebKit.
-5. **Local persisted state** — preferences, bookmarks, and the save issue log.
+5. **Local persisted state** — preferences, bookmarks, save issue log, rename recovery journal, and Sparkle update caches.
 
 There is no server component, account system, or telemetry. External web pages can load their own scripts inside WebKit; that content is bounded by the embedded-page policy described below.
 
@@ -176,6 +176,8 @@ Recommended user practice: keep backups, test unfamiliar formats on copies, and 
 - Version checks, atomic package commit, conflict policies.
 - No diagnostic logging of metadata.
 - Serialized file mutations and bounded reload timeouts.
+- Quit/restart termination guard (`AppTerminationGuard`) blocking exit during active mutations and confirming unsaved drafts.
+- Ed25519-signed Sparkle feed and update ZIP verification with manual-only update checks and `release`-Environment secret isolation.
 - Serial CI with signing disabled.
 
 ### Recommended, not implemented
@@ -186,9 +188,9 @@ Recommended user practice: keep backups, test unfamiliar formats on copies, and 
 4. Add a privacy manifest if required by distribution policy.
 5. Add malformed-file/fuzz coverage and file-size limits for untrusted imports.
 6. Add dependency scanning or an SBOM.
-7. Add signed/notarized release automation with verified artifacts.
+7. Add Developer ID signing and Apple notarization automation for distributed releases (the current `Draft macOS Release` workflow produces ad-hoc signed, Ed25519-verified artifacts).
 8. Replace source-only logging policy tests with runtime log checks where possible.
-9. Add a documented incident/rollback procedure for published releases.
+9. Add automated rollback or kill-switch tooling beyond the manual release/appcast rollback procedure.
 
 ## Responsible Disclosure
 
@@ -212,10 +214,11 @@ Verified by source inspection on 2026-11-18:
 - bookmark corruption quarantine and persistence keys,
 - identity-verified capped directory monitoring (128 per watched folder),
 - request hosts, query parameters, embedded-page allowlist, and non-persistent WebKit storage,
-- release signing and packaging run separately from the unsigned release gate. See [Release Engineering](../Development/RELEASE.md#sparkle-release-package) for signature verification and the ad-hoc signing exception.
+- absence of Developer ID signing and notarization automation.
 
 Verified by source inspection on 2026-12-06:
 
+- release signing and packaging run separately from the unsigned release gate; see [Release Engineering](../Development/RELEASE.md#sparkle-release-package) for signature verification and the ad-hoc signing exception,
 - single-job `Draft macOS Release` workflow (`release` Environment, `contents: write` on `draft`, `SPARKLE_PRIVATE_KEY` limited to the packaging step, per-run-attempt `RUNNER_TEMP` staging and scope-validated `always()` cleanup),
 - `scripts/package-sparkle-update.py` stdin isolation (`--key-file -` read once before starting external commands; non-signing child processes use `DEVNULL` stdin),
 - `scripts/validate-macos-artifact.sh` check scope (Release bundle identifier, macOS platform and deployment versions, `arm64` and `x86_64` in the main executable, TagLib, Sparkle, Installer XPC, `Autoupdate`, and `Updater.app`, plus the six non-empty project license texts),

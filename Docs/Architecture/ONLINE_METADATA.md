@@ -9,7 +9,7 @@ AudioMator has four opt-in network surfaces:
 
 This document describes the integration contracts, request behavior, and concurrency constraints. It does not replace each service's own terms or documentation.
 
-All requests are HTTP GETs through `URLSession`. There is no upload, no multipart body, and no authentication token. AudioMator does not send audio file bytes.
+MusicBrainz, iTunes, LRCLIB, and standalone GitHub release-note requests are HTTP GETs through `URLSession.shared`; packaged Sparkle update checks and downloads use Sparkle's own HTTPS transport. There is no upload, no multipart body, and no authentication token. AudioMator does not send audio file bytes.
 
 ## Provider Architecture
 
@@ -192,9 +192,9 @@ No explicit timeout is set, so the Foundation default applies. Drafts are filter
 
 ### Software updates
 
-The app owns one `SparkleUpdateController` for both **Check for Updates…** buttons. Sparkle reads the configured HTTPS appcast and compares the appcast build number to `CFBundleVersion`. It handles the update UI, signature verification, download, installation, and relaunch. The bundled public key verifies the appcast and archive, and the archive is verified before extraction. Update checks are user-initiated and installation requires confirmation.
+The app owns one `SparkleUpdateController` for both **Check for Updates…** buttons. `SparkleUpdateController.hasValidConfiguration` requires an HTTPS `SUFeedURL` with a non-empty host, no credentials, and no fragment, paired with a 32-byte Base64 `SUPublicEDKey`. When valid (and `AudioMatorTestHost.isEnabled` is false), it starts `SPUStandardUpdaterController` and binds `canCheckForUpdates`. Sparkle reads the configured HTTPS appcast, compares the appcast build number to `CFBundleVersion`, and handles the update UI, Ed25519 signature verification (`SURequireSignedFeed`, `SUSignedFeedFailureExpirationInterval = 0`, `SUVerifyUpdateBeforeExtraction`), download, installer XPC launch (`SUEnableInstallerLauncherService = true`), and relaunch. `Config/Info.plist` disables automatic checks (`SUEnableAutomaticChecks = false`) and automatic installation (`SUAllowsAutomaticUpdates = false`), so checks are user-initiated and installation requires confirmation.
 
-Builds without the packaged feed URL and public key open GitHub Releases in the browser. See [Release Engineering](../Development/RELEASE.md) for how those values are injected.
+Builds without a valid feed URL and public key (or where starting the updater fails) keep `canCheckForUpdates` enabled and open `https://github.com/ChrisLloydME/AudioMator/releases` in the default browser; the XCTest host leaves the updater unstarted with `canCheckForUpdates = false`. See [Release Engineering](../Development/RELEASE.md) for how `SUFeedURL` and `SUPublicEDKey` are injected.
 
 ## Web Content
 
@@ -231,7 +231,7 @@ AudioMator assumes:
 - MusicBrainz honors the rate limit and returns 503 when overloaded,
 - Apple returns `artworkUrl100` and iTunes lookup results,
 - LRCLIB returns an array of candidate records,
-- GitHub tag naming follows the project's `V…B…` convention.
+- GitHub release notes follow the GitHub Releases API JSON shape, packaged release tags and download URLs follow `V<version>B<build>`, and Sparkle appcast items carry the numeric `CFBundleVersion`.
 
 These are not guaranteed. API drift can break a provider independently of AudioMator.
 
@@ -248,6 +248,7 @@ App-hosted tests use injected clients and `URLProtocol` fakes. They assert:
 - iTunes artwork storefront selection on `/search` and `/lookup` without language query items, cancelling delayed searches, suppressing stale-storefront completions, remembering the chosen storefront across retries and subsequent sessions, blocking storefront switches during active downloads, and preserving captured destination-draft authority and transfer faults,
 - consume-once provider activation with fake clients: generic entry, tile selection, back/reappearance, empty selection and LRCLIB Previous/Next make zero provider calls; explicit Find in MusicBrainz submits exactly once in a new and a reused window; iTunes/LRCLIB actions never contact MusicBrainz; LRCLIB request query values are derived from synthetic paths and tagged input; disclosure strings are asserted independently,
 - cancellation/restart races,
+- `SparkleUpdateControllerTests` checks `SUFeedURL`/`SUPublicEDKey` validation rules and confirms the XCTest host keeps the updater disabled; `NetworkServiceDisclosureTests` checks the release-notes and software-update disclosure entries,
 - bounded fan-out and off-main presentation,
 - lyrics ranking, reviewed-target binding, strict raw `LYRICS` writes, session close/back/reseed cancellation (including a gated non-cooperative provider), mixed bulk accounting, and real FLAC/M4A fixture readback.
 

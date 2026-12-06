@@ -145,7 +145,7 @@ There are no committed AIFF or Opus fixtures. Artwork write/clear coverage is li
 
 There are no live-network tests and no environment gating.
 
-- `MockURLProtocol` (LRCLIB), `ProviderFaultURLProtocol`, and `UpdateMockURLProtocol` intercept requests in ephemeral sessions.
+- `MockURLProtocol` (LRCLIB) and `ProviderFaultURLProtocol` intercept requests in ephemeral sessions.
 - Other tests inject non-cooperative or traversal client fakes.
 - LRCLIB session tests use an injected non-cooperative provider gate that ignores task cancellation; closing/back/reseeding must still stop later requests and writes, and a gated real-package reload proves an admitted commit reports its actual outcome while later files remain untouched.
 - Production request timeouts are asserted to be 15 seconds where applicable.
@@ -273,7 +273,7 @@ per-category counts.
 6. **Quick Import security-scope leases are tested through an injected access adapter.** The refcounted start/stop balance, `notRequired`/`revoked` tracking and explicit-authorization retry are deterministic unit/work-counter tests. Real signed-sandbox bookmark grants, revocation by the system and reauthorization remain a manual gate on a signed sandboxed build; do not treat the injected adapter as proof of real scope behavior.
 7. **Full `AudioViewModel` watched-folder scanning and long-running batch UI** are only partially covered by synthesized orchestration tests.
 8. **App-side container-normalization warning rendering was removed.** The legacy number-text write route that produced the normalized-warning branch was deleted in the 2026-11-18 cleanup (ledger candidate INF-04, commit `97016668`); typed semantic number-component writes surface package warnings directly. Positive coverage for a package-emitted normalization warning remains absent.
-9. **No archived-binary security scan.** The [artifact validator](BUILD.md#artifact-compatibility-check) checks bundle identity, deployment compatibility and license resources. Signed distribution verification is manual.
+9. **No archived-binary security scan.** The [artifact validator](BUILD.md#artifact-compatibility-check) checks bundle identity, deployment compatibility, universal binaries (app, TagLib, and Sparkle components), and six license resources. Developer ID signing, Apple notarization, and live Sparkle distribution verification remain manual.
 10. **Source-policy tests depend on repository layout.** Tests read files via `#filePath`; moving those files breaks the tests.
 11. **Dated test documents are stale by design.** Counts in this file drift; counts in `Docs/Engineering/` records describe the revision they name.
 
@@ -286,6 +286,7 @@ Automated tests and builds are the Agent verification boundary. Interactive acce
 - text/CSV import and export, including profile v2 and `<remove>` handling,
 - online metadata apply and cancellation,
 - watched-folder restore, identity-aware monitor rebinding/terminal events/degraded status,
+- Sparkle update checks, signed ZIP installation, relaunch, and quit/restart protection ([Staged update checks](RELEASE.md#staged-update-checks)),
 - settings persistence and conflict policies.
 
 Do not run destructive smoke tests against a real music library.

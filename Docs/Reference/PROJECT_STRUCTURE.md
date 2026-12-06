@@ -13,7 +13,7 @@ AudioMator/
 │   ├── Domain/                    Models and business rules
 │   ├── Features/                  Native UI, view models, feature stores
 │   ├── Infrastructure/            Concrete integrations and adapters
-│   ├── Resources/Licenses/        Bundled AGPL, LGPL, MPL, MIT and Boost texts
+│   ├── Resources/Licenses/        Bundled AGPL, LGPL, MPL, MIT, Boost and Sparkle texts
 │   ├── Assets.xcassets/
 │   ├── AppIcon.icon/
 │   ├── Localizable.xcstrings
@@ -23,7 +23,7 @@ AudioMator/
 ├── Docs/                          Documentation set, including Docs/Images
 ├── Tests/AudioMatorCoreLogicTests SwiftPM Foundation-only fast tests
 ├── scripts/                       Build, validation, evidence and bridge smoke helpers
-├── .github/workflows/             Validation CI workflow
+├── .github/workflows/             Validation and manual release workflows
 ├── Package.swift                  SwiftPM fast-test manifest
 ├── README.md, CONTRIBUTING.md, SECURITY.md, AGENTS.md, LICENSE
 ```
@@ -32,8 +32,9 @@ AudioMator/
 
 Application entry, lifecycle, commands, and notifications.
 
-- `AudioMatorApp.swift` — `@main`, composition root, scenes (`WindowGroup`, Settings, Metadata Field Guide, Online Metadata, Filename & Metadata, Metadata Editor), commands.
-- `AppDelegate.swift` — first-launch window centering and terminate-on-last-window.
+- `AudioMatorApp.swift` — `@main`, composition root, scenes (`WindowGroup`, AudioMator Help, Settings, Metadata Field Guide, Online Metadata, Filename & Metadata, Metadata Editor), commands, `SparkleUpdateController` and termination-guard wiring.
+- `AppDelegate.swift` — first-launch window centering, terminate-on-last-window, and `applicationShouldTerminate` quit guard with inactive-only alert activation.
+- `AppTerminationGuard.swift` — blocks quit or update restart during active mutations and confirms unsaved Inspector or Metadata Editor drafts.
 - `AudioMatorTestHost.swift` — isolated preferences and startup behavior when running as the test host.
 - `AppNotifications.swift` — cross-window notification names.
 - `Commands/` — app info, edit/toolbar commands, view layout commands.
@@ -113,8 +114,8 @@ Concrete integrations and adapters.
 
 Target configuration inputs that must stay outside the synchronized source root:
 
-- `Info.plist` — bundle fields, version references, category, copyright.
-- `AudioMator.entitlements` — sandbox, user-selected read/write, network client.
+- `Info.plist` — bundle fields, version references, category, copyright, and Sparkle manual-update and signature-verification keys.
+- `AudioMator.entitlements` — sandbox, user-selected read/write, network client, and Sparkle installer Mach lookup exceptions.
 
 ## `AudioMatorTests`
 

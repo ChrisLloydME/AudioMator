@@ -87,7 +87,7 @@ The MIT License requires the copyright and permission notice to accompany copies
   - portable C implementation of Ed25519 (Copyright (c) 2015 Orson Peters) — zlib License,
   - `SUSignatureVerifier.m` (Copyright (c) 2011 Mark Hamlin) — BSD 2-Clause License.
 - **Usage in this repository**: Swift Package Manager dependency bundled as `AudioMator.app/Contents/Frameworks/Sparkle.framework` for user-initiated software update checks, signed appcast/archive verification, download, and installation.
-- **App bundle resource**: `Sparkle-LICENSE.txt` (copied from `AudioMator/Resources/Licenses/Sparkle-LICENSE.txt` in normal Xcode builds and also written from the Sparkle artifact by `scripts/package-sparkle-update.py`).
+- **App bundle resource**: `Sparkle-LICENSE.txt` (copied from `AudioMator/Resources/Licenses/Sparkle-LICENSE.txt` in normal Xcode builds and verified byte-for-byte against the Sparkle distribution's `LICENSE` by `scripts/package-sparkle-update.py`).
 
 Retain the complete upstream Sparkle `LICENSE` file (both the MIT notice and the external notices section) in every distributed app bundle.
 

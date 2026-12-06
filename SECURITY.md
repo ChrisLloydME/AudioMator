@@ -14,7 +14,7 @@ Include:
 - macOS version,
 - a description of the issue and its impact,
 - minimal reproduction steps,
-- whether the issue is in AudioMator, the `TagLibAudioMetadata` package, or a third-party service,
+- whether the issue is in AudioMator, an external package (`TagLibAudioMetadata` or `Sparkle`), or a third-party service,
 - any suggested fix or mitigation.
 
 You should receive an acknowledgment. There is no bug bounty program and no guaranteed response time.
@@ -36,7 +36,7 @@ In scope:
 
 Out of scope for this repository:
 
-- vulnerabilities in macOS, WebKit, TagLib, or `TagLibAudioMetadata` themselves; report those upstream (AudioMator can coordinate a mitigation),
+- vulnerabilities in macOS, WebKit, TagLib, `TagLibAudioMetadata`, or `Sparkle` themselves; report those upstream (AudioMator can coordinate a mitigation),
 - issues requiring an already-compromised Mac or administrator access,
 - service availability or rate limits,
 - social engineering.
@@ -51,7 +51,7 @@ AudioMator:
 - has no telemetry, analytics, or crash reporting,
 - does not store credentials or API tokens,
 - serializes file mutations and uses the dependency's expected-version commit guard,
-- does not automatically install updates.
+- does not automatically check for or install updates (packaged releases use Sparkle to check, verify, download, and install signed updates only after explicit user action and confirmation).
 
 Known limitations and unverified areas are documented in [Security and Data Integrity](Docs/Security/SECURITY_AND_DATA_INTEGRITY.md). Do not assume a protection that is listed as recommended or unverified.
 

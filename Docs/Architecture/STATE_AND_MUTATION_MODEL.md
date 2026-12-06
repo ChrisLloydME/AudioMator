@@ -153,6 +153,7 @@ Metadata batches commit file by file, so partial success is a valid outcome. Bat
 - Waiters are granted in a way that avoids starvation: a later waiter is granted only if it conflicts with neither active work nor an older blocked waiter.
 - Cancellation while waiting removes the waiter and throws `CancellationError`; the mutation must not run later.
 - Cancellation after acquisition is checked before irreversible work starts.
+- Termination coordination: `AppTerminationGuard` calls `beginTerminationIfIdle()` during quit or Sparkle restart requests, succeeding only when no operation is active (`activeOperations == 0`). Once terminating, new `withExclusiveAccess` calls throw `CancellationError`; declining a dirty-quit confirmation or observing busy state calls `cancelTermination()` to restore write availability.
 
 Operations that use the coordinator include semantic metadata writes, raw metadata writes, erase-all, track renumbering, rename transactions, explicit rename-journal restores/acknowledgements, and selected file reloads.
 
@@ -169,6 +170,7 @@ Startup restores authorized folders, loads manifest records read-only, installs 
 | Cancelled while waiting for reservation | Operation never executes; reported as cancelled |
 | LRCLIB session ended (close, Back, reseed) | Store invalidates the generation and cancels the operation; pending permits are revoked, unstarted files are recorded cancelled once, and an admitted commit completes and reports its real outcome |
 | Cancelled after reservation, before write | Write is not attempted; reservation released |
+| Application quit or update restart requested | Active model/store work or coordinator operations block exit with a notice; dirty Inspector or Metadata Editor drafts require discard confirmation (**Keep Editing** calls `cancelTermination()`); approved quits keep `isTerminating` set so late `withExclusiveAccess` reservations throw `CancellationError` |
 | Write fails | Snapshot and draft remain unchanged; failure reported |
 | Write succeeds, reload succeeds | New snapshot published; draft synchronized when appropriate |
 | Write succeeds, reload times out or fails | Persisted-with-warning; no fabricated snapshot; user can reload |

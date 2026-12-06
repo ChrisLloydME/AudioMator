@@ -238,7 +238,7 @@ Audio files themselves are not copied into app storage.
 - All app requests use `URLSession.shared`; there is no custom session configuration, proxy, cookie, cache, or certificate pinning.
 - MusicBrainz, iTunes, and LRCLIB requests use a 15-second timeout.
 - GitHub release-note requests set no explicit timeout. Sparkle handles its own feed and download requests.
-- No API keys, tokens, or Keychain usage.
+- No API keys, tokens, or Keychain usage by app network requests (release packaging uses the maintainer's login Keychain or stdin signing key).
 - No ATS exceptions.
 - No privacy manifest (`PrivacyInfo.xcprivacy`).
 

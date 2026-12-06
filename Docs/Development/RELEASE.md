@@ -16,7 +16,7 @@ This document describes the repository's release gate and the maintainer steps f
 | GitHub Release draft and asset upload | The manual `Draft macOS Release` workflow uploads the verified ZIP and appcast |
 | Git tag creation | GitHub creates the new tag for the draft's target commit when the draft is published. The local packaging path uses a maintainer-created tag |
 | In-app update installation | Sparkle checks and installs on user request in a packaged release |
-| Changelog generation | **Not implemented** |
+| Changelog generation | No `CHANGELOG.md`; `Draft macOS Release` passes `--generate-notes` to seed GitHub Release draft notes for maintainer review |
 | Version bump automation | **Not implemented** |
 
 The `Validation` workflow uploads test logs and `.xcresult` evidence. The separate `Draft macOS Release` workflow prepares a draft on manual request. Both workflows use `bash scripts/validate-release.sh` for acceptance. A failing mapping regression blocks release even when unrelated tests pass. See [the metadata test contract](METADATA_TEST_STRATEGY.md).
@@ -71,7 +71,7 @@ Replace the example feed URL with the real endpoint. Pass the unsigned Release a
 
 Use `--keychain-account` for Keychain or `--key-file` for an export path. With `--key-file -`, the script reads the private key from stdin once before starting any external command, isolates non-signing child processes with `DEVNULL` stdin, and passes key bytes only to 32-byte seed public-key derivation and Sparkle signing/verification. It emits `AudioMator.<build>.zip` and `appcast.xml` after verifying both signatures. Optional `--release-notes` accepts HTML to embed in the signed feed. Publish the appcast byte for byte. Editing it invalidates the signature.
 
-The app is ad-hoc signed with App Sandbox and Hardened Runtime. The packager adds Sparkle's installer Mach lookup names and disables Library Validation only for the ad-hoc app, whose embedded frameworks lack a Team ID. Sparkle requires valid signatures for both the feed and the archive. GitHub publication and Apple notarization are separate maintainer operations. macOS may ask the user to authorize opening a first installation of the ad-hoc release.
+The app is ad-hoc signed with App Sandbox and Hardened Runtime. The packager signs Sparkle's `Installer.xpc`, `Downloader.xpc` (preserving entitlements), `Autoupdate`, `Updater.app`, and embedded frameworks before signing the app, expands `$(PRODUCT_BUNDLE_IDENTIFIER)` in Sparkle's Mach lookup entitlements from `Config/AudioMator.entitlements`, and adds `com.apple.security.cs.disable-library-validation` only to the ad-hoc app whose embedded frameworks lack a Team ID. Sparkle requires valid signatures for both the feed and the archive. GitHub publication and Apple notarization are separate maintainer operations. macOS may ask the user to authorize opening a first installation of the ad-hoc release.
 
 ### Staged update checks
 
@@ -104,7 +104,7 @@ There is no automated compatibility matrix for older macOS versions or prereleas
 
 ## Release Notes and Changelog
 
-There is no `CHANGELOG.md` and no release-note generation. The app displays GitHub release notes fetched from the Releases API (drafts filtered, prereleases included, first 50 releases requested).
+There is no `CHANGELOG.md`. The `Draft macOS Release` workflow seeds the GitHub Release draft with `gh release create --generate-notes` (it does not generate `<description>` HTML inside `appcast.xml`, though `scripts/package-sparkle-update.py` accepts optional `--release-notes` HTML for local packaging). Review and edit the draft notes before publishing; the app displays GitHub release notes fetched from the Releases API (drafts filtered, prereleases included, first 50 releases requested).
 
 For each release, write notes that state:
 
@@ -117,9 +117,9 @@ For each release, write notes that state:
 
 ## Dependency Updates
 
-`TagLibAudioMetadata` is pinned to an exact version in both `project.pbxproj` and `AudioMator.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved`.
+Both `TagLibAudioMetadata` and `Sparkle` are pinned to exact versions in `project.pbxproj` and `AudioMator.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved`.
 
-Update procedure:
+`TagLibAudioMetadata` update procedure:
 
 1. Change the exact version requirement in the Xcode project.
 2. Resolve packages and confirm the `Package.resolved` version and revision.
@@ -130,6 +130,15 @@ Update procedure:
 7. Confirm the TagLib version reported by the embedded `TagLibAudioMetadataTagLib.framework` and update `AudioMator/Core/Legal/LicenseDisclosure.swift` if it changed.
 8. Replace the bundled TagLib, utfcpp, or TagLibAudioMetadata license texts if the new package ships different upstream texts.
 9. Record the dependency change in release notes.
+
+`Sparkle` update procedure:
+
+1. Change the exact version requirement in `project.pbxproj` and confirm `Package.resolved`.
+2. Sync `AudioMator/Resources/Licenses/Sparkle-LICENSE.txt` with the new Sparkle distribution's `LICENSE`, and update `AudioMator/Core/Legal/LicenseDisclosure.swift` (and `LicenseDisclosureTests.swift` if notices or version markers changed).
+3. Review `scripts/validate-macos-artifact.sh`, `scripts/package-sparkle-update.py`, `Config/Info.plist`, and `Config/AudioMator.entitlements` for changed helper binaries, XPC services, plist keys, or `UserDefaults`/`Caches` persistence behavior.
+4. Update [Configuration](../Reference/CONFIGURATION.md), [Build](BUILD.md), [Acknowledgements and Privacy](../ACKNOWLEDGEMENTS_AND_PRIVACY.md), [Third-Party Notices](../THIRD_PARTY_NOTICES.md), [Security and Data Integrity](../Security/SECURITY_AND_DATA_INTEGRITY.md), `AGENTS.md`, `README.md`, and this page.
+5. Run `bash scripts/validate-release.sh` (including `LicenseDisclosureTests` and `scripts/tests/test_package_sparkle_update.py`) and complete [staged update checks](#staged-update-checks).
+6. Record the dependency change in release notes.
 
 There is no Dependabot/Renovate configuration and no automated dependency update.
 
@@ -149,7 +158,7 @@ The app's own AGPL-3.0 source is public at <https://github.com/ChrisLloydME/Audi
 
 ## Rollback and Recovery
 
-- If a bad build is listed in the update feed, remove it from the appcast, sign the new appcast and publish it. Prepare a corrected build with a higher build number for users who already installed it.
+- If a bad build is listed in the update feed, update or remove its `appcast.xml` (on GitHub Releases using `/releases/latest/download/appcast.xml`, revert the `latest` release to the previous known-good release or publish a higher-build fix). For custom feeds, remove the bad entry, re-sign the appcast, and publish it. Prepare a corrected build with a higher build number and unused tag for users who already installed it.
 - Keep the previous release artifact available for users who need to reinstall.
 - Users confirm each installation.
 

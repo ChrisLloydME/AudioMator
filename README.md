@@ -151,8 +151,8 @@ AudioMator/            App source
   App/                 Entry points, commands, notifications
   Core/                Shared Foundation/system support
   Domain/              Metadata, rename, exchange, renumber rules
-  Features/            Native UI and feature view models
-  Infrastructure/      TagLib adapter, file system, providers, updates
+  Features/            Native UI, feature view models, update controller
+  Infrastructure/      TagLib adapter, file system, providers, release notes
 AudioMatorTests/       App-hosted tests and fixtures
 Config/                Info.plist and entitlements
 Docs/                  Documentation and images

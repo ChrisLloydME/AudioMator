@@ -170,13 +170,13 @@ They are regression sensors for algorithmic blowups, not benchmarks for a specif
 The `.github/workflows/core-logic.yml` workflow runs Validation.
 
 - Triggers: pull requests and pushes to `main`.
+- Concurrency: scoped per pull request or ref; superseded pull-request runs are cancelled automatically while `main` pushes run to completion.
 - Runner label: `xcode-27`; `DEVELOPER_DIR` points at `/Applications/Xcode.app/Contents/Developer`.
-- `swift-test`: 15-minute timeout, runs `swift test`.
-- `xcode-test`: 45-minute timeout, runs `bash scripts/validate-release.sh`.
-- The gate disables signing, records evidence under `.deriveddata-codex/Validation/`, and uploads that directory with `actions/upload-artifact` even when the gate fails.
-- Workflow permissions are read-only.
+- `xcode-test`: 45-minute timeout. On `pull_request`, it runs `bash scripts/validate-release.sh --tests-only` (docs, policy, core tests, and the complete serial Debug app-hosted suite, skipping the Release `clean build` and artifact check). On `push` to `main`, it runs the full `bash scripts/validate-release.sh` release gate.
+- The gate disables signing, records evidence under `.deriveddata-codex/Validation/`, and uploads that directory with `actions/upload-artifact` (14-day retention) even when the gate fails.
+- Workflow permissions are read-only, with pinned action commits and `persist-credentials: false` on checkout.
 
-The `xcode-27` runner provision is external to the repository. The Validation workflow uses no test sharding, live-service tests, or signing secret. The [manual draft workflow](RELEASE.md#draft-macos-release-in-github-actions) runs the same release gate before signing.
+The `xcode-27` runner provision is external to the repository. The Validation workflow uses no test sharding, live-service tests, or signing secret. The [manual draft workflow](RELEASE.md#draft-macos-release-in-github-actions) runs the full release gate before signing.
 
 The XCTest host does not start Sparkle. Tests cover the configuration checks and termination policy, including draft cancellation, mutation admission during quit, and inactive-only activation before termination alerts. Python tests cover the release tag preflight, artifact rejection of LLVM coverage/profile sections, dSYM mismatch rejection before signing, stdin isolation from non-signing subprocesses, 32-byte seed public-key derivation, Keychain/file/stdin signing modes, required update settings, and appcast generation. See [Staged update checks](RELEASE.md#staged-update-checks) for the signed ZIP installation, relaunch, Dock/background quit activation, and sandbox access checks.
 

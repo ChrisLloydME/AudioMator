@@ -180,11 +180,10 @@ env:
 ```
 
 - Triggers: pull requests and pushes to `main`.
+- Concurrency: grouped by workflow and pull-request number or ref; `cancel-in-progress` is enabled only for `pull_request` runs.
 - Runner label: `xcode-27`.
-- Both jobs first run `xcodebuild -version` and `swift --version` as a toolchain check.
-- `swift-test` timeout: 15 minutes; runs `swift test`.
-- `xcode-test` timeout: 45 minutes; runs `bash scripts/validate-release.sh`.
-- The release gate disables signing, records evidence under `.deriveddata-codex/Validation/`, and uploads that directory with `actions/upload-artifact` on success or failure.
+- Single `xcode-test` job (45-minute timeout): checks out with pinned `actions/checkout` and `persist-credentials: false`, runs `xcodebuild -version` and `swift --version`, then runs `bash scripts/validate-release.sh --tests-only` on `pull_request` or full `bash scripts/validate-release.sh` on `push` to `main`.
+- The gate disables signing, records evidence under `.deriveddata-codex/Validation/`, and uploads that directory with pinned `actions/upload-artifact` (14-day retention) on success or failure.
 - The workflow has read-only repository permissions and no release job.
 
 `.github/workflows/release.yml` (`Draft macOS Release`) uses `workflow_dispatch` on the default branch and takes the expected release tag and an optional `upload_dsym` flag (default `false`). It runs a single `draft` job in the protected `release` Environment on `xcode-27` with `contents: write`, stages packaged outputs and any optional dSYM archive in a per-run-attempt directory under `RUNNER_TEMP` (passing a non-existent subdirectory to the packager), streams the `SPARKLE_PRIVATE_KEY` Environment secret only into the packaging step, uploads the signed ZIP and appcast directly to the draft, and cleans up its staging directory with `always()` after verifying the path scope. See [Release Engineering](../Development/RELEASE.md#draft-macos-release-in-github-actions).

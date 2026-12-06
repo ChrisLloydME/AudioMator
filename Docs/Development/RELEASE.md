@@ -19,7 +19,7 @@ This document describes the repository's release gate and the maintainer steps f
 | Changelog generation | No `CHANGELOG.md`; `Draft macOS Release` passes `--generate-notes` to seed GitHub Release draft notes for maintainer review |
 | Version bump automation | **Not implemented** |
 
-The `Validation` workflow uploads test logs and `.xcresult` evidence. The separate `Draft macOS Release` workflow prepares a draft on manual request. Both workflows use `bash scripts/validate-release.sh` for acceptance. A failing mapping regression blocks release even when unrelated tests pass. See [the metadata test contract](METADATA_TEST_STRATEGY.md).
+The `Validation` workflow runs `bash scripts/validate-release.sh --tests-only` on pull requests and the full `bash scripts/validate-release.sh` gate on `main` pushes, uploading test logs and `.xcresult` evidence. The separate `Draft macOS Release` workflow prepares a draft on manual request and runs the full `bash scripts/validate-release.sh` gate before signing. A failing mapping regression blocks release even when unrelated tests pass. See [the metadata test contract](METADATA_TEST_STRATEGY.md).
 
 ## Versioning
 
@@ -87,11 +87,11 @@ Use two increasing Release builds, signed with the same staging key and configur
 
 `.github/workflows/core-logic.yml` (`Validation`):
 
-- runs `swift test` (15-minute timeout),
-- runs `bash scripts/validate-release.sh` (45-minute timeout), which includes the docs check, the complete serial app-hosted suite, the clean unsigned Release build, and `scripts/validate-macos-artifact.sh`,
-- uploads `.deriveddata-codex/Validation/` evidence with `actions/upload-artifact`, including on failure.
+- cancels superseded `pull_request` runs via workflow concurrency while allowing `main` pushes to run to completion,
+- runs a single `xcode-test` job (45-minute timeout): `bash scripts/validate-release.sh --tests-only` on `pull_request` (docs, policy, core tests, and the complete serial Debug app-hosted suite), and the full `bash scripts/validate-release.sh` gate on `push` to `main` (adding the clean unsigned Release build and `scripts/validate-macos-artifact.sh`),
+- uploads `.deriveddata-codex/Validation/` evidence with `actions/upload-artifact` (14-day retention), including on failure.
 
-Validation has read-only repository permissions and no signing secrets. The [manual draft workflow](#draft-macos-release-in-github-actions) runs the same gate in a single `draft` job protected by the `release` Environment. That job uses `contents: write` to upload the signed ZIP and appcast directly to the draft, stages outputs in a per-run-attempt directory under `RUNNER_TEMP`, and cleans up that directory with `always()` after verifying the path scope. Checkout is pinned to a commit and does not persist credentials. Only the signing step receives the private key, and the workflow streams it to the packager without writing an export to disk.
+Validation has read-only repository permissions, pinned action commits without persisted checkout credentials, and no signing secrets. The [manual draft workflow](#draft-macos-release-in-github-actions) runs the full release gate in a single `draft` job protected by the `release` Environment. That job uses `contents: write` to upload the signed ZIP and appcast directly to the draft, stages outputs in a per-run-attempt directory under `RUNNER_TEMP`, and cleans up that directory with `always()` after verifying the path scope. Checkout is pinned to a commit and does not persist credentials. Only the signing step receives the private key, and the workflow streams it to the packager without writing an export to disk.
 
 ## Compatibility Checks
 

@@ -9,44 +9,41 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 env:
   DEVELOPER_DIR: /Applications/Xcode.app/Contents/Developer
 
 jobs:
-  swift-test:
-    runs-on: xcode-27
-    timeout-minutes: 15
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v4
-
-      - name: Verify toolchain
-        run: |
-          xcodebuild -version
-          swift --version
-
-      - name: Run core logic tests
-        run: swift test
-
   xcode-test:
     runs-on: xcode-27
     timeout-minutes: 45
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
 
       - name: Verify toolchain
         run: |
           xcodebuild -version
           swift --version
 
-      - name: Run release gate
+      - name: Run test gate (pull request)
+        if: github.event_name == 'pull_request'
+        run: bash scripts/validate-release.sh --tests-only
+
+      - name: Run full release gate (main)
+        if: github.event_name != 'pull_request'
         run: bash scripts/validate-release.sh
 
       - name: Preserve validation evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: validation-evidence
           path: .deriveddata-codex/Validation/
           if-no-files-found: warn
+          retention-days: 14

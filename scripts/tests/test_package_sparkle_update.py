@@ -313,3 +313,84 @@ esac
                         env=environment | overrides, capture_output=True,
                     )
                     self.assertEqual(result.returncode == 0, allowed, result.stderr.decode())
+
+    def test_artifact_validator_rejects_llvm_coverage_sections(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            app = root / "AudioMator.app"
+            info = plistlib.loads((ROOT / "Config/Info.plist").read_bytes())
+            info.update(
+                CFBundleExecutable="AudioMator",
+                CFBundleIdentifier="com.LloydME.AudioMator",
+                LSMinimumSystemVersion="15.0",
+            )
+            (app / "Contents").mkdir(parents=True)
+            (app / "Contents/Info.plist").write_bytes(plistlib.dumps(info))
+
+            binaries = (
+                "Contents/MacOS/AudioMator",
+                "Contents/Frameworks/TagLibAudioMetadataTagLib.framework/TagLibAudioMetadataTagLib",
+                "Contents/Frameworks/Sparkle.framework/Sparkle",
+                "Contents/Frameworks/Sparkle.framework/Versions/Current/Autoupdate",
+                "Contents/Frameworks/Sparkle.framework/Versions/Current/Updater.app/Contents/MacOS/Updater",
+                "Contents/Frameworks/Sparkle.framework/Versions/Current/XPCServices/Installer.xpc/Contents/MacOS/Installer",
+            )
+            for rel in binaries:
+                path = app / rel
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(b"fake-mach-o")
+
+            licenses = (
+                "AudioMator-AGPL-3.0.txt",
+                "TagLib-LGPL-2.1.txt",
+                "TagLib-MPL-1.1.txt",
+                "TagLibAudioMetadata-MIT.txt",
+                "utfcpp-Boost-1.0.txt",
+                "Sparkle-LICENSE.txt",
+            )
+            for name in licenses:
+                path = app / "Contents/Resources" / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text("license\n", encoding="utf-8")
+
+            fake_bin = root / "fake-bin"
+            fake_bin.mkdir()
+
+            def write_tool(name, body):
+                tool = fake_bin / name
+                tool.write_text(body, encoding="utf-8")
+                tool.chmod(0o700)
+
+            write_tool("file", f"""#!{sys.executable}
+import pathlib, sys
+p = pathlib.Path(sys.argv[-1])
+print("Mach-O universal binary with 2 architectures" if p.read_bytes() == b"fake-mach-o" else "ASCII text")
+""")
+            write_tool("lipo", "#!/bin/bash\necho 'x86_64 arm64'\n")
+            write_tool("vtool", "#!/bin/bash\nprintf 'platform MACOS\\nminos 15.0\\n'\n")
+            write_tool("otool", f"""#!{sys.executable}
+import os, sys
+if sys.argv[1:4] != ["-arch", "all", "-l"]:
+    sys.exit("expected otool -arch all -l")
+section = os.environ.get("FAKE_COVERAGE_SECTION", "")
+if section and sys.argv[-1].endswith("/Contents/MacOS/AudioMator"):
+    print(f"  sectname {{section}}")
+else:
+    print("  sectname __text")
+""")
+
+            env = os.environ | {"PATH": f"{fake_bin}:{os.environ['PATH']}"}
+            clean = subprocess.run(
+                ["bash", str(ROOT / "scripts/validate-macos-artifact.sh"), str(app), "15.0"],
+                env=env, capture_output=True, text=True,
+            )
+            self.assertEqual(clean.returncode, 0, clean.stderr)
+
+            for section in ("__llvm_covmap", "__llvm_covfun", "__llvm_prf_data", "__llvm_prf_cnts"):
+                with self.subTest(section=section):
+                    bad = subprocess.run(
+                        ["bash", str(ROOT / "scripts/validate-macos-artifact.sh"), str(app), "15.0"],
+                        env=env | {"FAKE_COVERAGE_SECTION": section}, capture_output=True, text=True,
+                    )
+                    self.assertNotEqual(bad.returncode, 0)
+                    self.assertIn(section, bad.stderr)

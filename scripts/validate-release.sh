@@ -93,7 +93,8 @@ if [[ "$TESTS_ONLY" == 1 ]]; then
 fi
 run_check release xcodebuild "${XCODE_INPUT[@]}" -scheme AudioMator \
     -configuration Release -destination 'generic/platform=macOS' \
-    -derivedDataPath .deriveddata-codex CODE_SIGNING_ALLOWED=NO clean build
+    -derivedDataPath .deriveddata-codex CODE_SIGNING_ALLOWED=NO \
+    CLANG_COVERAGE_MAPPING=NO clean build
 run_check artifact bash scripts/validate-macos-artifact.sh \
     .deriveddata-codex/Build/Products/Release/AudioMator.app 15.0
 echo "Build/test gate passed ($PACKAGE_SOURCE); interactive UI acceptance remains manual. Evidence: $VALIDATION_DIR"

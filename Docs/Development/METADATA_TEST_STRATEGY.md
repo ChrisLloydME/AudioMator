@@ -26,7 +26,7 @@ This is not a claim of the full field × format × tag-version product. AIFF bey
 
 Run `bash scripts/validate-release.sh` with stable Xcode at `/Applications/Xcode.app`. The gate checks documentation links, runs policy tests, and verifies the complete core and serial app-hosted test inventories. The standard lane uses the committed package lock. The gate then builds unsigned Release from clean build products and checks the bundle identifier, universal app, TagLib, and Sparkle binaries, macOS Mach-O platform and deployment versions, and six non-empty license files. A failed phase stops validation. Evidence under `.deriveddata-codex/Validation/` includes logs, the `.xcresult`, and machine-readable test results. See [Testing](TESTING.md#release-gate-evidence) for the exact execution requirements.
 
-CI invokes the same gate and uploads its evidence even on failure. Uploads contain test evidence, not a distributable release. Maintainer UI acceptance, signing, notarization and publication remain separate.
+CI runs `bash scripts/validate-release.sh --tests-only` on pull requests and the full gate on `main` pushes and `Draft macOS Release`, uploading `.deriveddata-codex/Validation/` evidence even on failure. Uploads contain test evidence, not a distributable release. Maintainer UI acceptance, signing, notarization and publication remain separate.
 
 A red regression that reproduces a dependency bug blocks release. Report the API, observed/expected behavior, minimal app reproduction and proposed package regression; do not patch a sibling checkout or silently substitute raw writes.
 

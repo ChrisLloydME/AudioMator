@@ -160,7 +160,7 @@ version = 2.10.1
 `AudioMator.xcscheme`:
 
 - Build action includes the app for running, testing, profiling, archiving, and analyzing.
-- Test action uses Debug, includes `AudioMatorTests`, and sets `parallelizable = "NO"`.
+- Test action uses Debug, includes `AudioMatorTests`, sets `parallelizable = "NO"`, and sets `shouldAutocreateTestPlan = "YES"`. In Xcode 27, the autocreated test plan enables code coverage for scheme `build` and `test` actions (while `archive` omits it); Release `xcodebuild ... build` invocations (`scripts/validate-release.sh` and [Build](../Development/BUILD.md#release-build-unsigned)) pass `CLANG_COVERAGE_MAPPING=NO` on the command line so Release artifacts exclude coverage instrumentation across the app and SwiftPM package targets while test builds retain coverage.
 - Launch action uses Debug.
 - Profile action uses Release.
 - Analyze action uses Debug.
@@ -180,11 +180,10 @@ env:
 ```
 
 - Triggers: pull requests and pushes to `main`.
+- Concurrency: grouped by workflow and pull-request number or ref; `cancel-in-progress` is enabled only for `pull_request` runs.
 - Runner label: `xcode-27`.
-- Both jobs first run `xcodebuild -version` and `swift --version` as a toolchain check.
-- `swift-test` timeout: 15 minutes; runs `swift test`.
-- `xcode-test` timeout: 45 minutes; runs `bash scripts/validate-release.sh`.
-- The release gate disables signing, records evidence under `.deriveddata-codex/Validation/`, and uploads that directory with `actions/upload-artifact` on success or failure.
+- Single `xcode-test` job (45-minute timeout): checks out with pinned `actions/checkout` and `persist-credentials: false`, runs `xcodebuild -version` and `swift --version`, then runs `bash scripts/validate-release.sh --tests-only` on `pull_request` or full `bash scripts/validate-release.sh` on `push` to `main`.
+- The gate disables signing, records evidence under `.deriveddata-codex/Validation/`, and uploads that directory with pinned `actions/upload-artifact` (14-day retention) on success or failure.
 - The workflow has read-only repository permissions and no release job.
 
 `.github/workflows/release.yml` (`Draft macOS Release`) uses `workflow_dispatch` on the default branch and takes the expected release tag and an optional `upload_dsym` flag (default `false`). It runs a single `draft` job in the protected `release` Environment on `xcode-27` with `contents: write`, stages packaged outputs and any optional dSYM archive in a per-run-attempt directory under `RUNNER_TEMP` (passing a non-existent subdirectory to the packager), streams the `SPARKLE_PRIVATE_KEY` Environment secret only into the packaging step, uploads the signed ZIP and appcast directly to the draft, and cleans up its staging directory with `always()` after verifying the path scope. See [Release Engineering](../Development/RELEASE.md#draft-macos-release-in-github-actions).

@@ -10,7 +10,7 @@ This document describes the repository's release gate and the maintainer steps f
 | Unsigned Debug/Release build | Implemented; `scripts/validate-release.sh` builds unsigned Release |
 | Unsigned Xcode Archive | Not part of the current gate; last recorded with published 0.8.0 ([historical evidence](../Engineering/HISTORY/TAGLIB_080_RELEASE_READINESS_2026-11-16.md#unsigned-archive)) |
 | Unsigned app-hosted test run in CI | Implemented |
-| Release artifact validation | Checks bundle ID, deployment versions, Mach-O platforms, key universal binaries, and bundled licenses |
+| Release artifact validation | Checks bundle ID, deployment versions, Mach-O platforms, key universal binaries, absence of LLVM coverage/profile sections, and bundled licenses |
 | Sparkle ZIP and appcast | `scripts/package-sparkle-update.py` checks the matching dSYM, strips the app executable, and creates and verifies the ad-hoc signed app, EdDSA-signed ZIP and signed feed |
 | Developer ID signing, notarization, DMG/PKG packaging | **Not automated** |
 | GitHub Release draft and asset upload | The manual `Draft macOS Release` workflow uploads the verified ZIP and appcast |
@@ -19,7 +19,7 @@ This document describes the repository's release gate and the maintainer steps f
 | Changelog generation | No `CHANGELOG.md`; `Draft macOS Release` passes `--generate-notes` to seed GitHub Release draft notes for maintainer review |
 | Version bump automation | **Not implemented** |
 
-The `Validation` workflow uploads test logs and `.xcresult` evidence. The separate `Draft macOS Release` workflow prepares a draft on manual request. Both workflows use `bash scripts/validate-release.sh` for acceptance. A failing mapping regression blocks release even when unrelated tests pass. See [the metadata test contract](METADATA_TEST_STRATEGY.md).
+The `Validation` workflow runs `bash scripts/validate-release.sh --tests-only` on pull requests and the full `bash scripts/validate-release.sh` gate on `main` pushes, uploading test logs and `.xcresult` evidence. The separate `Draft macOS Release` workflow prepares a draft on manual request and runs the full `bash scripts/validate-release.sh` gate before signing. A failing mapping regression blocks release even when unrelated tests pass. See [the metadata test contract](METADATA_TEST_STRATEGY.md).
 
 ## Versioning
 
@@ -87,16 +87,16 @@ Use two increasing Release builds, signed with the same staging key and configur
 
 `.github/workflows/core-logic.yml` (`Validation`):
 
-- runs `swift test` (15-minute timeout),
-- runs `bash scripts/validate-release.sh` (45-minute timeout), which includes the docs check, the complete serial app-hosted suite, the clean unsigned Release build, and `scripts/validate-macos-artifact.sh`,
-- uploads `.deriveddata-codex/Validation/` evidence with `actions/upload-artifact`, including on failure.
+- cancels superseded `pull_request` runs via workflow concurrency while allowing `main` pushes to run to completion,
+- runs a single `xcode-test` job (45-minute timeout): `bash scripts/validate-release.sh --tests-only` on `pull_request` (docs, policy, core tests, and the complete serial Debug app-hosted suite), and the full `bash scripts/validate-release.sh` gate on `push` to `main` (adding the clean unsigned Release build and `scripts/validate-macos-artifact.sh`),
+- uploads `.deriveddata-codex/Validation/` evidence with `actions/upload-artifact` (14-day retention), including on failure.
 
-Validation has read-only repository permissions and no signing secrets. The [manual draft workflow](#draft-macos-release-in-github-actions) runs the same gate in a single `draft` job protected by the `release` Environment. That job uses `contents: write` to upload the signed ZIP and appcast directly to the draft, stages outputs in a per-run-attempt directory under `RUNNER_TEMP`, and cleans up that directory with `always()` after verifying the path scope. Checkout is pinned to a commit and does not persist credentials. Only the signing step receives the private key, and the workflow streams it to the packager without writing an export to disk.
+Validation has read-only repository permissions, pinned action commits without persisted checkout credentials, and no signing secrets. The [manual draft workflow](#draft-macos-release-in-github-actions) runs the full release gate in a single `draft` job protected by the `release` Environment. That job uses `contents: write` to upload the signed ZIP and appcast directly to the draft, stages outputs in a per-run-attempt directory under `RUNNER_TEMP`, and cleans up that directory with `always()` after verifying the path scope. Checkout is pinned to a commit and does not persist credentials. Only the signing step receives the private key, and the workflow streams it to the packager without writing an export to disk.
 
 ## Compatibility Checks
 
 - Deployment target: macOS 15.0. The validation script enforces that the bundle's `LSMinimumSystemVersion` equals 15.0 and that no Mach-O in the bundle declares a higher minimum.
-- Architecture: the validator requires `arm64` and `x86_64` in the app, TagLib, Sparkle, Installer XPC, Autoupdate and Updater.app. Every embedded Mach-O must target macOS.
+- Architecture: the validator requires `arm64` and `x86_64` in the app, TagLib, Sparkle, Installer XPC, Autoupdate and Updater.app. Every embedded Mach-O must target macOS, and every Mach-O slice under `Contents` must be free of LLVM coverage/profile instrumentation sections (`__llvm_cov*`, `__llvm_prf_*`).
 - Package: exact `TagLibAudioMetadata` 0.8.4 pin (revision `ff49c1f89afa7cac13b6b6017d3b1744e060992a`) and `Sparkle` 2.10.1 pin (revision `ab7d71291238df6e0492143b120c9b696a35f603`). A dependency update requires a full test pass, format smoke tests, and privacy/notice review.
 - Swift: Xcode 27.2 stable toolchain; Swift 5 language mode with complete strict concurrency.
 

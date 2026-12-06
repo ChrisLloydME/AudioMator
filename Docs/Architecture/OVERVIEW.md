@@ -75,7 +75,7 @@ The allowed dependency direction and its documented exceptions are in [Dependenc
 
 1. Creates one `TagLibAudioMetadataPipeline` and one `SaveIssueLogStore`.
 2. Injects the pipeline, log store, bookmark stores, and preferences into `AudioViewModel`.
-3. Creates `SharedState`, the provider browser and activation stores, `MetadataFilenameToolStore`, and a `MetadataEditorStore` bound to the same pipeline. It also owns a single `SparkleUpdateController` shared by the app menu and Settings.
+3. Creates `SharedState`, the provider browser and activation stores, `MetadataFilenameToolStore`, and a `MetadataEditorStore` bound to the same pipeline. It owns the `SparkleUpdateController` shared by the app menu and Settings, and connects the app delegate's quit guard to draft state and the mutation coordinator.
 4. Declares six scenes:
    - the main `WindowGroup` (`ContentView`), default 1,360 × 760 points,
    - the Metadata Field Guide `Window` (`MetadataFieldGuideView`; window restoration disabled),

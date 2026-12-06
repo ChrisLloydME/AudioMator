@@ -7,8 +7,8 @@ from email.utils import formatdate
 from pathlib import Path
 import plistlib
 import re
-import shutil
 import subprocess
+import sys
 import tempfile
 from urllib.parse import urlsplit
 import xml.etree.ElementTree as ET
@@ -45,14 +45,31 @@ def tool_output(*command):
     return subprocess.check_output(command, text=True).strip()
 
 
-def update_signer(tools, account, key_file):
+def update_signer(tools, account, key_file, work_dir):
+    command = (tools / "sign_update",)
+    signing_input = None
     if key_file is None:
         options = ("--account", account)
         public_key = tool_output(tools / "generate_keys", *options, "-p")
-        return (tools / "sign_update", *options), public_key
+    else:
+        options = ("--ed-key-file", "-")
+        encoded_key = sys.stdin.buffer.read() if key_file == "-" else Path(key_file).read_bytes()
+        signing_input = encoded_key.strip() + b"\n"
+        public_key = public_key_from_seed(base64.b64decode(signing_input.strip(), validate=True))
 
-    options = ("--ed-key-file", str(key_file.resolve()))
-    key = base64.b64decode(key_file.read_bytes().strip(), validate=True)
+    def sign(*arguments):
+        result = subprocess.run(
+            (*command, *options, *arguments), cwd=work_dir, input=signing_input,
+            capture_output=True, check=False,
+        )
+        if result.returncode != 0:
+            raise ValueError(f"Sparkle sign_update failed (exit {result.returncode}).")
+        return result.stdout.decode().strip()
+
+    return sign, public_key
+
+
+def public_key_from_seed(key):
     if len(key) == 96:
         # Legacy Sparkle exports append the public key to the expanded private key.
         public_key = base64.b64encode(key[64:]).decode("ascii")
@@ -69,7 +86,7 @@ print(key.publicKey.rawRepresentation.base64EncodedString())
         public_key = subprocess.check_output(("xcrun", "swift", "-e", source), input=key).decode().strip()
     else:
         raise ValueError("Expected an Ed25519 private key exported by Sparkle generate_keys.")
-    return (tools / "sign_update", *options), public_key
+    return public_key
 
 
 def sign_app(app, work_dir, bundle_id):
@@ -121,47 +138,54 @@ def write_feed(path, archive, signature, info, download_url, release_notes):
     ET.ElementTree(rss).write(path, encoding="utf-8", xml_declaration=True)
 
 
-def package(args):
-    run("bash", ROOT / "scripts/validate-macos-artifact.sh", args.app)
-    info = read_plist(args.app / "Contents/Info.plist")
+def validate_update_settings(info):
+    expiry = info.get("SUSignedFeedFailureExpirationInterval")
     if any(info.get(key) is not value for key, value in {
         "SUAllowsAutomaticUpdates": False,
         "SUEnableAutomaticChecks": False,
         "SUEnableInstallerLauncherService": True,
         "SURequireSignedFeed": True,
         "SUVerifyUpdateBeforeExtraction": True,
-    }.items()) or info.get("SUSignedFeedFailureExpirationInterval") != 0:
+    }.items()) or type(expiry) is not int or expiry != 0:
         raise ValueError("The app is missing the required Sparkle update settings.")
     build = info["CFBundleVersion"]
     if not re.fullmatch(r"[0-9]+", build):
         raise ValueError("Expected a numeric AudioMator build number.")
 
-    tools = args.sparkle_tools
-    sign_update, public_key = update_signer(tools, args.keychain_account, args.key_file)
-    if len(base64.b64decode(public_key, validate=True)) != 32:
-        raise ValueError("Sparkle did not return a valid Ed25519 public key.")
+
+def package(args):
+    run("bash", ROOT / "scripts/validate-macos-artifact.sh", args.app)
+    info = read_plist(args.app / "Contents/Info.plist")
+    validate_update_settings(info)
+    build = info["CFBundleVersion"]
 
     with tempfile.TemporaryDirectory(prefix=".audiomator-update-", dir=args.output.parent) as temporary:
-        work_dir = Path(temporary)
+        work_dir = Path(temporary).resolve()
+        tools = args.sparkle_tools.resolve()
+        sign_update, public_key = update_signer(tools, args.keychain_account, args.key_file, work_dir)
+        if len(base64.b64decode(public_key, validate=True)) != 32:
+            raise ValueError("Sparkle did not return a valid Ed25519 public key.")
         app = work_dir / "AudioMator.app"
         run("ditto", args.app, app)
         info["SUFeedURL"] = args.appcast_url
         info["SUPublicEDKey"] = public_key
         write_plist(app / "Contents/Info.plist", info)
-        shutil.copyfile(tools.parent / "LICENSE", app / "Contents/Resources/Sparkle-LICENSE.txt")
+        bundled_license = app / "Contents/Resources/Sparkle-LICENSE.txt"
+        if bundled_license.read_bytes() != (tools.parent / "LICENSE").read_bytes():
+            raise ValueError("The bundled Sparkle license differs from the signing tools' distribution.")
         sign_app(app, work_dir, info["CFBundleIdentifier"])
 
         artifacts = work_dir / "artifacts"
         artifacts.mkdir()
         archive = artifacts / f"AudioMator.{build}.zip"
         run("ditto", "-c", "-k", "--sequesterRsrc", "--keepParent", app, archive)
-        signature = tool_output(*sign_update, "-p", archive)
-        run(*sign_update, "--verify", archive, signature)
+        signature = sign_update("-p", archive)
+        sign_update("--verify", archive, signature)
 
         appcast = artifacts / "appcast.xml"
         write_feed(appcast, archive, signature, info, args.download_url, args.release_notes)
-        run(*sign_update, appcast)
-        run(*sign_update, "--verify", appcast)
+        sign_update(appcast)
+        sign_update("--verify", appcast)
         artifacts.rename(args.output)
     print(f"Packaged {args.output / archive.name} and {args.output / appcast.name}")
 
@@ -174,13 +198,15 @@ def main():
     parser.add_argument("--download-url", required=True, type=https_url, help="HTTPS URL of the final ZIP")
     key = parser.add_mutually_exclusive_group(required=True)
     key.add_argument("--keychain-account", help="Sparkle account created with generate_keys")
-    key.add_argument("--key-file", type=Path, help="Private key file exported by Sparkle generate_keys")
+    key.add_argument("--key-file", help="Sparkle private-key export path, or '-' to read it from stdin")
     parser.add_argument("--release-notes", type=Path, help="Optional HTML release notes to embed in the appcast")
     parser.add_argument("--sparkle-tools", type=Path, default=DEFAULT_TOOLS, help="Sparkle distribution bin directory")
     args = parser.parse_args()
 
     if args.output.exists() or args.output.is_symlink():
         parser.error("Output directory already exists.")
+    if not args.output.parent.is_dir():
+        parser.error("The output directory's parent must exist.")
     try:
         package(args)
     except (OSError, ValueError, subprocess.CalledProcessError) as error:

@@ -169,6 +169,8 @@ Lyrics application uses the shared save progress. If a previous save is still fi
 
 Download the packaged release and install it manually. This applies to 3.0.2 and earlier, and to development builds without a Sparkle feed and public key.
 
+If macOS blocks the first launch of an unnotarized build, verify that you downloaded it from AudioMator's GitHub Releases. After attempting to open the app, macOS may offer **Open Anyway** in **System Settings → Privacy & Security**. [Apple's Gatekeeper instructions](https://support.apple.com/en-us/102445)
+
 ### Sparkle reports an update error
 
 Retry after checking the network connection. If Sparkle reports an installation error, check that AudioMator is installed in Applications and that you can replace it there. If the problem persists, report the exact message and the installed build. You can also download a release manually. [GitHub Releases](https://github.com/ChrisLloydME/AudioMator/releases)

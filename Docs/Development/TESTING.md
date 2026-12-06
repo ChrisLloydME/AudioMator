@@ -4,17 +4,17 @@ AudioMator has two test targets and no UI automation suite. This document descri
 
 The required metadata coverage and unified release gate are specified in [Metadata test strategy](METADATA_TEST_STRATEGY.md). Use `bash scripts/validate-release.sh` for release acceptance; individual successful suites are not full Mapping conformance.
 
-The current source declares **1,128 app-hosted tests across 119 `XCTestCase` classes**, **130 SwiftPM core tests across 8 classes**, and **33 policy and crash-recovery tests** under `scripts/tests`.
+The current source declares **1,136 app-hosted tests across 121 `XCTestCase` classes**, **130 SwiftPM core tests across 8 classes**, and **37 policy, packaging, and crash-recovery tests** under `scripts/tests`.
 
 ## Test Targets
 
 | Target | Kind | Root | Framework | Test functions | XCTestCase classes |
 | --- | --- | --- | --- | ---: | ---: |
 | `AudioMatorCoreLogicTests` | SwiftPM test target | `Tests/AudioMatorCoreLogicTests` | XCTest | 130 | 8 |
-| `AudioMatorTests` | App-hosted Xcode unit-test bundle | `AudioMatorTests` | XCTest | 1,128 | 119 |
+| `AudioMatorTests` | App-hosted Xcode unit-test bundle | `AudioMatorTests` | XCTest | 1,136 | 121 |
 
 - There is no Swift Testing (`import Testing`, `@Test`) usage.
-- There are 127 `XCTestCase` classes across both targets (119 app-hosted, 8 core); no custom base class. Every app-hosted class is declared `nonisolated` and opts its app-model members into `@MainActor` explicitly (see the isolation convention below).
+- There are 129 `XCTestCase` classes across both targets (121 app-hosted and 8 core). Every app-hosted class is declared `nonisolated` and opts into `@MainActor` where it uses app models. See the isolation convention below.
 - The app-hosted test-support helpers include `AudioMatorTests/TestSupport/AudioFileTestFactory.swift`, `AudioViewModelTestFactory.swift`, and `MetadataEditorTestSupport.swift`. `AudioViewModelTestFactory.swift` injects isolated defaults and a temporary save-issue log. The scheme also sets `AUDIOMATOR_TEST_HOST=1` for the Test action: Debug app startup uses an empty view, isolated stores, and no first-launch preference write. This prevents the host itself from restoring the developer's watched folders before tests start. Release builds ignore the flag. `SharedState` accepts injected defaults, including in presentation tests. Tests that construct watched-folder models directly also supply isolated grant stores, conflict preferences, and temporary issue logs. The test factory never falls back to standard defaults. The online-workbench performance fixture is a separate shared factory; other fakes are private to their files.
 - F4 directory-monitor coverage lives in `AudioMatorTests/Application/WatchedFolders/DirectoryMonitorIdentityTests.swift` (15 native tests over disposable real directories: descriptor device/inode/kind capture, same-key move-aside/recreate rebinding, removal/reappearance, cap/root priority, open-vs-identity failure split, terminal event and balanced close, in-place-write platform limit) and `WatchedFolderMonitoringWiringTests.swift` (11 ViewModel-driven tests: attach-before-scan with no redundant follow-up, exactly one follow-up scan for a newly attached nested directory, cap omission status, same-key root replacement rebinding, stale-callback suppression, removed-nested-directory terminal rescan, missing/permission-denied root degraded status and manual refresh recovery, removal/reappearance with a fresh controller, cancelled scan after folder removal, user-requested refresh of all watched folders).
 - F3 Inspector draft-session coverage lives in `AudioMatorTests/Application/MetadataEditing/InspectorDraftSessionTests.swift` (session identity/generations, dirty and original-revision retention across passive refresh, clean refresh, detached pending review and resume/discard, per-field save-delta completion including an intentional pre-save revert, partial-batch ledger, unverified readback, and independent artwork command generations), plus extended cases in `InspectorDirtyStateTests`, `InspectorAndMetadataEditorWorkflowTests`, `WatchedFolderRefreshOrderingTests` and `RenameRefreshSafetyTests`.
@@ -94,11 +94,11 @@ A file in this target must stay Foundation-only and deterministic. It may use a 
 | `Integration/Network` | 8 | 123 | mocked HTTP faults, MusicBrainz response-shape validation/cache admission/numeric decoding, iTunes storefront and language scoping, LRCLIB reviewed binding/session cancellation, artwork storefront selection, search/download fault separation, retry/cancel and attempt identity, page traversal, search restart |
 | `Integration/TagLib` | 14 | 165 | real TagLib reads/writes on temporary fixture copies, date state matrices, provider save journeys, staged-artwork save/readback, MP4 cover diagnostics, MP4 native/storage editor persistence and preflight |
 | `Performance` | 5 | 22 | batch concurrency, publication bounds, IO stages, online workbench work bounds, progressive Quick Import counters (decode excluded/included) |
-| `Unit/Core` | 19 | 91 | tag numbers, formatters, fuzzy matching, MuseAmp, provider helpers, network and license disclosure registries, issue log, markdown |
+| `Unit/Core` | 21 | 97 | tag numbers, formatters, fuzzy matching, MuseAmp, provider helpers, network and license disclosure registries, issue log, markdown, update configuration, and quit protection |
 | `Unit/Presentation` | 18 | 109 | artwork preview cache, inspector scroll routing/offset preservation/inline double-click handoff/Escape paired-number revert/draft scope survival/quick-edit mixed-value protection, unified editor row names and mapping-table parity, status text, list selection (including track-list Command-A scoping), comparison builders, folder selection, field guide and embedded genre lookup, macOS 15 SF Symbol compatibility fallbacks |
 | `Root` | 2 | 16 | source-policy checks for write-plan routing and sensitive logging |
 | `TestSupport` | 8 | 0 | shared test factories, Metadata Editor helpers, Quick Import counting/synthetic adapters, and the ID3v2.3 fixture builder (no test functions) |
-| **Total** | **127** | **1,130** | |
+| **Total** | **129** | **1,136** | |
 
 Notable coverage:
 
@@ -178,14 +178,14 @@ The `.github/workflows/core-logic.yml` workflow runs Validation.
 
 The `xcode-27` runner provision is external to the repository. The Validation workflow uses no test sharding, live-service tests, or signing secret. The [manual draft workflow](RELEASE.md#draft-macos-release-in-github-actions) runs the same release gate before signing.
 
-The XCTest host does not start Sparkle. The unsigned artifact check verifies the bundled Sparkle framework and Installer XPC binary. See [Staged update checks](RELEASE.md#staged-update-checks) for the signed ZIP installation, relaunch, and sandbox access checks.
+The XCTest host does not start Sparkle. Tests cover the configuration checks and termination policy, including draft cancellation and mutation admission during quit. Python tests cover the release tag preflight, signing through stdin, required update settings, and appcast generation. See [Staged update checks](RELEASE.md#staged-update-checks) for the signed ZIP installation, relaunch, and sandbox access checks.
 
 ## Release Gate Evidence
 
 `bash scripts/validate-release.sh` is the current acceptance path. It:
 
 1. Checks documentation links and anchors with `python3 scripts/check-doc-links.py`.
-2. Runs the 33 policy and crash-recovery tests with `python3 -m unittest discover -s scripts/tests`.
+2. Runs the policy, packaging, and crash-recovery suites with `python3 -m unittest discover -s scripts/tests`.
 3. Runs the full core suite and checks complete named execution with `scripts/check-core-evidence.py`. The reviewed floor is 130 tests, including every frozen core critical identity.
 4. Runs the complete serial app-hosted suite and requires exact source-to-`xcresult` identity equality via `scripts/check-test-evidence.py`. The reviewed floor is 1,094 tests, including every frozen app critical identity. The app suite requires zero failures, skips or expected failures.
 5. Builds an unsigned Release app with `clean build` and runs the [artifact validator](BUILD.md#artifact-compatibility-check). The normal Debug and Release lanes use the committed package lock.

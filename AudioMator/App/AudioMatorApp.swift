@@ -59,9 +59,19 @@ struct AudioMatorApp: App {
             lrclibStore: lrclibLyricsBrowserStore,
             activationStore: onlineMetadataActivationStore
         )
-        _metadataFilenameToolStore = StateObject(wrappedValue: MetadataFilenameToolStore())
-        _metadataEditorStore = StateObject(
-            wrappedValue: MetadataEditorStore(metadataPipeline: metadataPipeline)
+        let filenameStore = MetadataFilenameToolStore()
+        let editorStore = MetadataEditorStore(metadataPipeline: metadataPipeline)
+        _metadataFilenameToolStore = StateObject(wrappedValue: filenameStore)
+        _metadataEditorStore = StateObject(wrappedValue: editorStore)
+        appDelegate.terminationGuard = AppTerminationGuard(
+            mutations: viewModel.fileMutationCoordinator,
+            isBusy: {
+                viewModel.metadataSaveProgress != nil ||
+                viewModel.renameJournalActionInProgress != nil ||
+                editorStore.isApplying || editorStore.applyBlockedByDraining ||
+                filenameStore.isApplying
+            },
+            hasUnsavedChanges: { viewModel.hasUnsavedInspectorChanges || editorStore.hasUnsavedChanges }
         )
     }
 

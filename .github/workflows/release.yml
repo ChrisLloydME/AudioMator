@@ -2,6 +2,11 @@ name: Draft macOS Release
 
 on:
   workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Expected tag from the Xcode version and build (for example V3.0.3B3610)'
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -14,19 +19,24 @@ env:
   DEVELOPER_DIR: /Applications/Xcode.app/Contents/Developer
 
 jobs:
-  package:
+  draft:
     if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: xcode-27
+    environment: release
     timeout-minutes: 60
-    outputs:
-      tag: ${{ steps.version.outputs.tag }}
-      version: ${{ steps.version.outputs.version }}
-      build: ${{ steps.version.outputs.build }}
+    permissions:
+      contents: write
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
           persist-credentials: false
+
+      - name: Check tag before building
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: bash scripts/check-release-tag.sh "$RELEASE_TAG"
 
       - name: Verify toolchain
         run: |
@@ -36,85 +46,56 @@ jobs:
       - name: Run release gate
         run: bash scripts/validate-release.sh
 
-      - name: Read version from the validated bundle
+      - name: Match release tag to the validated app
         id: version
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
         shell: bash
         run: |
           set -u
           plist=.deriveddata-codex/Build/Products/Release/AudioMator.app/Contents/Info.plist
           version=$(plutil -extract CFBundleShortVersionString raw "$plist")
           build=$(plutil -extract CFBundleVersion raw "$plist")
-          if [[ ! "$version" =~ ^[0-9]+([.][0-9]+)+$ || ! "$build" =~ ^[0-9]+$ ]]; then
-            echo "Unexpected AudioMator version or build number." >&2
+          if [[ "V${version}B${build}" != "$RELEASE_TAG" ]]; then
+            echo "The validated bundle version and build do not match the requested tag." >&2
             exit 1
           fi
-          printf 'tag=V%sB%s\nversion=%s\nbuild=%s\n' "$version" "$build" "$version" "$build" >> "$GITHUB_OUTPUT"
+          printf 'version=%s\nbuild=%s\n' "$version" "$build" >> "$GITHUB_OUTPUT"
 
       - name: Sign and package the Sparkle update
         env:
           SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
-          RELEASE_TAG: ${{ steps.version.outputs.tag }}
+          RELEASE_TAG: ${{ inputs.tag }}
           RELEASE_BUILD: ${{ steps.version.outputs.build }}
         shell: bash
         run: |
           set -u
           if [[ -z "$SPARKLE_PRIVATE_KEY" ]]; then
-            echo "Set the repository Actions secret SPARKLE_PRIVATE_KEY before running this workflow." >&2
+            echo "Set the release environment secret SPARKLE_PRIVATE_KEY." >&2
             exit 1
           fi
-          umask 077
-          key_file=$(mktemp "$RUNNER_TEMP/audiomator-sparkle.XXXXXX")
-          trap 'rm -f -- "$key_file"' EXIT
-          printf '%s' "$SPARKLE_PRIVATE_KEY" > "$key_file"
-          unset SPARKLE_PRIVATE_KEY
-
           releases="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases"
-          python3 scripts/package-sparkle-update.py \
-            .deriveddata-codex/Build/Products/Release/AudioMator.app \
-            "$RUNNER_TEMP/audiomator-release" \
-            --key-file "$key_file" \
-            --appcast-url "$releases/latest/download/appcast.xml" \
-            --download-url "$releases/download/$RELEASE_TAG/AudioMator.$RELEASE_BUILD.zip"
+          printf '%s\n' "$SPARKLE_PRIVATE_KEY" | env -u SPARKLE_PRIVATE_KEY \
+            python3 scripts/package-sparkle-update.py \
+              .deriveddata-codex/Build/Products/Release/AudioMator.app \
+              "$RUNNER_TEMP/audiomator-release" \
+              --key-file - \
+              --appcast-url "$releases/latest/download/appcast.xml" \
+              --download-url "$releases/download/$RELEASE_TAG/AudioMator.$RELEASE_BUILD.zip"
 
-      - name: Save verified release files for the draft
-        uses: actions/upload-artifact@v4
-        with:
-          name: audiomator-release
-          path: ${{ runner.temp }}/audiomator-release/
-          if-no-files-found: error
-          retention-days: 1
-          compression-level: 0
-
-  draft:
-    needs: package
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: write
-    steps:
-      - name: Download verified release files
-        uses: actions/download-artifact@v4
-        with:
-          name: audiomator-release
-          path: dist
-
-      - name: Create the GitHub Release draft
+      - name: Recheck tag and create the GitHub Release draft
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ needs.package.outputs.tag }}
-          RELEASE_VERSION: ${{ needs.package.outputs.version }}
-          RELEASE_BUILD: ${{ needs.package.outputs.build }}
+          RELEASE_TAG: ${{ inputs.tag }}
+          RELEASE_VERSION: ${{ steps.version.outputs.version }}
+          RELEASE_BUILD: ${{ steps.version.outputs.build }}
         shell: bash
         run: |
           set -u
-          tags=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$RELEASE_TAG" --jq '.[].ref')
-          releases=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name')
-          if grep -Fxq -- "refs/tags/$RELEASE_TAG" <<< "$tags" || grep -Fxq -- "$RELEASE_TAG" <<< "$releases"; then
-            echo "A tag or release already exists for $RELEASE_TAG." >&2
-            exit 1
-          fi
-
-          gh release create "$RELEASE_TAG" "dist/AudioMator.$RELEASE_BUILD.zip" dist/appcast.xml \
+          bash scripts/check-release-tag.sh "$RELEASE_TAG"
+          gh release create "$RELEASE_TAG" \
+            "$RUNNER_TEMP/audiomator-release/AudioMator.$RELEASE_BUILD.zip" \
+            "$RUNNER_TEMP/audiomator-release/appcast.xml" \
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
             --title "AudioMator $RELEASE_VERSION ($RELEASE_BUILD)" \

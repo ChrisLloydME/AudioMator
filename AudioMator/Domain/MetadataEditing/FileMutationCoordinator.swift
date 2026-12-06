@@ -16,15 +16,33 @@ actor FileMutationCoordinator {
     private var waiters: [Waiter] = []
     private var pendingWaiterIDs: Set<UUID> = []
     private var cancelledWaiterIDs: Set<UUID> = []
+    private var activeOperations = 0
+    private var isTerminating = false
 
     var queuedMutationCount: Int {
         pendingWaiterIDs.count
+    }
+
+    /// Reserves the idle coordinator so a new write cannot race an approved quit.
+    func beginTerminationIfIdle() -> Bool {
+        guard !isTerminating, activeOperations == 0 else {
+            return false
+        }
+        isTerminating = true
+        return true
+    }
+
+    func cancelTermination() {
+        isTerminating = false
     }
 
     func withExclusiveAccess<Value: Sendable>(
         to urls: [URL],
         perform operation: @Sendable () async throws -> Value
     ) async throws -> Value {
+        guard !isTerminating else { throw CancellationError() }
+        activeOperations += 1
+        defer { activeOperations -= 1 }
         let keys = Self.reservationKeys(for: urls)
         try await acquire(keys)
         defer { release(keys) }

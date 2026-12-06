@@ -273,7 +273,9 @@ Choose **Help → AudioMator Help** to see the support email address alongside y
 
 ## Checking for Updates
 
-In a packaged release, choose **Check for Updates…** from the app menu or Settings → About. Sparkle checks the signed update feed and offers to download and install a compatible newer build. Save your edits before installing and relaunching. AudioMator checks only when you ask and requires confirmation to install.
+In a packaged release, choose **Check for Updates…** from the app menu or Settings → About. Sparkle checks the signed update feed and offers to download and install a compatible newer build. AudioMator checks only when you ask and requires confirmation to install.
+
+Quit and update restarts are blocked while a save or rename is in progress. Wait for the operation to finish and retry. If the Inspector or Metadata Editor has unsaved changes, choose **Keep Editing** to stay in the app and save, or **Discard and Quit** to proceed.
 
 From 3.0.2 or earlier, download and install the first Sparkle-enabled release from [GitHub Releases](https://github.com/ChrisLloydME/AudioMator/releases). Development builds without Sparkle release configuration open the same page.
 

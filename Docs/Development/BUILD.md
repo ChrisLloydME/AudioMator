@@ -186,7 +186,7 @@ scripts/validate-macos-artifact.sh \
 The script checks:
 
 - `CFBundleIdentifier` equals `com.LloydME.AudioMator` and `LSMinimumSystemVersion` equals the requested minimum.
-- The main executable, TagLib and Sparkle frameworks, and Sparkle Installer XPC each contain `arm64` and `x86_64`.
+- The main executable, TagLib and Sparkle frameworks, Sparkle Installer XPC, Autoupdate and Updater.app each contain `arm64` and `x86_64`.
 - Each Mach-O under `Contents` targets macOS and declares an `LC_BUILD_VERSION` minimum at or below the requested minimum.
 - Each of the six [bundled license files](../THIRD_PARTY_NOTICES.md) is present and non-empty in `Contents/Resources`.
 

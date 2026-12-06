@@ -32,6 +32,8 @@ The app does not request:
 
 Both Debug and Release builds enable App Sandbox and Hardened Runtime. Debug and Release use different bundle identifiers, so their sandbox containers are separate.
 
+The application in the ad-hoc release ZIP uses the Library Validation exception because its frameworks lack a Team ID. In this signing mode, Sparkle 2.10.1 also skips the Team ID requirement on its helper XPC connections. Sparkle still verifies the update feed and archive signatures. The release signing key is restricted to the `main`-only GitHub Environment and is supplied to the signer over stdin. See [Release Engineering](../Development/RELEASE.md#draft-macos-release-in-github-actions).
+
 ### Security-scoped file access
 
 - Watched folders and authorized save folders are stored as security-scoped bookmark data in `UserDefaults`.
@@ -125,6 +127,8 @@ The in-app disclosure registry includes API lookups, artwork downloads, embedded
 Do not treat "the app did not crash on a valid fixture" as evidence of parser hardening.
 
 ## Metadata Write Safety
+
+The app applies the same termination guard to normal Quit and Sparkle's graceful quit request. A busy operation blocks exit, and a dirty Inspector or Metadata Editor draft requires explicit discard confirmation. Once quit is approved, the mutation coordinator rejects new reservations.
 
 Existing protections:
 

@@ -4,6 +4,24 @@
     "" : {
 
     },
+    "Discard and Quit" : {
+      "comment" : "Confirm app termination and discard unsaved metadata drafts."
+    },
+    "File operation in progress" : {
+      "comment" : "Title shown when quitting is blocked by an active file operation."
+    },
+    "Keep Editing" : {
+      "comment" : "Cancel the request to quit with unsaved edits."
+    },
+    "Quit with unsaved edits?" : {
+      "comment" : "Title for the confirmation shown before quitting with unsaved metadata drafts."
+    },
+    "Save your edits before quitting, or discard them and quit." : {
+      "comment" : "Explains the choices in the unsaved edits confirmation."
+    },
+    "Wait for the file operation to finish, then try quitting or installing the update again." : {
+      "comment" : "Explains how to retry when a file operation blocks termination."
+    },
     "“%@” — observed: %@" : {
       "localizations" : {
         "en-US" : {

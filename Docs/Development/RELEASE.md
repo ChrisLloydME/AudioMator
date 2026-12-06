@@ -36,9 +36,11 @@ Both Debug and Release currently share the same marketing/build values but use d
 ## Draft macOS Release in GitHub Actions
 
 1. Prepare the release commit on the default branch with the intended version and build. Leave the version tag available for the workflow's draft.
-2. Set the repository Actions secret `SPARKLE_PRIVATE_KEY` to the Base64 export from Sparkle `generate_keys -x` for the production signing key. Back up the original key securely offline. Reuse it across releases so existing installations can verify the new feed and archive. [GitHub Actions secrets](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets)
-3. On GitHub, open **Actions → Draft macOS Release → Run workflow** and select the default branch. The workflow runs the complete release gate, reads the version and build from the validated app, signs and verifies both artifacts, then creates a Release draft targeting the run's commit. It stops if the derived tag or release already exists.
+2. In GitHub Settings, configure the `release` Environment to allow only the `main` branch. Set its `SPARKLE_PRIVATE_KEY` secret from the Base64 export of the existing production signing key. Remove any repository-level copy after verifying the Environment secret is configured. Keep a secure backup and reuse the original key across releases. [GitHub Environments](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)
+3. Open **Actions → Draft macOS Release → Run workflow**, choose `main`, and enter the intended tag (for example, `V3.0.3B3610`). The tag must be unused and its build number must exceed the latest stable release. The workflow checks both conditions before building and before creating a draft, verifies the tag matches the validated app, and uploads the signed files directly to the draft for the run's commit.
 4. Complete the [staged update checks](#staged-update-checks), review the draft and its notes, then publish it as the latest stable release. The packaged app's feed is `/releases/latest/download/appcast.xml`, and the appcast points to the versioned ZIP on the same release. Confirm both URLs return the generated files after publishing. [GitHub release asset links](https://docs.github.com/en/repositories/releasing-projects-on-github/linking-to-releases)
+
+If an upload fails after GitHub creates the draft, inspect the draft for missing assets. The workflow refuses to overwrite it on retry.
 
 ## Local Release Procedure
 
@@ -63,7 +65,7 @@ python3 scripts/package-sparkle-update.py \
   --download-url 'https://github.com/ChrisLloydME/AudioMator/releases/download/V3.0.3B3610/AudioMator.3610.zip'
 ```
 
-Replace the example feed URL with the real endpoint. The script takes the unsigned Release app and a new output directory. It copies the app, embeds the feed URL and public key, ensures Sparkle's upstream license is present at `Contents/Resources/Sparkle-LICENSE.txt` (matching the copy already bundled from `AudioMator/Resources/Licenses/Sparkle-LICENSE.txt`), and signs embedded code before the app. Use `--keychain-account` for the local Keychain or `--key-file` for a Sparkle private-key export. It emits `AudioMator.<build>.zip` and `appcast.xml`, and verifies both EdDSA signatures before placing the files in the output directory. Optional `--release-notes` takes an HTML file to embed in the signed feed. Publish the appcast byte for byte. Editing it invalidates the signature.
+Replace the example feed URL with the real endpoint. The script takes the unsigned Release app and a new output directory whose parent already exists. It copies the app, embeds the feed URL and public key, checks the bundled Sparkle license against the signing tools' distribution, and signs embedded code before the app. Use `--keychain-account` for Keychain or `--key-file` for an export path. With `--key-file -`, the script reads the private key on stdin and passes it to Sparkle over stdin for signing and verification. It emits `AudioMator.<build>.zip` and `appcast.xml` after verifying both signatures. Optional `--release-notes` accepts HTML to embed in the signed feed. Publish the appcast byte for byte. Editing it invalidates the signature.
 
 The app is ad-hoc signed with App Sandbox and Hardened Runtime. The packager adds Sparkle's installer Mach lookup names and disables Library Validation only for the ad-hoc app, whose embedded frameworks lack a Team ID. Sparkle requires valid signatures for both the feed and the archive. GitHub publication and Apple notarization are separate maintainer operations. macOS may ask the user to authorize opening a first installation of the ad-hoc release.
 
@@ -73,6 +75,7 @@ Use two increasing Release builds, signed with the same staging key and configur
 
 - On a clean test account or Mac, install the older candidate from a downloaded ZIP and verify first launch. Exercise both **Check for Updates…** buttons, accept the update, and verify the new version relaunches.
 - On a test account with 3.0.2 settings and access to temporary audio files, manually install the older candidate over 3.0.2. Verify preferences, watched folders, and existing file grants, then repeat those checks after the Sparkle update. Record any macOS authorization prompts or re-selection required.
+- Request an update restart during a save or rename and verify the app stays open until the operation completes and the user retries. With a dirty Inspector or Metadata Editor draft, verify **Keep Editing** preserves the draft and **Discard and Quit** completes the restart. Exercise normal Quit and Sparkle's install-on-quit path as well.
 - Verify that a modified feed or archive is rejected. Keep the public update channel on the last known-good release until installation, relaunch, and file access have been verified.
 
 ## CI
@@ -83,12 +86,12 @@ Use two increasing Release builds, signed with the same staging key and configur
 - runs `bash scripts/validate-release.sh` (45-minute timeout), which includes the docs check, the complete serial app-hosted suite, the clean unsigned Release build, and `scripts/validate-macos-artifact.sh`,
 - uploads `.deriveddata-codex/Validation/` evidence with `actions/upload-artifact`, including on failure.
 
-Validation has read-only repository permissions and no signing secrets. The [manual draft workflow](#draft-macos-release-in-github-actions) runs the same gate on macOS. Its packaging job uses the signing secret and transfers only the signed ZIP and appcast to the draft job. Only the draft job has repository write permission.
+Validation has read-only repository permissions and no signing secrets. The [manual draft workflow](#draft-macos-release-in-github-actions) runs the same gate inside the protected `release` job. The job needs repository write permission to upload directly to the draft. Checkout is pinned to a commit and does not persist credentials. Only the signing step receives the private key, and the workflow streams it to the packager without writing an export to disk.
 
 ## Compatibility Checks
 
 - Deployment target: macOS 15.0. The validation script enforces that the bundle's `LSMinimumSystemVersion` equals 15.0 and that no Mach-O in the bundle declares a higher minimum.
-- Architecture: the validator requires `arm64` and `x86_64` in the main executable, TagLib and Sparkle frameworks, and Sparkle Installer XPC. Every embedded Mach-O must target macOS.
+- Architecture: the validator requires `arm64` and `x86_64` in the app, TagLib, Sparkle, Installer XPC, Autoupdate and Updater.app. Every embedded Mach-O must target macOS.
 - Package: exact `TagLibAudioMetadata` 0.8.4 pin (revision `ff49c1f89afa7cac13b6b6017d3b1744e060992a`) and `Sparkle` 2.10.1 pin (revision `ab7d71291238df6e0492143b120c9b696a35f603`). A dependency update requires a full test pass, format smoke tests, and privacy/notice review.
 - Swift: Xcode 27.2 stable toolchain; Swift 5 language mode with complete strict concurrency.
 

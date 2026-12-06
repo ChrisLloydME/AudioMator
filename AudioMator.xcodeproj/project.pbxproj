@@ -7,8 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		6EAE00012FB0000000000001 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = 6EAE00032FB0000000000003 /* Sparkle */; };
 		6EAA000C2FB00000000000C /* TagLibAudioMetadata in Frameworks */ = {isa = PBXBuildFile; productRef = 6EC21B332F9D0EE60020DADE /* TagLibAudioMetadata */; };
+		6EAE00012FB0000000000001 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = 6EAE00032FB0000000000003 /* Sparkle */; };
 		6EC21B342F9D0EE60020DADE /* TagLibAudioMetadata in Frameworks */ = {isa = PBXBuildFile; productRef = 6EC21B332F9D0EE60020DADE /* TagLibAudioMetadata */; };
 /* End PBXBuildFile section */
 
@@ -414,7 +414,7 @@
 				CODE_SIGN_ENTITLEMENTS = Config/AudioMator.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 3610;
+				CURRENT_PROJECT_VERSION = 3611;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_TEAM = YM5G2M8PV9;
 				ENABLE_APP_SANDBOX = YES;
@@ -468,7 +468,7 @@
 				CODE_SIGN_ENTITLEMENTS = Config/AudioMator.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 3610;
+				CURRENT_PROJECT_VERSION = 3611;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_TEAM = YM5G2M8PV9;
 				ENABLE_APP_SANDBOX = YES;

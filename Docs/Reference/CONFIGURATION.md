@@ -187,7 +187,7 @@ env:
 - The release gate disables signing, records evidence under `.deriveddata-codex/Validation/`, and uploads that directory with `actions/upload-artifact` on success or failure.
 - The workflow has read-only repository permissions and no release job.
 
-`.github/workflows/release.yml` (`Draft macOS Release`) uses `workflow_dispatch` on the default branch and takes the expected release tag and an optional `upload_dsym` flag (default `false`). It uses the protected `release` Environment, runs the gate on `xcode-27`, and streams the `SPARKLE_PRIVATE_KEY` Environment secret into the packaging step. The same job uses `contents: write` to upload the signed ZIP and appcast directly to the draft. See [Release Engineering](../Development/RELEASE.md#draft-macos-release-in-github-actions).
+`.github/workflows/release.yml` (`Draft macOS Release`) uses `workflow_dispatch` on the default branch and takes the expected release tag and an optional `upload_dsym` flag (default `false`). It runs a single `draft` job in the protected `release` Environment on `xcode-27` with `contents: write`, stages packaged outputs and any optional dSYM archive in a per-run-attempt directory under `RUNNER_TEMP` (passing a non-existent subdirectory to the packager), streams the `SPARKLE_PRIVATE_KEY` Environment secret only into the packaging step, uploads the signed ZIP and appcast directly to the draft, and cleans up its staging directory with `always()` after verifying the path scope. See [Release Engineering](../Development/RELEASE.md#draft-macos-release-in-github-actions).
 
 The runner and toolchain path are external provisioning details. The repository expects stable `/Applications/Xcode.app`, not an older versioned Xcode directory.
 
@@ -215,6 +215,12 @@ All app preferences use `UserDefaults.standard` except when running as the test 
 | `completedWelcomeSplashVersion` | Last completed welcome version (currently 3) |
 | `suppressesUnsavedInspectorDiscardWarning` | Discard-warning suppression |
 | `hasLaunchedBefore` | First-launch window centering flag |
+| `SUHasLaunchedBefore` | Sparkle 2.10.1 first-launch marker (written in packaged releases) |
+| `SULastCheckTime` | Sparkle 2.10.1 timestamp of the last update check |
+| `SUSkippedVersion`, `SUSkippedMajorVersion`, `SUSkippedMajorSubreleaseVersion` | Sparkle 2.10.1 skipped-update identifiers, written only if the user skips an update and cleared when reset |
+| `SUUpdateGroupIdentifier` | Sparkle 2.10.1 phased-rollout group ID, written only if an appcast item uses phased rollouts |
+
+Verified against pinned Sparkle 2.10.1 (`ab7d71291238df6e0492143b120c9b696a35f603`) on 2026-12-06: because `Config/Info.plist` sets `SUEnableAutomaticChecks = false`, `SUAllowsAutomaticUpdates = false`, and `SUSignedFeedFailureExpirationInterval = 0`, and AudioMator does not enable system profiling or expose Sparkle preference setters, Sparkle does not write `SUInitialFailedFeedSigningValidationDate` (and clears it on a verified signed feed) or the automatic-check/profiling/feed-override defaults keys in normal operation.
 
 ### Files
 
@@ -222,6 +228,8 @@ All app preferences use `UserDefaults.standard` except when running as the test 
 | --- | --- | --- |
 | `Application Support/AudioMator/SaveIssueLog.json` | Save issue entries (file names + messages, ISO-8601 dates) | 200 entries |
 | `Application Support/AudioMator/RenameJournal/` | Versioned rename-recovery manifests (`prepared`/`committed`) and the stable `rename-journal.lock`; recorded paths and file-entry identity evidence only, no metadata or drafts | Removed after verified restore, acknowledgement, or verified completion |
+| `<Caches>/<bundleID>/org.sparkle-project.Sparkle/PersistentDownloads/` | Sparkle 2.10.1 downloaded update archives (`SPUDownloader`) | Resolved via `NSCachesDirectory` in the calling process; because AudioMator does not enable `SUEnableDownloaderService`, downloads run inside the app's sandbox container; entries older than 10 days are pruned |
+| `<Caches>/<bundleID>/org.sparkle-project.Sparkle/Installation/` | Sparkle 2.10.1 extracted update staging (`Autoupdate`) | Resolved via `NSCachesDirectory` in the calling process (`Autoupdate`, launched outside the app sandbox by `Installer.xpc`), so the exact cache root depends on that process's sandbox state (for example, `~/Library/Caches/<bundleID>/org.sparkle-project.Sparkle/Installation/` for user-domain installs); entries older than 10 days are pruned |
 
 Audio files themselves are not copied into app storage.
 

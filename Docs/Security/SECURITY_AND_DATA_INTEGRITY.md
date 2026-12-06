@@ -1,6 +1,6 @@
 # Security and Data Integrity
 
-This document describes the security-relevant behavior that exists in AudioMator, separates protections from recommended improvements, and states what has not been verified. It does not claim that AudioMator is secure against any particular threat. Values were verified by source inspection on 2026-11-18; malformed-file robustness, signed-build bookmark behavior, and WebKit runtime behavior were not tested.
+This document describes the security-relevant behavior that exists in AudioMator, separates protections from recommended improvements, and states what has not been verified. It does not claim that AudioMator is secure against any particular threat. Baseline values were verified by source inspection on 2026-11-18, with release workflow, Sparkle 2.10.1 persistence, artifact validation scope, and termination-alert activation re-verified on 2026-12-06; malformed-file robustness, signed-build bookmark behavior, and WebKit runtime behavior were not tested.
 
 ## Scope and Trust Model
 
@@ -32,7 +32,7 @@ The app does not request:
 
 Both Debug and Release builds enable App Sandbox and Hardened Runtime. Debug and Release use different bundle identifiers, so their sandbox containers are separate.
 
-The application in the ad-hoc release ZIP uses the Library Validation exception because its frameworks lack a Team ID. In this signing mode, Sparkle 2.10.1 also skips the Team ID requirement on its helper XPC connections. Sparkle still verifies the update feed and archive signatures. The release signing key is restricted to the `main`-only GitHub Environment and is supplied to the signer over stdin. See [Release Engineering](../Development/RELEASE.md#draft-macos-release-in-github-actions).
+The application in the ad-hoc release ZIP uses the Library Validation exception because its frameworks lack a Team ID. In this signing mode, Sparkle 2.10.1 also skips the Team ID requirement on its helper XPC connections. Sparkle still verifies the update feed and archive signatures. The release signing key is restricted to the `main`-only `release` GitHub Environment and is supplied to the packager over stdin; the packager reads stdin once before starting external commands and isolates non-signing child processes with `DEVNULL` stdin. See [Release Engineering](../Development/RELEASE.md#draft-macos-release-in-github-actions).
 
 ### Security-scoped file access
 
@@ -60,7 +60,8 @@ The app persists `.withSecurityScope` bookmark data but does **not** include `co
 | --- | --- | --- |
 | Audio files | User-selected locations | Modified in place; no app backup |
 | Bookmarks | `UserDefaults` (`watchedFolderRecords`, `fileAccessGrantRecords`, plus `.corruptBackup` keys) | Security-scoped data; separate per bundle ID |
-| Preferences | `UserDefaults` | Includes conflict policy and UI state |
+| Preferences | `UserDefaults` | Includes conflict policy, UI state, and (in packaged releases) Sparkle 2.10.1 keys (`SUHasLaunchedBefore`, `SULastCheckTime`, optional skipped-version keys, and `SUUpdateGroupIdentifier` when phased rollouts are used) |
+| Sparkle update caches | `<Caches>/<bundleID>/org.sparkle-project.Sparkle/` (`PersistentDownloads/`, `Installation/`) | Exact root depends on the calling process's sandbox: `PersistentDownloads/` is written inside the app sandbox container (no downloader XPC service enabled), while `Installation/` is written by `Autoupdate` outside the app sandbox; Sparkle prunes entries older than 10 days |
 | Save issue log | `<Application Support>/AudioMator/SaveIssueLog.json` inside the sandbox container | 200 entries; file names + messages; `.corrupt` quarantine copies |
 | Rename recovery journal | `<Application Support>/AudioMator/RenameJournal/` inside the sandbox container | One versioned JSON manifest per rename operation plus a stable lock file. Records absolute original/temporary/intended paths and local file-entry identity evidence only; retained until restored, acknowledged, or confirmed complete. Never contains metadata, drafts, tag values, or scope bookmarks. |
 | Raw metadata dump | In memory / pasteboard | Includes full path and tag values; not logged |
@@ -128,7 +129,7 @@ Do not treat "the app did not crash on a valid fixture" as evidence of parser ha
 
 ## Metadata Write Safety
 
-The app applies the same termination guard to normal Quit and Sparkle's graceful quit request. A busy operation blocks exit, and a dirty Inspector or Metadata Editor draft requires explicit discard confirmation. Once quit is approved, the mutation coordinator rejects new reservations.
+The app applies the same termination guard to normal Quit and Sparkle's graceful quit request. A busy operation blocks exit, and a dirty Inspector or Metadata Editor draft requires explicit discard confirmation. When an alert must be shown while the app is inactive, `AppDelegate` requests activation via `NSApplication.activate()`. Once quit is approved, the mutation coordinator rejects new reservations.
 
 Existing protections:
 
@@ -162,7 +163,7 @@ Recommended user practice: keep backups, test unfamiliar formats on copies, and 
 - `TagLibAudioMetadata` brings TagLib 2.3.1 (LGPL-2.1/MPL-1.1) and utf8-cpp (Boost 1.0); `Sparkle` brings its MIT license and upstream external notices; see [Third-Party Notices](../THIRD_PARTY_NOTICES.md). The app bundle includes the corresponding license texts.
 - External package sources are not vendored and were not audited for this documentation.
 - No SCA, SBOM, dependency signature verification, or automated vulnerability scanning is configured.
-- The `Validation` CI workflow has read-only permissions and no secrets; the manual `Draft macOS Release` workflow uses `SPARKLE_PRIVATE_KEY` in its packaging job and grants `contents: write` only to its draft-creation job.
+- The `Validation` CI workflow has read-only permissions and no secrets; the manual `Draft macOS Release` workflow runs a single `draft` job in the protected `release` Environment with `contents: write`, supplies `SPARKLE_PRIVATE_KEY` only to its packaging step over stdin, stages outputs in a per-run-attempt directory under `RUNNER_TEMP`, and cleans up that directory with `always()` after verifying the path scope.
 - There is no notarization automation; a distributed build's signature status must be verified separately.
 
 ## Existing Protections vs Recommended Improvements
@@ -213,11 +214,20 @@ Verified by source inspection on 2026-11-18:
 - request hosts, query parameters, embedded-page allowlist, and non-persistent WebKit storage,
 - release signing and packaging run separately from the unsigned release gate. See [Release Engineering](../Development/RELEASE.md#sparkle-release-package) for signature verification and the ad-hoc signing exception.
 
-The unsigned [release gate](../Development/BUILD.md#unified-release-validation-gate) checks documentation links before tests. Its artifact phase verifies the Release bundle identifier, macOS platform and deployment versions, both required architectures in the main executable, TagLib, Sparkle and Installer XPC, and the six non-empty project license texts.
+Verified by source inspection on 2026-12-06:
+
+- single-job `Draft macOS Release` workflow (`release` Environment, `contents: write` on `draft`, `SPARKLE_PRIVATE_KEY` limited to the packaging step, per-run-attempt `RUNNER_TEMP` staging and scope-validated `always()` cleanup),
+- `scripts/package-sparkle-update.py` stdin isolation (`--key-file -` read once before starting external commands; non-signing child processes use `DEVNULL` stdin),
+- `scripts/validate-macos-artifact.sh` check scope (Release bundle identifier, macOS platform and deployment versions, `arm64` and `x86_64` in the main executable, TagLib, Sparkle, Installer XPC, `Autoupdate`, and `Updater.app`, plus the six non-empty project license texts),
+- `AppDelegate` inactive-only activation before termination alerts and `AppTerminationGuard` draft/write protection,
+- Sparkle 2.10.1 (revision `ab7d71291238df6e0492143b120c9b696a35f603`) `UserDefaults` keys and calling-process sandbox-dependent `NSCachesDirectory` layout.
+
+The unsigned [release gate](../Development/BUILD.md#unified-release-validation-gate) checks documentation links before tests. Its artifact phase verifies the Release bundle identifier, macOS platform and deployment versions, both required architectures in the main executable, TagLib, Sparkle, Installer XPC, `Autoupdate`, and `Updater.app`, and the six non-empty project license texts.
 
 Not verified:
 
 - cross-launch bookmark restoration on a signed sandboxed build,
+- live Dock, background, and Sparkle `Autoupdate` quit/relaunch flows on a staged release,
 - runtime network behavior of WebKit and Apple-supplied hosts,
 - robustness against malformed files,
 - external package security,

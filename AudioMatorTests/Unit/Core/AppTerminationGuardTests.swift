@@ -81,4 +81,33 @@ nonisolated final class AppTerminationGuardTests: XCTestCase {
         XCTAssertFalse(allowed)
         XCTAssertTrue(noticeShown)
     }
+
+    @MainActor
+    func testTerminationAlertRequestsActivationOnlyWhenInactive() async {
+        var activationCount = 0
+        AppDelegate.activateForTerminationAlertIfNeeded(isActive: true) {
+            activationCount += 1
+        }
+        XCTAssertEqual(activationCount, 0)
+
+        AppDelegate.activateForTerminationAlertIfNeeded(isActive: false) {
+            activationCount += 1
+        }
+        XCTAssertEqual(activationCount, 1)
+
+        let mutations = FileMutationCoordinator()
+        let guardForQuit = AppTerminationGuard(
+            mutations: mutations, isBusy: { false }, hasUnsavedChanges: { false }
+        )
+        let allowed = await guardForQuit.permitsTermination(
+            confirmDiscard: {
+                XCTFail("Clean quit must not prompt or activate")
+                return true
+            },
+            showBusyNotice: {
+                XCTFail("Idle quit must not show busy notice or activate")
+            }
+        )
+        XCTAssertTrue(allowed)
+    }
 }

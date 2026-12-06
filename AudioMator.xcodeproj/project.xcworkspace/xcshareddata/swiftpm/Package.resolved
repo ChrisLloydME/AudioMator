@@ -1,6 +1,15 @@
 {
-  "originHash" : "05a92ac75743955086ea6bc0d6e66861ee659da97a5558d9ba22a385aed126bb",
+  "originHash" : "8aa6e89b40e875eacd875120f541115af4987641264bc9d0d96651eca898c37d",
   "pins" : [
+    {
+      "identity" : "sparkle",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/sparkle-project/Sparkle.git",
+      "state" : {
+        "revision" : "ab7d71291238df6e0492143b120c9b696a35f603",
+        "version" : "2.10.1"
+      }
+    },
     {
       "identity" : "taglibaudiometadata",
       "kind" : "remoteSourceControl",

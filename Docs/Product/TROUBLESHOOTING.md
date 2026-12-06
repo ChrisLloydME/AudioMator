@@ -121,7 +121,7 @@ AudioMator does not continuously monitor every open file. Directory events can m
 
 ### A lookup times out or is rate-limited
 
-MusicBrainz requests are spaced at one per 1.1 seconds; the client retries HTTP 503 up to two times. GitHub update checks report rate limiting explicitly. Wait and retry. There is no offline cache for new queries beyond the in-memory response cache.
+MusicBrainz requests are spaced at one per 1.1 seconds. The client retries HTTP 503 up to two times. Wait and retry. New queries use an in-memory response cache.
 
 ### The Online Metadata window opened but no search ran
 
@@ -165,13 +165,13 @@ Lyrics application uses the shared save progress. If a previous save is still fi
 
 ## Updates
 
-### "Release version is not recognized"
+### Check for Updates opens GitHub Releases
 
-The update checker requires tags of the form `V<version>B<build>`, for example `V3.0.1B3605`. Both markers are uppercase; the version core must be dot-separated integers and the build must be numeric.
+Download the packaged release and install it manually. This applies to 3.0.2 and earlier, and to development builds without a Sparkle feed and public key.
 
-### The update check says the app is ahead of the latest release
+### Sparkle reports an update error
 
-The local marketing version/build is newer than the latest GitHub release tag. This can happen with development builds or unpublished releases. It is not an error.
+Retry after checking the network connection. If Sparkle reports an installation error, check that AudioMator is installed in Applications and that you can replace it there. If the problem persists, report the exact message and the installed build. You can also download a release manually. [GitHub Releases](https://github.com/ChrisLloydME/AudioMator/releases)
 
 ## Getting More Information
 

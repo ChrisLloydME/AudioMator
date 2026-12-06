@@ -90,6 +90,7 @@ Feature-owned views, view models, and presentation models.
 | `LRCLIBLyricsBrowser/` | LRCLIB lyrics views and store |
 | `MetadataHelp/` | Help menu commands, AudioMator Help and Metadata Field Guide windows, field explanations, `iTunesStoreGenreCatalog.swift` and `iTunesStoreGenreCatalog+Data.swift` for the built-in offline genre catalog and matching, and `iTunesStoreGenreLookup.swift` for the genre section and media detail |
 | `Settings/` | Settings tabs and shared grouped-row styling, privacy/acknowledgements/license sheets, release-notes rendering |
+| `Updates/` | App-owned Sparkle controller and shared update button |
 | `Welcome/` | Welcome splash and progress |
 
 Feature folders may contain their own helpers. `AppIdentityView.swift` provides the shared app icon, name, and version display for About and AudioMator Help. Do not create a shared abstraction for a single feature.
@@ -107,7 +108,6 @@ Concrete integrations and adapters.
 | `LRCLIB/` | Request builder, client, models, ranker |
 | `MusicBrainz/` | Client, query builders, link parser, matching, models, rate/retry scheduling, filename fallback |
 | `OnlineMetadata/` | Cross-provider selection core |
-| `Updates/` | Semantic version, latest-release client, update checker/presenter |
 
 ## `Config`
 
@@ -152,7 +152,8 @@ SensitiveLoggingPolicyTests.swift
 | `tests/test_test_evidence.py` | Policy tests for the evidence gates |
 | `tests/test_codex_build_policy.py` | Shell policy tests for the build helper: disposable trees, Git/Xcode/`tee` stubs, call counts, exit statuses, markers and artifact preservation |
 | `tests/test_rename_crash_recovery.py` | Real child-process `SIGKILL` crash-gate recovery tests compiling production rename journal and exclusive-move sources across 7 crash gates |
-| `validate-macos-artifact.sh` | Checks the Release bundle ID, macOS minimum and Mach-O platforms, both required architectures in the app and TagLib, and five non-empty license resources |
+| `validate-macos-artifact.sh` | Checks the Release bundle ID, platform and deployment settings, universal binaries for the app, TagLib, Sparkle and Installer XPC, and five non-empty project license resources |
+| `package-sparkle-update.py` | Produces the ad-hoc signed Release ZIP and signed Sparkle appcast using the maintainer's Keychain |
 | `build-taglib-bridge-smoke.sh` | Builds the bridge smoke executable from package/bridge sources (maintainer-run; agents must not run it) |
 | `taglib_bridge_smoke.mm` | Smoke tool source |
 

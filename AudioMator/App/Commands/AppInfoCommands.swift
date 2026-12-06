@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct AppInfoCommands: Commands {
+    let updateController: SparkleUpdateController
+
     @Environment(\.openSettings) private var openSettings
 
     var body: some Commands {
@@ -14,11 +16,7 @@ struct AppInfoCommands: Commands {
         }
 
         CommandGroup(after: .appInfo) {
-            Button {
-                UpdateCheckPresenter.shared.checkForUpdates()
-            } label: {
-                Label("Check for Updates…", systemImage: "arrow.down.circle")
-            }
+            CheckForUpdatesButton(updateController: updateController)
         }
     }
 }

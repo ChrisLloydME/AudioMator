@@ -20,7 +20,8 @@ There is no server component, account system, or telemetry. External web pages c
 
 - App Sandbox,
 - user-selected file read/write,
-- outgoing network client.
+- outgoing network client,
+- Mach lookup for the two Sparkle installer services named for the app's bundle ID.
 
 The app does not request:
 
@@ -84,7 +85,8 @@ All app requests are HTTP GETs. There is no upload path, multipart body, or requ
 | Apple artwork | Apple-returned `artworkUrl100` host, `is5-ssl.mzstatic.com`, `a5.mzstatic.com` | image GET only |
 | LRCLIB | `lrclib.net` | `track_name`, `artist_name`, `album_name`, `duration`; artist/album may be derived from parent/grandparent folder names |
 | GitHub | `api.github.com` | repository release request; no auth token |
-| GitHub Releases page | `github.com` | opened in the default browser, not requested by the app |
+| Sparkle | Configured HTTPS appcast and release download hosts | User-initiated feed and update download requests |
+| GitHub Releases page | `github.com` | Opened in the default browser from builds without Sparkle release configuration |
 
 ### Accuracy caveats
 
@@ -93,7 +95,7 @@ The in-app disclosure registry includes API lookups, artwork downloads, embedded
 1. **Apple artwork hosts are not allow-listed.** `thumbnailURL` and `standardURL` keep whatever host Apple returned; only hires/uncompressed URLs are rewritten. The disclosure mentions additional Apple-returned hosts.
 2. **Embedded page navigation is restricted; subresources are not.** Initial URLs and navigation require HTTPS on `apple.com` or `musicbrainz.org` (including subdomains). WebKit uses non-persistent storage, but a page can load subresources from other hosts and use session cookies. This is disclosed in-app.
 3. **Filename/folder-derived text can be sent** by MusicBrainz, iTunes, and LRCLIB when tags are missing; LRCLIB derives artist and album from parent/grandparent folder names. The disclosure summaries state the derived terms; a full file path and audio bytes are never request fields.
-4. **`github.com` is opened externally** by `NSWorkspace`; update API requests go to `api.github.com`.
+4. **Sparkle updates use a signed feed and archive.** Sparkle verifies the archive signature before extraction. The bundled public key comes from the release packaging step.
 5. **Release notes include prereleases.** The client filters drafts only and requests the first 50 releases.
 
 ### Transport
@@ -205,9 +207,9 @@ Verified by source inspection on 2026-11-18:
 - bookmark corruption quarantine and persistence keys,
 - identity-verified capped directory monitoring (128 per watched folder),
 - request hosts, query parameters, embedded-page allowlist, and non-persistent WebKit storage,
-- absence of signing/notarization/release automation.
+- release signing and packaging run separately from the unsigned release gate. See [Release Engineering](../Development/RELEASE.md#sparkle-release-package) for signature verification and the ad-hoc signing exception.
 
-The unsigned [release gate](../Development/BUILD.md#unified-release-validation-gate) checks documentation links before tests. Its artifact phase verifies the Release bundle identifier, macOS platform and deployment versions, both required architectures in the main executable and TagLib, and the five non-empty bundled license texts.
+The unsigned [release gate](../Development/BUILD.md#unified-release-validation-gate) checks documentation links before tests. Its artifact phase verifies the Release bundle identifier, macOS platform and deployment versions, both required architectures in the main executable, TagLib, Sparkle and Installer XPC, and the five non-empty project license texts.
 
 Not verified:
 

@@ -87,9 +87,9 @@ See [Build](Docs/Development/BUILD.md) and [Testing](Docs/Development/TESTING.md
 
 ## Installation and Distribution
 
-Release artifacts are published at [GitHub Releases](https://github.com/ChrisLloydME/AudioMator/releases). The repository does not contain signing, notarization, packaging, or release-upload automation; verify a distributed build's signing status independently.
+Release artifacts are published at [GitHub Releases](https://github.com/ChrisLloydME/AudioMator/releases). The [release procedure](Docs/Development/RELEASE.md) creates an ad-hoc signed app and a signed Sparkle feed.
 
-The app's manual **Check for Updates…** flow reads the latest GitHub release and opens the releases page for download. It does not install updates.
+Install the first Sparkle-enabled release manually when upgrading from 3.0.2 or earlier. In a packaged release, **Check for Updates…** checks the signed feed and offers to download and install an available update. An unconfigured development build opens GitHub Releases.
 
 ## Supported Formats
 
@@ -119,7 +119,8 @@ Network requests happen only when you explicitly start:
 - MusicBrainz lookup (`musicbrainz.org`),
 - iTunes metadata/artwork lookup (`itunes.apple.com` and Apple artwork hosts),
 - LRCLIB lyrics lookup (`lrclib.net`),
-- release notes or update checks (`api.github.com`).
+- release notes (`api.github.com`),
+- Sparkle update checks and downloads (the configured appcast and release download hosts).
 
 Requests can include metadata-, filename-, or parent-folder-derived search terms. Embedded MusicBrainz/Apple pages can load additional web content. Opening a reference link from the Metadata Field Guide opens it in your default browser; AudioMator does not fetch the page itself. See [Acknowledgements and Privacy](Docs/ACKNOWLEDGEMENTS_AND_PRIVACY.md) and [Online Metadata](Docs/Architecture/ONLINE_METADATA.md) for the exact data sent.
 

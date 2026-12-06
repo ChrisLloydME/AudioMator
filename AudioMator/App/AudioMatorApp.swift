@@ -21,6 +21,7 @@ struct AudioMatorApp: App {
     private let onlineMetadataRouter: OnlineMetadataRoutingController
     @StateObject private var metadataFilenameToolStore: MetadataFilenameToolStore
     @StateObject private var metadataEditorStore: MetadataEditorStore
+    @StateObject private var updateController = SparkleUpdateController()
 
     init() {
         let metadataPipeline = TagLibAudioMetadataPipeline()
@@ -82,7 +83,7 @@ struct AudioMatorApp: App {
             }
         }
         .commands {
-            AppInfoCommands()
+            AppInfoCommands(updateController: updateController)
             HelpCommands()
             SidebarCommands()
             ToolbarEditCommands(viewModel: viewModel, sharedState: sharedState)
@@ -110,7 +111,8 @@ struct AudioMatorApp: App {
             SettingsView(
                 viewModel: viewModel,
                 sharedState: sharedState,
-                saveIssueLogStore: saveIssueLogStore
+                saveIssueLogStore: saveIssueLogStore,
+                updateController: updateController
             )
         }
         .defaultSize(width: 700, height: 480)

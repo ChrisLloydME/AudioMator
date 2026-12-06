@@ -16,8 +16,8 @@ Both source roots (`AudioMator/`, `AudioMatorTests/`) use Xcode's file-system sy
 | Setting | Debug | Release |
 | --- | --- | --- |
 | `PRODUCT_BUNDLE_IDENTIFIER` | `com.TheLloydME.AudioMator.Beta` | `com.LloydME.AudioMator` |
-| `MARKETING_VERSION` | `3.0.1` | `3.0.1` |
-| `CURRENT_PROJECT_VERSION` | `3605` | `3605` |
+| `MARKETING_VERSION` | `3.0.3` | `3.0.3` |
+| `CURRENT_PROJECT_VERSION` | `3610` | `3610` |
 | `MACOSX_DEPLOYMENT_TARGET` | `15.0` | `15.0` |
 | `SDKROOT` / `SUPPORTED_PLATFORMS` | `macosx` | `macosx` |
 | `SWIFT_VERSION` | `5.0` | `5.0` |
@@ -44,6 +44,8 @@ Other notable app-target settings: `ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NA
 Debug and Release otherwise use standard Xcode defaults: Debug uses `dwarf`, `-Onone`, `ENABLE_TESTABILITY=YES`, `ONLY_ACTIVE_ARCH=YES`, and the `DEBUG` compilation condition; Release uses `dwarf-with-dsym`, whole-module Swift compilation, and `ENABLE_NS_ASSERTIONS=NO`.
 
 Debug and Release use different bundle identifiers, so they do not share sandbox containers, preferences, or bookmarks.
+
+The app target pins Sparkle 2.10.1 for software updates. `Config/Info.plist` enables the installer XPC service and signature verification, including verification before extraction. It disables automatic checks and installation. The release packager supplies the HTTPS feed and Ed25519 public key. See [Release Engineering](../Development/RELEASE.md#sparkle-release-package).
 
 ## Test Target
 
@@ -87,6 +89,9 @@ The Xcode project's development region and only known region are `en-US`. The `L
 | `com.apple.security.app-sandbox` | `true` | Sandboxed app |
 | `com.apple.security.files.user-selected.read-write` | `true` | Read/write files the user selects or authorizes |
 | `com.apple.security.network.client` | `true` | Outgoing network for explicit online features |
+| `com.apple.security.temporary-exception.mach-lookup.global-name` | Bundle identifier with `-spks` and `-spki` suffixes | Access to Sparkle's installer services |
+
+The [ad-hoc packager](../Development/RELEASE.md#sparkle-release-package) adds `com.apple.security.cs.disable-library-validation` to the signed release app so that it can load frameworks without a Team ID.
 
 Not present:
 
@@ -199,7 +204,7 @@ Audio files themselves are not copied into app storage.
 
 - All app requests use `URLSession.shared`; there is no custom session configuration, proxy, cookie, cache, or certificate pinning.
 - MusicBrainz, iTunes, and LRCLIB requests use a 15-second timeout.
-- GitHub release/update requests set no explicit timeout.
+- GitHub release-note requests set no explicit timeout. Sparkle handles its own feed and download requests.
 - No API keys, tokens, or Keychain usage.
 - No ATS exceptions.
 - No privacy manifest (`PrivacyInfo.xcprivacy`).

@@ -17,7 +17,8 @@ Environment and project values verified on 2026-11-26:
 | App deployment target | macOS 15.0 |
 | Package pin | Exact published `0.8.4`; [release source](https://github.com/ChrisLloydME/TagLibAudioMetadata/tree/0.8.4), revision `ff49c1f89afa7cac13b6b6017d3b1744e060992a` |
 | Package resolution file | `AudioMator.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved` |
-| Marketing version / build | `3.0.1` / `3605` in both app configurations |
+| Update dependency | Exact [Sparkle 2.10.1](https://github.com/sparkle-project/Sparkle/releases/tag/2.10.1) |
+| Marketing version / build | `3.0.3` / `3610` in both app configurations |
 | Bundle identifiers | Debug `com.TheLloydME.AudioMator.Beta`; Release `com.LloydME.AudioMator` |
 | Earlier Debug adoption | [Published 0.8.1 Debug adoption](../Engineering/TAGLIB_081_DEBUG_ADOPTION_2026-11-17.md) |
 
@@ -111,7 +112,7 @@ xcodebuild \
   build
 ```
 
-An unsigned Release build verifies compilation, optimization, linking, and resource processing. It does not produce a distributable, signed, or notarized app.
+An unsigned Release build verifies compilation, optimization, linking, and resource processing. Use the [Sparkle packaging procedure](RELEASE.md#sparkle-release-package) to prepare the signed ZIP and appcast for distribution.
 
 ### Tests
 
@@ -185,7 +186,7 @@ scripts/validate-macos-artifact.sh \
 The script checks:
 
 - `CFBundleIdentifier` equals `com.LloydME.AudioMator` and `LSMinimumSystemVersion` equals the requested minimum.
-- The main executable and `TagLibAudioMetadataTagLib` framework binary each contain `arm64` and `x86_64`.
+- The main executable, TagLib and Sparkle frameworks, and Sparkle Installer XPC each contain `arm64` and `x86_64`.
 - Each Mach-O under `Contents` targets macOS and declares an `LC_BUILD_VERSION` minimum at or below the requested minimum.
 - Each of the five [bundled license files](../THIRD_PARTY_NOTICES.md) is present and non-empty in `Contents/Resources`.
 

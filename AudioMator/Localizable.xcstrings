@@ -2496,9 +2496,6 @@
     "Get Started" : {
 
     },
-    "GitHub is limiting update checks. Wait a while before checking again." : {
-
-    },
     "Hide Inspector" : {
       "comment" : "Button or menu command; translate as an action, usually concise. Used around: AudioMator/Features/Main/Views/ContentPane.swift:128.",
       "localizations" : {
@@ -5077,9 +5074,6 @@
     "The CSV template includes the same field more than once. Keep only one column for each field." : {
 
     },
-    "The current app version couldn’t be determined, so updates can’t be checked." : {
-
-    },
     "The date and time the item was purchased from the iTunes Store." : {
 
     },
@@ -5270,9 +5264,6 @@
 
     },
     "The language of the lyrics or spoken audio." : {
-
-    },
-    "The latest GitHub release doesn't include a usable version number. Check GitHub Releases manually." : {
 
     },
     "The license text couldn’t be loaded." : {
@@ -5507,12 +5498,6 @@
 
     },
     "The tracker software recorded in a module file’s header." : {
-
-    },
-    "The update check on GitHub couldn’t be completed. Try again later.\nDetails: HTTP %lld." : {
-
-    },
-    "The version information from GitHub couldn’t be read. Check GitHub Releases manually." : {
 
     },
     "The volume adjustment that normalizes an album’s loudness while keeping track levels relative." : {
@@ -6099,9 +6084,6 @@
         }
       }
     },
-    "Updates Couldn’t Be Checked" : {
-
-    },
     "US, JP, GB" : {
 
     },
@@ -6300,9 +6282,6 @@
       }
     },
     "Year & Month" : {
-
-    },
-    "You can also check GitHub Releases manually." : {
 
     },
     "You can skip this step. When a save needs access, AudioMator will ask for the exact containing folder." : {

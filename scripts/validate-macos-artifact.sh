@@ -45,7 +45,9 @@ fi
 
 EXECUTABLE_NAME="$(plutil -extract CFBundleExecutable raw "${INFO_PLIST}")"
 for BINARY in "${APP_PATH}/Contents/MacOS/${EXECUTABLE_NAME}" \
-    "${APP_PATH}/Contents/Frameworks/TagLibAudioMetadataTagLib.framework/TagLibAudioMetadataTagLib"; do
+    "${APP_PATH}/Contents/Frameworks/TagLibAudioMetadataTagLib.framework/TagLibAudioMetadataTagLib" \
+    "${APP_PATH}/Contents/Frameworks/Sparkle.framework/Sparkle" \
+    "${APP_PATH}/Contents/Frameworks/Sparkle.framework/Versions/Current/XPCServices/Installer.xpc/Contents/MacOS/Installer"; do
   if [[ ! -f "${BINARY}" ]] || ! ARCHITECTURES="$(lipo -archs "${BINARY}")" ||
       [[ " ${ARCHITECTURES} " != *" arm64 "* || " ${ARCHITECTURES} " != *" x86_64 "* ]]; then
     echo "Missing arm64 or x86_64 slice: ${BINARY}" >&2

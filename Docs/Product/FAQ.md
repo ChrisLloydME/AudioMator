@@ -116,7 +116,7 @@ The service may be unavailable or rate-limited, the query may be too ambiguous, 
 
 ### Does AudioMator install updates?
 
-No. The manual update check only reports a newer release and can open the GitHub Releases page. It does not download or install an update.
+Packaged releases can install updates through **Check for Updates…** after you confirm. If you use 3.0.2 or earlier, install the first Sparkle-enabled release manually. See [Checking for Updates](USER_GUIDE.md#checking-for-updates).
 
 ## MuseAmp
 

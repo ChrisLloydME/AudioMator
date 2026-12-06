@@ -1,0 +1,164 @@
+#!/usr/bin/env python3
+"""Package a Release build as an ad-hoc signed app and sign its Sparkle update."""
+
+import argparse
+import base64
+from email.utils import formatdate
+from pathlib import Path
+import plistlib
+import re
+import shutil
+import subprocess
+import tempfile
+from urllib.parse import urlsplit
+import xml.etree.ElementTree as ET
+
+
+ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_TOOLS = ROOT / ".deriveddata-codex/SourcePackages/artifacts/sparkle/Sparkle/bin"
+SPARKLE = "{http://www.andymatuschak.org/xml-namespaces/sparkle}"
+MACH_LOOKUP = "com.apple.security.temporary-exception.mach-lookup.global-name"
+
+
+def https_url(value):
+    url = urlsplit(value)
+    if url.scheme != "https" or not url.hostname or url.username is not None or url.fragment:
+        raise argparse.ArgumentTypeError("Expected an HTTPS URL without credentials or a fragment.")
+    return value
+
+
+def read_plist(path):
+    with path.open("rb") as file:
+        return plistlib.load(file)
+
+
+def write_plist(path, value):
+    with path.open("wb") as file:
+        plistlib.dump(value, file)
+
+
+def run(*command):
+    subprocess.run(command, check=True)
+
+
+def tool_output(*command):
+    return subprocess.check_output(command, text=True).strip()
+
+
+def sign_app(app, work_dir, bundle_id):
+    frameworks = app / "Contents/Frameworks"
+    sparkle = frameworks / "Sparkle.framework"
+    version = sparkle / "Versions/Current"
+    sign = ("codesign", "--force", "--sign", "-", "--options", "runtime", "--timestamp=none")
+    run(*sign, version / "XPCServices/Installer.xpc")
+    run(*sign, "--preserve-metadata=entitlements", version / "XPCServices/Downloader.xpc")
+    run(*sign, version / "Autoupdate")
+    run(*sign, version / "Updater.app")
+    for framework in sorted(frameworks.glob("*.framework")):
+        run(*sign, framework)
+
+    entitlements = read_plist(ROOT / "Config/AudioMator.entitlements")
+    entitlements[MACH_LOOKUP] = [
+        name.replace("$(PRODUCT_BUNDLE_IDENTIFIER)", bundle_id) for name in entitlements[MACH_LOOKUP]
+    ]
+    # Without a Team ID, Library Validation rejects the app's embedded ad-hoc frameworks.
+    # Scope this exception to the ad-hoc app, keeping Hardened Runtime and App Sandbox active.
+    entitlements["com.apple.security.cs.disable-library-validation"] = True
+    entitlements_path = work_dir / "AudioMator.entitlements"
+    write_plist(entitlements_path, entitlements)
+    run(*sign, "--entitlements", entitlements_path, app)
+    run("codesign", "--verify", "--deep", "--strict", "--all-architectures", "--verbose=2", app)
+
+
+def write_feed(path, archive, signature, info, download_url, release_notes):
+    ET.register_namespace("sparkle", SPARKLE[1:-1])
+    rss = ET.Element("rss", {"version": "2.0"})
+    channel = ET.SubElement(rss, "channel")
+    ET.SubElement(channel, "title").text = "AudioMator Updates"
+    item = ET.SubElement(channel, "item")
+    version = info["CFBundleShortVersionString"]
+    ET.SubElement(item, "title").text = f"AudioMator {version}"
+    ET.SubElement(item, "pubDate").text = formatdate(usegmt=True)
+    ET.SubElement(item, SPARKLE + "version").text = info["CFBundleVersion"]
+    ET.SubElement(item, SPARKLE + "shortVersionString").text = version
+    ET.SubElement(item, SPARKLE + "minimumSystemVersion").text = info["LSMinimumSystemVersion"]
+    if release_notes is not None:
+        ET.SubElement(item, "description").text = release_notes.read_text(encoding="utf-8")
+    ET.SubElement(item, "enclosure", {
+        "url": download_url,
+        SPARKLE + "edSignature": signature,
+        "length": str(archive.stat().st_size),
+        "type": "application/octet-stream",
+    })
+    ET.indent(rss)
+    ET.ElementTree(rss).write(path, encoding="utf-8", xml_declaration=True)
+
+
+def package(args):
+    run("bash", ROOT / "scripts/validate-macos-artifact.sh", args.app)
+    info = read_plist(args.app / "Contents/Info.plist")
+    if any(info.get(key) is not value for key, value in {
+        "SUAllowsAutomaticUpdates": False,
+        "SUEnableAutomaticChecks": False,
+        "SUEnableInstallerLauncherService": True,
+        "SURequireSignedFeed": True,
+        "SUVerifyUpdateBeforeExtraction": True,
+    }.items()) or info.get("SUSignedFeedFailureExpirationInterval") != 0:
+        raise ValueError("The app is missing the required Sparkle update settings.")
+    build = info["CFBundleVersion"]
+    if not re.fullmatch(r"[0-9]+", build):
+        raise ValueError("Expected a numeric AudioMator build number.")
+
+    tools = args.sparkle_tools
+    account = ("--account", args.keychain_account)
+    public_key = tool_output(tools / "generate_keys", *account, "-p")
+    if len(base64.b64decode(public_key, validate=True)) != 32:
+        raise ValueError("Sparkle did not return a valid Ed25519 public key.")
+    sign_update = (tools / "sign_update", *account)
+
+    with tempfile.TemporaryDirectory(prefix=".audiomator-update-", dir=args.output.parent) as temporary:
+        work_dir = Path(temporary)
+        app = work_dir / "AudioMator.app"
+        run("ditto", args.app, app)
+        info["SUFeedURL"] = args.appcast_url
+        info["SUPublicEDKey"] = public_key
+        write_plist(app / "Contents/Info.plist", info)
+        shutil.copyfile(tools.parent / "LICENSE", app / "Contents/Resources/Sparkle-LICENSE.txt")
+        sign_app(app, work_dir, info["CFBundleIdentifier"])
+
+        artifacts = work_dir / "artifacts"
+        artifacts.mkdir()
+        archive = artifacts / f"AudioMator.{build}.zip"
+        run("ditto", "-c", "-k", "--sequesterRsrc", "--keepParent", app, archive)
+        signature = tool_output(*sign_update, "-p", archive)
+        run(*sign_update, "--verify", archive, signature)
+
+        appcast = artifacts / "appcast.xml"
+        write_feed(appcast, archive, signature, info, args.download_url, args.release_notes)
+        run(*sign_update, appcast)
+        run(*sign_update, "--verify", appcast)
+        artifacts.rename(args.output)
+    print(f"Packaged {args.output / archive.name} and {args.output / appcast.name}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("app", type=Path, help="AudioMator.app from the unsigned Release build")
+    parser.add_argument("output", type=Path, help="New directory for the ZIP and signed appcast")
+    parser.add_argument("--appcast-url", required=True, type=https_url, help="Stable HTTPS feed URL")
+    parser.add_argument("--download-url", required=True, type=https_url, help="HTTPS URL of the final ZIP")
+    parser.add_argument("--keychain-account", required=True, help="Sparkle account created with generate_keys")
+    parser.add_argument("--release-notes", type=Path, help="Optional HTML release notes to embed in the appcast")
+    parser.add_argument("--sparkle-tools", type=Path, default=DEFAULT_TOOLS, help="Sparkle distribution bin directory")
+    args = parser.parse_args()
+
+    if args.output.exists() or args.output.is_symlink():
+        parser.error("Output directory already exists.")
+    try:
+        package(args)
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        parser.exit(1, f"Packaging failed: {error}\n")
+
+
+if __name__ == "__main__":
+    main()

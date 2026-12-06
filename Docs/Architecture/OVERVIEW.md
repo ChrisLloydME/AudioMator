@@ -17,6 +17,8 @@ flowchart LR
     App -->|embedded HTTPS pages| Pages[MusicBrainz / Apple web pages]
     App -->|SwiftPM dependency| Pkg[TagLibAudioMetadata]
     Pkg --> TagLib[TagLib]
+    App -->|SwiftPM dependency| Sparkle[Sparkle]
+    Sparkle -->|HTTPS| Feed[Signed appcast and update archives]
     App -->|opens page externally| Browser[Default browser: GitHub Releases]
 ```
 
@@ -37,6 +39,7 @@ flowchart TB
         Online[Online Metadata shell + provider browsers]
         Help[Metadata Field Guide]
         Settings[Settings / Welcome / Inspector sheets]
+        Updates[Sparkle update controller and button]
     end
     subgraph Domain
         Models[AudioFile, edit models, fingerprints]
@@ -46,7 +49,7 @@ flowchart TB
     subgraph Infrastructure
         TagLibAdapter[TagLibAudioMetadataPipeline + AudioFile loading]
         FileSystem[Bookmark stores, DirectoryMonitor]
-        Providers[MusicBrainz, iTunes, LRCLIB, GitHub, Updates]
+        Providers[MusicBrainz, iTunes, LRCLIB, GitHub release notes]
     end
     subgraph Core
         Support[Audio format support, path semantics, deadlines, localization, platform]
@@ -72,7 +75,7 @@ The allowed dependency direction and its documented exceptions are in [Dependenc
 
 1. Creates one `TagLibAudioMetadataPipeline` and one `SaveIssueLogStore`.
 2. Injects the pipeline, log store, bookmark stores, and preferences into `AudioViewModel`.
-3. Creates `SharedState`, the provider browser and activation stores, `MetadataFilenameToolStore`, and a `MetadataEditorStore` bound to the same pipeline.
+3. Creates `SharedState`, the provider browser and activation stores, `MetadataFilenameToolStore`, and a `MetadataEditorStore` bound to the same pipeline. It also owns a single `SparkleUpdateController` shared by the app menu and Settings.
 4. Declares six scenes:
    - the main `WindowGroup` (`ContentView`), default 1,360 × 760 points,
    - the Metadata Field Guide `Window` (`MetadataFieldGuideView`; window restoration disabled),

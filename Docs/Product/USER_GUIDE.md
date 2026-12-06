@@ -273,7 +273,9 @@ Choose **Help → AudioMator Help** to see the support email address alongside y
 
 ## Checking for Updates
 
-**Check for Updates…** (App menu or Settings → About) asks the GitHub Releases API for the latest release. The release tag must use the form `V<version>B<build>`; for the current project values that is `V3.0.1B3605`. AudioMator compares version segments and then the build number. It only reports whether a newer release exists and offers to open the GitHub Releases page; it does not download or install an update. Rate-limited or malformed responses are reported explicitly.
+In a packaged release, choose **Check for Updates…** from the app menu or Settings → About. Sparkle checks the signed update feed and offers to download and install a compatible newer build. Save your edits before installing and relaunching. AudioMator checks only when you ask and requires confirmation to install.
+
+From 3.0.2 or earlier, download and install the first Sparkle-enabled release from [GitHub Releases](https://github.com/ChrisLloydME/AudioMator/releases). Development builds without Sparkle release configuration open the same page.
 
 ## Where AudioMator Stores Data
 

@@ -167,7 +167,7 @@ They are regression sensors for algorithmic blowups, not benchmarks for a specif
 
 ## CI
 
-Only one workflow exists: `.github/workflows/core-logic.yml` (`Validation`).
+The `.github/workflows/core-logic.yml` workflow runs Validation.
 
 - Triggers: pull requests and pushes to `main`.
 - Runner label: `xcode-27`; `DEVELOPER_DIR` points at `/Applications/Xcode.app/Contents/Developer`.
@@ -176,7 +176,7 @@ Only one workflow exists: `.github/workflows/core-logic.yml` (`Validation`).
 - The gate disables signing, records evidence under `.deriveddata-codex/Validation/`, and uploads that directory with `actions/upload-artifact` even when the gate fails.
 - Workflow permissions are read-only.
 
-The `xcode-27` runner provision is external to the repository and was not verified. There is no test sharding, live-service test, or signing secret.
+The `xcode-27` runner provision is external to the repository. The Validation workflow uses no test sharding, live-service tests, or signing secret. The [manual draft workflow](RELEASE.md#draft-macos-release-in-github-actions) runs the same release gate before signing.
 
 The XCTest host does not start Sparkle. The unsigned artifact check verifies the bundled Sparkle framework and Installer XPC binary. See [Staged update checks](RELEASE.md#staged-update-checks) for the signed ZIP installation, relaunch, and sandbox access checks.
 

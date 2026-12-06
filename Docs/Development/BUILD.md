@@ -218,7 +218,7 @@ Symptoms include inability to write SwiftPM manifests, Clang module caches, or X
 
 ### CI toolchain path
 
-The GitHub Actions workflow sets `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer` and uses the `xcode-27` runner label. Those are CI-specific. A developer Mac with only `/Applications/Xcode.app` should use the same stable path, not an older versioned Xcode directory.
+GitHub Actions uses `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer` on the `xcode-27` runners for Validation and release packaging. Developer Macs use the same stable Xcode path. See [Draft macOS Release](RELEASE.md#draft-macos-release-in-github-actions) for cloud packaging.
 
 ### AppIcon tool crash
 

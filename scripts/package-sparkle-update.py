@@ -45,6 +45,33 @@ def tool_output(*command):
     return subprocess.check_output(command, text=True).strip()
 
 
+def update_signer(tools, account, key_file):
+    if key_file is None:
+        options = ("--account", account)
+        public_key = tool_output(tools / "generate_keys", *options, "-p")
+        return (tools / "sign_update", *options), public_key
+
+    options = ("--ed-key-file", str(key_file.resolve()))
+    key = base64.b64decode(key_file.read_bytes().strip(), validate=True)
+    if len(key) == 96:
+        # Legacy Sparkle exports append the public key to the expanded private key.
+        public_key = base64.b64encode(key[64:]).decode("ascii")
+    elif len(key) == 32:
+        # CryptoKit derives the same public key from the seed as Sparkle's signing tool.
+        source = """
+import CryptoKit
+import Foundation
+
+let seed = FileHandle.standardInput.readDataToEndOfFile()
+let key = try Curve25519.Signing.PrivateKey(rawRepresentation: seed)
+print(key.publicKey.rawRepresentation.base64EncodedString())
+"""
+        public_key = subprocess.check_output(("xcrun", "swift", "-e", source), input=key).decode().strip()
+    else:
+        raise ValueError("Expected an Ed25519 private key exported by Sparkle generate_keys.")
+    return (tools / "sign_update", *options), public_key
+
+
 def sign_app(app, work_dir, bundle_id):
     frameworks = app / "Contents/Frameworks"
     sparkle = frameworks / "Sparkle.framework"
@@ -110,11 +137,9 @@ def package(args):
         raise ValueError("Expected a numeric AudioMator build number.")
 
     tools = args.sparkle_tools
-    account = ("--account", args.keychain_account)
-    public_key = tool_output(tools / "generate_keys", *account, "-p")
+    sign_update, public_key = update_signer(tools, args.keychain_account, args.key_file)
     if len(base64.b64decode(public_key, validate=True)) != 32:
         raise ValueError("Sparkle did not return a valid Ed25519 public key.")
-    sign_update = (tools / "sign_update", *account)
 
     with tempfile.TemporaryDirectory(prefix=".audiomator-update-", dir=args.output.parent) as temporary:
         work_dir = Path(temporary)
@@ -147,7 +172,9 @@ def main():
     parser.add_argument("output", type=Path, help="New directory for the ZIP and signed appcast")
     parser.add_argument("--appcast-url", required=True, type=https_url, help="Stable HTTPS feed URL")
     parser.add_argument("--download-url", required=True, type=https_url, help="HTTPS URL of the final ZIP")
-    parser.add_argument("--keychain-account", required=True, help="Sparkle account created with generate_keys")
+    key = parser.add_mutually_exclusive_group(required=True)
+    key.add_argument("--keychain-account", help="Sparkle account created with generate_keys")
+    key.add_argument("--key-file", type=Path, help="Private key file exported by Sparkle generate_keys")
     parser.add_argument("--release-notes", type=Path, help="Optional HTML release notes to embed in the appcast")
     parser.add_argument("--sparkle-tools", type=Path, default=DEFAULT_TOOLS, help="Sparkle distribution bin directory")
     args = parser.parse_args()

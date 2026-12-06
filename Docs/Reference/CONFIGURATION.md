@@ -160,7 +160,7 @@ version = 2.10.1
 `AudioMator.xcscheme`:
 
 - Build action includes the app for running, testing, profiling, archiving, and analyzing.
-- Test action uses Debug, includes `AudioMatorTests`, and sets `parallelizable = "NO"`.
+- Test action uses Debug, includes `AudioMatorTests`, sets `parallelizable = "NO"`, and sets `shouldAutocreateTestPlan = "YES"`. In Xcode 27, the autocreated test plan enables code coverage for scheme `build` and `test` actions (while `archive` omits it); Release `xcodebuild ... build` invocations (`scripts/validate-release.sh` and [Build](../Development/BUILD.md#release-build-unsigned)) pass `CLANG_COVERAGE_MAPPING=NO` on the command line so Release artifacts exclude coverage instrumentation across the app and SwiftPM package targets while test builds retain coverage.
 - Launch action uses Debug.
 - Profile action uses Release.
 - Analyze action uses Debug.

@@ -93,6 +93,12 @@ while IFS= read -r -d '' CANDIDATE; do
     fi
   done <<< "${MINIMUM_VERSIONS}"
 
+  COVERAGE_SECTIONS="$(otool -arch all -l "${CANDIDATE}" | awk '$1 == "sectname" && ($2 ~ /^__llvm_cov/ || $2 ~ /^__llvm_prf_/) { print $2 }' | sort -u)"
+  if [[ -n "${COVERAGE_SECTIONS}" ]]; then
+    echo "LLVM coverage/profile instrumentation found in ${CANDIDATE}: ${COVERAGE_SECTIONS//$'\n'/, }" >&2
+    exit 1
+  fi
+
   echo "Validated ${CANDIDATE#"${APP_PATH}/"}: minOS ${MINIMUM_VERSIONS//$'\n'/, }"
 done < <(find "${APP_PATH}/Contents" -type f -print0)
 

@@ -10,7 +10,7 @@ This document describes the repository's release gate and the maintainer steps f
 | Unsigned Debug/Release build | Implemented; `scripts/validate-release.sh` builds unsigned Release |
 | Unsigned Xcode Archive | Not part of the current gate; last recorded with published 0.8.0 ([historical evidence](../Engineering/HISTORY/TAGLIB_080_RELEASE_READINESS_2026-11-16.md#unsigned-archive)) |
 | Unsigned app-hosted test run in CI | Implemented |
-| Release artifact validation | Checks bundle ID, deployment versions, Mach-O platforms, key universal binaries, and bundled licenses |
+| Release artifact validation | Checks bundle ID, deployment versions, Mach-O platforms, key universal binaries, absence of LLVM coverage/profile sections, and bundled licenses |
 | Sparkle ZIP and appcast | `scripts/package-sparkle-update.py` checks the matching dSYM, strips the app executable, and creates and verifies the ad-hoc signed app, EdDSA-signed ZIP and signed feed |
 | Developer ID signing, notarization, DMG/PKG packaging | **Not automated** |
 | GitHub Release draft and asset upload | The manual `Draft macOS Release` workflow uploads the verified ZIP and appcast |
@@ -96,7 +96,7 @@ Validation has read-only repository permissions and no signing secrets. The [man
 ## Compatibility Checks
 
 - Deployment target: macOS 15.0. The validation script enforces that the bundle's `LSMinimumSystemVersion` equals 15.0 and that no Mach-O in the bundle declares a higher minimum.
-- Architecture: the validator requires `arm64` and `x86_64` in the app, TagLib, Sparkle, Installer XPC, Autoupdate and Updater.app. Every embedded Mach-O must target macOS.
+- Architecture: the validator requires `arm64` and `x86_64` in the app, TagLib, Sparkle, Installer XPC, Autoupdate and Updater.app. Every embedded Mach-O must target macOS, and every Mach-O slice under `Contents` must be free of LLVM coverage/profile instrumentation sections (`__llvm_cov*`, `__llvm_prf_*`).
 - Package: exact `TagLibAudioMetadata` 0.8.4 pin (revision `ff49c1f89afa7cac13b6b6017d3b1744e060992a`) and `Sparkle` 2.10.1 pin (revision `ab7d71291238df6e0492143b120c9b696a35f603`). A dependency update requires a full test pass, format smoke tests, and privacy/notice review.
 - Swift: Xcode 27.2 stable toolchain; Swift 5 language mode with complete strict concurrency.
 

@@ -109,10 +109,11 @@ xcodebuild \
   -destination 'generic/platform=macOS' \
   -derivedDataPath .deriveddata-codex \
   CODE_SIGNING_ALLOWED=NO \
+  CLANG_COVERAGE_MAPPING=NO \
   build
 ```
 
-An unsigned Release build verifies compilation, optimization, linking, and resource processing. Use the [Sparkle packaging procedure](RELEASE.md#sparkle-release-package) to prepare the signed ZIP and appcast for distribution.
+An unsigned Release build verifies compilation, optimization, linking, and resource processing. Passing `CLANG_COVERAGE_MAPPING=NO` overrides the code-coverage mapping that Xcode 27 enables for scheme `build` actions via the shared scheme's autocreated test plan, preventing LLVM coverage/profile instrumentation from being compiled into the Release app or its SwiftPM package targets while leaving test builds unchanged. Use the [Sparkle packaging procedure](RELEASE.md#sparkle-release-package) to prepare the signed ZIP and appcast for distribution.
 
 ### Tests
 
@@ -138,7 +139,7 @@ The app-hosted test target launches the app as its test host. Always keep the se
 bash scripts/validate-release.sh
 ```
 
-The release gate checks documentation links and anchors, then runs the policy and crash-recovery tests, the Foundation-only core tests and the complete serial app-hosted suite. It uses `clean build` for an unsigned Release app and runs `validate-macos-artifact.sh` on that bundle. Xcode uses the committed `Package.resolved` with `-disableAutomaticPackageResolution -onlyUsePackageVersionsFromResolvedFile` in the normal lane. The gate records source identity (including hashes of tracked changes and nonignored untracked files), logs, the `.xcresult`, the test summary, the complete test tree, and acceptance JSON under `.deriveddata-codex/Validation/`. Any failed phase stops the gate. Interactive acceptance is a separate maintainer step.
+The release gate checks documentation links and anchors, then runs the policy and crash-recovery tests, the Foundation-only core tests and the complete serial app-hosted suite. It uses `CLANG_COVERAGE_MAPPING=NO clean build` for an unsigned Release app (preserving test-build coverage while keeping coverage instrumentation out of Release binaries) and runs `validate-macos-artifact.sh` on that bundle. Xcode uses the committed `Package.resolved` with `-disableAutomaticPackageResolution -onlyUsePackageVersionsFromResolvedFile` in the normal lane. The gate records source identity (including hashes of tracked changes and nonignored untracked files), logs, the `.xcresult`, the test summary, the complete test tree, and acceptance JSON under `.deriveddata-codex/Validation/`. Any failed phase stops the gate. Interactive acceptance is a separate maintainer step.
 
 The local candidate form is documented under [Local package candidate gate](#local-package-candidate-gate). The test-only form is `bash scripts/validate-release.sh --tests-only`, which skips the Release build and artifact phases.
 
@@ -187,7 +188,7 @@ The script checks:
 
 - `CFBundleIdentifier` equals `com.LloydME.AudioMator` and `LSMinimumSystemVersion` equals the requested minimum.
 - The main executable, TagLib and Sparkle frameworks, Sparkle Installer XPC, Autoupdate and Updater.app each contain `arm64` and `x86_64`.
-- Each Mach-O under `Contents` targets macOS and declares an `LC_BUILD_VERSION` minimum at or below the requested minimum.
+- Each Mach-O under `Contents` targets macOS, declares an `LC_BUILD_VERSION` minimum at or below the requested minimum, and contains no LLVM coverage or profile sections (`__llvm_cov*`, `__llvm_prf_*`) in any architecture slice.
 - Each of the six [bundled license files](../THIRD_PARTY_NOTICES.md) is present and non-empty in `Contents/Resources`.
 
 Signing, notarization, entitlements, marketing/build values, and license text contents require separate verification.

@@ -85,6 +85,12 @@ struct ContentPane: View {
             visibleToolbarButtons.contains(.metadataEditor)
     }
 
+    private var shouldShowAnyLegacyToolbarButton: Bool {
+        shouldShowFileListToolbarGroup ||
+            shouldShowMetadataWorkflowToolbarGroup ||
+            shouldShowMetadataToolsToolbarGroup
+    }
+
     private var orderedFiles: [AudioFile] {
         middleListPresentation.files
     }
@@ -96,21 +102,32 @@ struct ContentPane: View {
     var body: some View {
         mainContent
             .toolbar {
-                if shouldShowFileListToolbarGroup {
-                    ToolbarItem(placement: .primaryAction) {
-                        fileListToolbarGroup
+                if #available(macOS 26.0, *) {
+                    if shouldShowFileListToolbarGroup {
+                        ToolbarItem(placement: .primaryAction) {
+                            fileListToolbarGroup
+                        }
                     }
-                }
 
-                if shouldShowMetadataWorkflowToolbarGroup {
-                    ToolbarItem(placement: .primaryAction) {
-                        metadataWorkflowToolbarGroup
+                    if shouldShowMetadataWorkflowToolbarGroup {
+                        ToolbarItem(placement: .primaryAction) {
+                            metadataWorkflowToolbarGroup
+                        }
                     }
-                }
 
-                if shouldShowMetadataToolsToolbarGroup {
-                    ToolbarItem(placement: .primaryAction) {
-                        metadataToolsToolbarGroup
+                    if shouldShowMetadataToolsToolbarGroup {
+                        ToolbarItem(placement: .primaryAction) {
+                            metadataToolsToolbarGroup
+                        }
+                    }
+                } else if shouldShowAnyLegacyToolbarButton {
+                    // On macOS 15, ControlGroup inside ToolbarItem in a NavigationSplitView
+                    // detail pane with an open inspector can miscompute initial toolbar item
+                    // frames on launch until a subsequent state update forces a re-layout.
+                    // Emit flat primaryAction buttons on macOS 15 while keeping macOS 26/27
+                    // ControlGroup layout untouched.
+                    ToolbarItemGroup(placement: .primaryAction) {
+                        legacyToolbarButtons
                     }
                 }
             }
@@ -296,23 +313,7 @@ struct ContentPane: View {
     @ViewBuilder
     private var fileListToolbarGroup: some View {
         ControlGroup {
-            if visibleToolbarButtons.contains(.addFiles) {
-                Button(action: onAddFiles) {
-                    toolbarIconLabel(ToolbarButtonOption.addFiles.displayName, systemImage: ToolbarButtonOption.addFiles.systemImage)
-                }
-                .help("Add files to this session")
-            }
-
-            if visibleToolbarButtons.contains(.clearList) {
-                Button(role: .destructive) {
-                    clearListDiscardToken = viewModel.captureInspectorDiscardConfirmationToken()
-                    isClearListConfirmPresented = true
-                } label: {
-                    toolbarIconLabel(ToolbarButtonOption.clearList.displayName, systemImage: ToolbarButtonOption.clearList.systemImage)
-                }
-                .help("Clear this session list")
-                .disabled(viewModel.files.isEmpty)
-            }
+            fileListToolbarButtons
         } label: {
             Label("File List", systemImage: ToolbarButtonOption.addFiles.systemImage)
         }
@@ -322,28 +323,7 @@ struct ContentPane: View {
     @ViewBuilder
     private var metadataWorkflowToolbarGroup: some View {
         ControlGroup {
-            if visibleToolbarButtons.contains(.renumberTracks) {
-                Button(action: onOpenTrackRenumber) {
-                    toolbarIconLabel("Renumber Tracks…", systemImage: ToolbarButtonOption.renumberTracks.systemImage)
-                }
-                .help("Renumber tracks in list order")
-                .disabled(viewModel.files.isEmpty)
-            }
-
-            if visibleToolbarButtons.contains(.renameFiles) {
-                Button(action: openMetadataFilenameRenameSheet) {
-                    toolbarIconLabel(ToolbarButtonOption.renameFiles.displayName + "…", systemImage: ToolbarButtonOption.renameFiles.systemImage)
-                }
-                .help("Convert between filenames and metadata for the selected files")
-                .disabled(viewModel.selectedAudioIDs.isEmpty)
-            }
-
-            if visibleToolbarButtons.contains(.onlineMetadataBrowser) {
-                Button(action: onOpenOnlineMetadataBrowser) {
-                    toolbarIconLabel(ToolbarButtonOption.onlineMetadataBrowser.displayName, systemImage: ToolbarButtonOption.onlineMetadataBrowser.systemImage)
-                }
-                .help(L10n.string("Open Online Metadata"))
-            }
+            metadataWorkflowToolbarButtons
         } label: {
             Label("Metadata Tools", systemImage: ToolbarButtonOption.renameFiles.systemImage)
         }
@@ -353,25 +333,92 @@ struct ContentPane: View {
     @ViewBuilder
     private var metadataToolsToolbarGroup: some View {
         ControlGroup {
-            if visibleToolbarButtons.contains(.tagInspector) {
-                Button(action: onShowMetadataDump) {
-                    toolbarIconLabel(ToolbarButtonOption.tagInspector.displayName, systemImage: ToolbarButtonOption.tagInspector.systemImage)
-                }
-                .help("View raw metadata")
-                .disabled(viewModel.selectedAudioIDs.isEmpty)
-            }
-
-            if visibleToolbarButtons.contains(.metadataEditor) {
-                Button(action: openMetadataEditorWindow) {
-                    toolbarIconLabel(ToolbarButtonOption.metadataEditor.displayName + "…", systemImage: ToolbarButtonOption.metadataEditor.systemImage)
-                }
-                .help("Edit the selected metadata fields in a separate window")
-                .disabled(viewModel.selectedAudioIDs.isEmpty)
-            }
+            metadataToolsToolbarButtons
         } label: {
             Label("Metadata Inspectors", systemImage: ToolbarButtonOption.tagInspector.systemImage)
         }
         .toolbarControlGroupCompatibilityStyle()
+    }
+
+    @ViewBuilder
+    private var legacyToolbarButtons: some View {
+        if shouldShowFileListToolbarGroup {
+            fileListToolbarButtons
+        }
+
+        if shouldShowMetadataWorkflowToolbarGroup {
+            metadataWorkflowToolbarButtons
+        }
+
+        if shouldShowMetadataToolsToolbarGroup {
+            metadataToolsToolbarButtons
+        }
+    }
+
+    @ViewBuilder
+    private var fileListToolbarButtons: some View {
+        if visibleToolbarButtons.contains(.addFiles) {
+            Button(action: onAddFiles) {
+                toolbarIconLabel(ToolbarButtonOption.addFiles.displayName, systemImage: ToolbarButtonOption.addFiles.systemImage)
+            }
+            .help("Add files to this session")
+        }
+
+        if visibleToolbarButtons.contains(.clearList) {
+            Button(role: .destructive) {
+                clearListDiscardToken = viewModel.captureInspectorDiscardConfirmationToken()
+                isClearListConfirmPresented = true
+            } label: {
+                toolbarIconLabel(ToolbarButtonOption.clearList.displayName, systemImage: ToolbarButtonOption.clearList.systemImage)
+            }
+            .help("Clear this session list")
+            .disabled(viewModel.files.isEmpty)
+        }
+    }
+
+    @ViewBuilder
+    private var metadataWorkflowToolbarButtons: some View {
+        if visibleToolbarButtons.contains(.renumberTracks) {
+            Button(action: onOpenTrackRenumber) {
+                toolbarIconLabel("Renumber Tracks…", systemImage: ToolbarButtonOption.renumberTracks.systemImage)
+            }
+            .help("Renumber tracks in list order")
+            .disabled(viewModel.files.isEmpty)
+        }
+
+        if visibleToolbarButtons.contains(.renameFiles) {
+            Button(action: openMetadataFilenameRenameSheet) {
+                toolbarIconLabel(ToolbarButtonOption.renameFiles.displayName + "…", systemImage: ToolbarButtonOption.renameFiles.systemImage)
+            }
+            .help("Convert between filenames and metadata for the selected files")
+            .disabled(viewModel.selectedAudioIDs.isEmpty)
+        }
+
+        if visibleToolbarButtons.contains(.onlineMetadataBrowser) {
+            Button(action: onOpenOnlineMetadataBrowser) {
+                toolbarIconLabel(ToolbarButtonOption.onlineMetadataBrowser.displayName, systemImage: ToolbarButtonOption.onlineMetadataBrowser.systemImage)
+            }
+            .help(L10n.string("Open Online Metadata"))
+        }
+    }
+
+    @ViewBuilder
+    private var metadataToolsToolbarButtons: some View {
+        if visibleToolbarButtons.contains(.tagInspector) {
+            Button(action: onShowMetadataDump) {
+                toolbarIconLabel(ToolbarButtonOption.tagInspector.displayName, systemImage: ToolbarButtonOption.tagInspector.systemImage)
+            }
+            .help("View raw metadata")
+            .disabled(viewModel.selectedAudioIDs.isEmpty)
+        }
+
+        if visibleToolbarButtons.contains(.metadataEditor) {
+            Button(action: openMetadataEditorWindow) {
+                toolbarIconLabel(ToolbarButtonOption.metadataEditor.displayName + "…", systemImage: ToolbarButtonOption.metadataEditor.systemImage)
+            }
+            .help("Edit the selected metadata fields in a separate window")
+            .disabled(viewModel.selectedAudioIDs.isEmpty)
+        }
     }
 
     private func toolbarIconLabel(_ title: String, systemImage: String) -> some View {

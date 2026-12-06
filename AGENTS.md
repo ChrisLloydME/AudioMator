@@ -62,6 +62,12 @@ Existing documentation, comments, tests, and commit messages may be stale. Verif
 - Do not add `print`, `debugPrint`, or `NSLog` in app code.
 - SwiftUI is common, but no framework is mandated. Choose the native approach that best fits performance and maintainability.
 
+## macOS 15 UI Compatibility
+
+- **macOS 15 is a low-priority maintenance target.** macOS 26 and macOS 27 are the primary supported platforms.
+- **Zero change on macOS 26 / 27:** Whenever adding macOS 15 UI support, compatibility fallbacks, or UI fixes/changes, the behavior, appearance, layout, and UI on macOS 26 and macOS 27 must not change.
+- Isolate macOS 15 UI adjustments strictly behind availability branches (for example, the fallback branch of `if #available(macOS 26.0, *)`) so macOS 26 and macOS 27 keep their exact existing implementation, visuals, and interaction behavior untouched. Do not degrade, simplify, or alter macOS 26 / 27 UI to accommodate macOS 15.
+
 ## Build and Test
 
 Use the stable Xcode 27 toolchain at `/Applications/Xcode.app`. Do not add beta toolchain logic.

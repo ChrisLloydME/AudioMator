@@ -4,7 +4,7 @@
 
 ### Is AudioMator free and open source?
 
-The source is licensed under the GNU Affero General Public License v3.0; see [`LICENSE`](../../LICENSE). Distribution and modification are governed by that license. The repository does not state any separate commercial licensing terms. The app also ships third-party code under LGPL-2.1/MPL-1.1, MIT, and Boost 1.0 terms; see [Third-Party Notices](../THIRD_PARTY_NOTICES.md) and Settings → About → Acknowledgements.
+The source is licensed under the GNU Affero General Public License v3.0; see [`LICENSE`](../../LICENSE). Distribution and modification are governed by that license. The repository does not state any separate commercial licensing terms. The app also ships third-party code under LGPL-2.1/MPL-1.1, MIT, Boost 1.0, BSD 2-Clause, and zlib terms; see [Third-Party Notices](../THIRD_PARTY_NOTICES.md) and Settings → About → Acknowledgements.
 
 ### Does AudioMator upload my audio files?
 
@@ -116,7 +116,7 @@ The service may be unavailable or rate-limited, the query may be too ambiguous, 
 
 ### Does AudioMator install updates?
 
-No. The manual update check only reports a newer release and can open the GitHub Releases page. It does not download or install an update.
+Packaged releases can install updates through **Check for Updates…** after you confirm. If you use 3.0.2 or earlier, install the first Sparkle-enabled release manually. See [Checking for Updates](USER_GUIDE.md#checking-for-updates).
 
 ## MuseAmp
 

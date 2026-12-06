@@ -2,7 +2,7 @@
 
 This file summarizes third-party software, services, and project influences used by AudioMator. It is not a substitute for the upstream license texts.
 
-The app bundle includes the full license texts listed below at the top level of `AudioMator.app/Contents/Resources`; this was verified in the current Debug build product on 2026-11-18. The in-app **Acknowledgements** sheet (Settings → About → Acknowledgements…) lists the four bundled software entries — AudioMator, TagLib, TagLibAudioMetadata, and utf8-cpp (utfcpp) — and opens the bundled texts. The About panel also identifies TagLib and displays its upstream copyright. Service, interoperability, and inspiration acknowledgements in this file are not bundled license entries.
+The app bundle includes the full license texts listed below at the top level of `AudioMator.app/Contents/Resources`; this was verified in the current build product on 2026-12-06. The in-app **Acknowledgements** sheet (Settings → About → Acknowledgements…) lists the five bundled software entries — AudioMator, TagLib, TagLibAudioMetadata, utf8-cpp (utfcpp), and Sparkle — and opens the bundled texts. The About panel also identifies TagLib and displays its upstream copyright. Service, interoperability, and inspiration acknowledgements in this file are not bundled license entries.
 
 ## AudioMator
 
@@ -74,6 +74,23 @@ The Boost license permits distribution in machine-executable object form without
 
 The MIT License requires the copyright and permission notice to accompany copies or substantial portions of the Software. Keep the MIT notice in the app bundle even though the package author also maintains AudioMator.
 
+## Sparkle
+
+- **Project**: Sparkle
+- **Website**: https://sparkle-project.org/
+- **Source**: https://github.com/sparkle-project/Sparkle/tree/2.10.1
+- **Pinned version**: `2.10.1`, revision `ab7d71291238df6e0492143b120c9b696a35f603`.
+- **Copyright**: Copyright (c) 2006–2017 Andy Matuschak and Sparkle contributors.
+- **License**: MIT License, plus upstream external notices included in Sparkle's `LICENSE`:
+  - `bspatch.c` and `bsdiff.c` (bsdiff 4.3, Copyright 2003–2005 Colin Percival) — BSD 2-Clause License,
+  - `sais.c` and `sais.h` (sais-lite, Copyright (c) 2008–2010 Yuta Mori) — MIT License,
+  - portable C implementation of Ed25519 (Copyright (c) 2015 Orson Peters) — zlib License,
+  - `SUSignatureVerifier.m` (Copyright (c) 2011 Mark Hamlin) — BSD 2-Clause License.
+- **Usage in this repository**: Swift Package Manager dependency bundled as `AudioMator.app/Contents/Frameworks/Sparkle.framework` for user-initiated software update checks, signed appcast/archive verification, download, and installation.
+- **App bundle resource**: `Sparkle-LICENSE.txt` (copied from `AudioMator/Resources/Licenses/Sparkle-LICENSE.txt` in normal Xcode builds and also written from the Sparkle artifact by `scripts/package-sparkle-update.py`).
+
+Retain the complete upstream Sparkle `LICENSE` file (both the MIT notice and the external notices section) in every distributed app bundle.
+
 ## iTunes Artwork Finder
 
 - **Project**: iTunes Artwork Finder
@@ -126,11 +143,11 @@ No MuseAmp source code is copied into AudioMator. The acknowledgement and licens
 
 - **Service**: GitHub Releases
 - **Repository**: https://github.com/ChrisLloydME/AudioMator/releases
-- **Usage in this repository**: source of truth for AudioMator release metadata, release notes, and the lightweight macOS manual update check. The app requests `api.github.com` only; it opens `github.com` release pages in the default browser.
+- **Usage in this repository**: source of truth for AudioMator published releases, standalone release notes via the GitHub API (`api.github.com`), and hosted signed Sparkle appcast and update ZIP archives (`github.com` and GitHub's release download hosts) in packaged releases. Unconfigured local builds open `github.com` release pages in the default browser.
 
 ### Service Notice
 
-GitHub Releases is a web service, not third-party source code bundled into AudioMator. The macOS update check reads release metadata from GitHub, compares the release tag's version and build with the local app version and build, and opens the GitHub Releases page when the user chooses to download an update manually. AudioMator release tags must use the form `V<version>B<build>`, for example `V3.0.1B3605` for the current project values.
+GitHub Releases is a web service, not third-party source code bundled into AudioMator. Standalone release notes read the published release list from `api.github.com`. Packaged releases use Sparkle to fetch the signed `appcast.xml` and `AudioMator.<build>.zip` from GitHub Releases on user request, and verify both Ed25519 signatures before extraction. AudioMator release tags use the form `V<version>B<build>`, for example `V3.0.3B3610` for the current project values.
 
 ## Bundled License Resources
 
@@ -140,8 +157,9 @@ GitHub Releases is a web service, not third-party source code bundled into Audio
 | TagLib | `TagLib-LGPL-2.1.txt`, `TagLib-MPL-1.1.txt` | LGPL-2.1 or MPL-1.1 |
 | TagLibAudioMetadata | `TagLibAudioMetadata-MIT.txt` | MIT |
 | utf8-cpp (utfcpp) | `utfcpp-Boost-1.0.txt` | Boost Software License 1.0 |
+| Sparkle | `Sparkle-LICENSE.txt` | MIT + external notices (BSD 2-Clause, MIT, zlib) |
 
-The release artifact gate checks that all five files are present and non-empty in `Contents/Resources`. The in-app Acknowledgements sheet loads the texts by resource name and shows a fallback when a text is missing. Verify that the shipped app opens each license during manual acceptance.
+The release artifact gate checks that all six files are present and non-empty in `Contents/Resources`. The in-app Acknowledgements sheet loads the texts by resource name and shows a fallback when a text is missing. Verify that the shipped app opens each license during manual acceptance.
 
 The published 0.8.4 package manifest retains the checksum-pinned TagLib 2.3.1 revision 2 asset. The bundled license terms match the published package. AudioMator retains the utfcpp attribution and trims a trailing blank line from the MPL copy. Normal-project dependency resolution uses the committed `Package.resolved`; the ignored `.tmp/MappingIntegration.xcworkspace` is used only by the explicit local-candidate gate, not for current validation.
 

@@ -42,7 +42,7 @@ More images are available under [`Docs/Images`](Docs/Images).
 ## Requirements
 
 - macOS 15.0 or later.
-- For development: stable Xcode 27 and network access the first time `TagLibAudioMetadata` is resolved.
+- For development: stable Xcode 27 and network access the first time `TagLibAudioMetadata` and `Sparkle` are resolved.
 
 The app is sandboxed, uses Hardened Runtime, and requires user-selected file access for editing.
 
@@ -87,9 +87,9 @@ See [Build](Docs/Development/BUILD.md) and [Testing](Docs/Development/TESTING.md
 
 ## Installation and Distribution
 
-Release artifacts are published at [GitHub Releases](https://github.com/ChrisLloydME/AudioMator/releases). The repository does not contain signing, notarization, packaging, or release-upload automation; verify a distributed build's signing status independently.
+Release artifacts are published at GitHub Releases. The manual GitHub Actions workflow builds the ad-hoc signed app and signed Sparkle feed and uploads both to a release draft. [GitHub Releases](https://github.com/ChrisLloydME/AudioMator/releases) · [Release procedure](Docs/Development/RELEASE.md#draft-macos-release-in-github-actions)
 
-The app's manual **Check for Updates…** flow reads the latest GitHub release and opens the releases page for download. It does not install updates.
+Install the first Sparkle-enabled release manually when upgrading from 3.0.2 or earlier. In a packaged release, **Check for Updates…** checks the signed feed and offers to download and install an available update. An unconfigured development build opens GitHub Releases.
 
 ## Supported Formats
 
@@ -119,7 +119,8 @@ Network requests happen only when you explicitly start:
 - MusicBrainz lookup (`musicbrainz.org`),
 - iTunes metadata/artwork lookup (`itunes.apple.com` and Apple artwork hosts),
 - LRCLIB lyrics lookup (`lrclib.net`),
-- release notes or update checks (`api.github.com`).
+- standalone release notes (`api.github.com`),
+- user-initiated Sparkle update checks and downloads (`github.com` and GitHub release download hosts in packaged releases, or the configured HTTPS appcast and download hosts).
 
 Requests can include metadata-, filename-, or parent-folder-derived search terms. Embedded MusicBrainz/Apple pages can load additional web content. Opening a reference link from the Metadata Field Guide opens it in your default browser; AudioMator does not fetch the page itself. See [Acknowledgements and Privacy](Docs/ACKNOWLEDGEMENTS_AND_PRIVACY.md) and [Online Metadata](Docs/Architecture/ONLINE_METADATA.md) for the exact data sent.
 
@@ -166,6 +167,7 @@ scripts/               Build and validation helpers
 - [`TagLibAudioMetadata`](https://github.com/ChrisLloydME/TagLibAudioMetadata) 0.8.4 — TagLib-backed container metadata operations, verification, and atomic commit. Licensed under the MIT License.
 - TagLib 2.3.1 — used through that package and bundled as a dynamic framework; not vendored in this repository. Licensed under LGPL-2.1 or MPL-1.1.
 - utf8-cpp (utfcpp) — UTF-8 conversion library bundled with TagLib. Licensed under the Boost Software License 1.0.
+- [`Sparkle`](https://github.com/sparkle-project/Sparkle/tree/2.10.1) 2.10.1 — user-initiated software update framework bundled as a dynamic framework. Licensed under the MIT License with upstream external notices (BSD 2-Clause, MIT, zlib).
 - Apple frameworks — SwiftUI, AppKit, AVFoundation, CoreMedia, UniformTypeIdentifiers.
 
 The app bundle contains the full license texts for AudioMator and these dependencies, and the in-app Acknowledgements sheet (Settings → About) opens them. See [Third-Party Notices](Docs/THIRD_PARTY_NOTICES.md) for licensing and service obligations.

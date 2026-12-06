@@ -5,7 +5,7 @@ AudioMator has four opt-in network surfaces:
 1. MusicBrainz metadata search and tagging.
 2. Apple iTunes Search API metadata and artwork lookup.
 3. LRCLIB synced-lyrics lookup.
-4. GitHub release notes and manual update checks.
+4. GitHub release notes and Sparkle software updates.
 
 This document describes the integration contracts, request behavior, and concurrency constraints. It does not replace each service's own terms or documentation.
 
@@ -190,17 +190,11 @@ Headers come from `GitHubAPIRequest`:
 
 No explicit timeout is set, so the Foundation default applies. Drafts are filtered out; prereleases are not filtered.
 
-### Update check
+### Software updates
 
-`https://api.github.com/repos/ChrisLloydME/AudioMator/releases/latest`
+The app owns one `SparkleUpdateController` for both **Check for Updates…** buttons. Sparkle reads the configured HTTPS appcast and compares the appcast build number to `CFBundleVersion`. It handles the update UI, signature verification, download, installation, and relaunch. The bundled public key verifies the appcast and archive, and the archive is verified before extraction. Update checks are user-initiated and installation requires confirmation.
 
-`GitHubUpdateReleaseClient` decodes only `tag_name` (it ignores release name, body, and `html_url`), then:
-
-- requires a tag of the form `V<version>B<build>` (uppercase markers),
-- compares dot-separated integer version segments, then the integer build,
-- returns update available, up to date, or ahead of latest.
-
-There is no caching, time-based throttle, ETag handling, automatic launch check, or download. `UpdateCheckPresenter` prevents overlapping checks and always opens the static releases page (`https://github.com/ChrisLloydME/AudioMator/releases`).
+Builds without the packaged feed URL and public key open GitHub Releases in the browser. See [Release Engineering](../Development/RELEASE.md) for how those values are injected.
 
 ## Web Content
 
@@ -220,7 +214,7 @@ This is documented as a privacy consideration, not as a guarantee.
 | --- | --- |
 | Empty query | Rejected before a request |
 | Invalid country code | iTunes client error |
-| Non-2xx | Typed request failure; GitHub 403/429 maps to rate limited |
+| Non-2xx | Provider-specific request failure |
 | Timeout | `URLError(.timedOut)` mapped to a timeout message |
 | Cancellation | Session end invalidates the generation and cancels the operation; a precommit write is never attempted and is recorded cancelled, a commit already admitted completes and reports its real outcome |
 | Malformed payload | Decoding/response-body error; a MusicBrainz response that fails its exact-shape validation is not cached and the same URL may be retried successfully |

@@ -39,7 +39,7 @@ The following features are implemented in the repository. Format-specific capabi
 | Online metadata | MusicBrainz, iTunes Search API, and LRCLIB lookup and write-back. | `Features/*Browser`, `Infrastructure/*` |
 | MuseAmp compatibility IDs | Optional generation and writing of MuseAmp album/track IDs as JSON Comment values. | `Domain/MuseAmp`, `AudioViewModel+MuseAmpIDWrite.swift` |
 | Metadata Field Guide | Offline Help window with searchable field explanations, format-specific editing rules, storage locations, embedded iTunes Store genre ID lookup, and references. [Field Guide](METADATA_FIELD_GUIDE.md) | `Features/MetadataHelp` |
-| Manual update check | Compares the GitHub Releases tag with the running version and opens the releases page. | `Infrastructure/Updates` |
+| Manual software updates | Sparkle checks a signed feed and offers to install a compatible newer build. | `Features/Updates` |
 | Operation result HUD | Noninteractive success/warning/failure card for saves and batch results. | `MetadataWriteHUD`, `BatchMetadataOperationSummary`, `ContentView` |
 | Interface language | AudioMator ships its interface in US English only. | `Localizable.xcstrings`, `InfoPlist.xcstrings` |
 
@@ -67,7 +67,7 @@ Committed audio test fixtures cover MP3, M4A/AAC, FLAC, Ogg Vorbis and WAV; artw
 
 - **Runtime platform:** macOS 15.0 or later. The app target's `MACOSX_DEPLOYMENT_TARGET` is `15.0`.
 - **Development toolchain:** stable Xcode 27 using `/Applications/Xcode.app`. Repository policy does not support beta toolchains.
-- **Dependency resolution:** network access to GitHub the first time Swift Package Manager resolves `TagLibAudioMetadata`.
+- **Dependency resolution:** network access to GitHub the first time Swift Package Manager resolves `TagLibAudioMetadata` and `Sparkle`.
 
 The repository has no verified support claim for older macOS versions or prerelease Xcode toolchains. See [Build](../Development/BUILD.md).
 
@@ -76,7 +76,7 @@ The repository has no verified support claim for older macOS versions or prerele
 Two paths are represented in the repository:
 
 1. **Build from source.** Open `AudioMator.xcodeproj`, select the `AudioMator` scheme, and build. See [Build](../Development/BUILD.md).
-2. **Published releases.** The in-app update checker and documentation point to <https://github.com/ChrisLloydME/AudioMator/releases>. The repository contains no release workflow, signing configuration, notarization automation, or installer packaging. A release artifact's signing/notarization status must be verified outside this repository before distribution. See [Release Engineering](../Development/RELEASE.md).
+2. **Published releases.** Download the first Sparkle-enabled release manually from GitHub Releases. Packaged releases can then update through Sparkle. See [GitHub Releases](https://github.com/ChrisLloydME/AudioMator/releases) and [Release Engineering](../Development/RELEASE.md).
 
 ## Dependencies and Responsibilities
 
@@ -89,7 +89,8 @@ Two paths are represented in the repository:
 | MusicBrainz | Opt-in metadata lookup. | Builds queries, decodes results, maps to local fields. |
 | Apple iTunes Search API and artwork CDN | Opt-in catalog metadata and artwork lookup. | Builds requests, ranks/compares results, downloads selected artwork. |
 | LRCLIB | Opt-in synced-lyrics lookup. | Builds queries, ranks candidates, writes selected lyrics as a raw patch. |
-| GitHub Releases API | Release notes and manual update checks. | Reads release metadata; opens the releases page for manual download. |
+| GitHub Releases API | Release notes. | Reads release metadata. |
+| Sparkle | User-initiated software updates. | Reads the signed appcast and downloads signed update archives after user interaction. |
 
 The mapping contract is `AM-TLAM-MAPPING-2.2`. The exact boundary and known dependency limitations are documented in [Metadata Pipeline](../Architecture/METADATA_PIPELINE.md), [Dependency Rules](../Architecture/DEPENDENCY_RULES.md), and [Dependency Limitations](../Reference/DEPENDENCY_LIMITATIONS.md). License texts and service obligations are recorded in [Third-Party Notices](../THIRD_PARTY_NOTICES.md); the app bundle includes the full texts and Settings → About → Acknowledgements opens them.
 
@@ -102,13 +103,13 @@ The mapping contract is `AM-TLAM-MAPPING-2.2`. The exact boundary and known depe
 - **Erase All Tags is best effort.** Supported tag surfaces differ by container.
 - **Network features require explicit user action.** They are not background synchronization.
 - **No UI automation exists.** App-hosted XCTest suites and the SwiftPM fast suite are the automated boundary; interactive acceptance remains manual.
-- **No release automation exists in this repository.**
+- **Developer ID signing and notarization are not automated.** The manual `Draft macOS Release` workflow packages an ad-hoc signed Release ZIP and signed Sparkle appcast into a GitHub Release draft; see [Release Engineering](../Development/RELEASE.md).
 
 ## Current Version and License
 
-The authoritative version, build number, bundle identifiers, and build settings are recorded in [Configuration](../Reference/CONFIGURATION.md). Current values are marketing version `3.0.1`, build `3605`, Debug bundle ID `com.TheLloydME.AudioMator.Beta`, and Release bundle ID `com.LloydME.AudioMator`.
+See [Configuration](../Reference/CONFIGURATION.md) for the current version, build number, bundle identifiers, and build settings.
 
-The project is licensed under the GNU Affero General Public License v3.0; see [`LICENSE`](../../LICENSE) and the [Third-Party Notices](../THIRD_PARTY_NOTICES.md). The app bundle includes the AGPL-3.0 text plus the TagLib LGPL-2.1/MPL-1.1, TagLibAudioMetadata MIT, and utf8-cpp Boost texts.
+The project is licensed under the GNU Affero General Public License v3.0; see [`LICENSE`](../../LICENSE) and the [Third-Party Notices](../THIRD_PARTY_NOTICES.md). The app bundle includes the AGPL-3.0 text plus the TagLib LGPL-2.1/MPL-1.1, TagLibAudioMetadata MIT, utf8-cpp Boost, and Sparkle MIT/external-notices texts.
 
 ## Documentation Navigation
 

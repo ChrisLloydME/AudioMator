@@ -27,6 +27,7 @@ struct SettingsView: View {
     @ObservedObject var viewModel: AudioViewModel
     @ObservedObject var sharedState: SharedState
     @ObservedObject var saveIssueLogStore: SaveIssueLogStore
+    let updateController: SparkleUpdateController
 
     @AppStorage(WelcomeSplashProgress.completionKey, store: AudioMatorTestHost.preferences) private var hasCompletedWelcomeSplash: Bool = false
     @AppStorage(WelcomeSplashProgress.completedVersionKey, store: AudioMatorTestHost.preferences) private var completedWelcomeSplashVersion: Int = 0
@@ -78,7 +79,7 @@ struct SettingsView: View {
                 }
                 .tag(AppSettingsTab.logs)
 
-            AboutSettingsTab(aboutDescription: aboutDescription)
+            AboutSettingsTab(aboutDescription: aboutDescription, updateController: updateController)
             .tabItem {
                 Label("About", systemImage: "info.circle")
             }
@@ -721,6 +722,7 @@ private extension SaveIssueLogEntry.Severity {
 
 private struct AboutSettingsTab: View {
     let aboutDescription: String
+    let updateController: SparkleUpdateController
 
     @State private var isAcknowledgementsPresented: Bool = false
     @State private var isPrivacyPresented: Bool = false
@@ -752,12 +754,8 @@ private struct AboutSettingsTab: View {
             HStack {
                 Spacer()
 
-                Button {
-                    UpdateCheckPresenter.shared.checkForUpdates()
-                } label: {
-                    Label("Check for Updates…", systemImage: "arrow.down.circle")
-                }
-                .controlSize(.large)
+                CheckForUpdatesButton(updateController: updateController)
+                    .controlSize(.large)
 
                 Button("Release Notes…") {
                     isReleaseNotesPresented = true
@@ -836,8 +834,8 @@ private struct AcknowledgementsSheet: View {
             title: "GitHub Releases",
             details: [
                 "Project releases: https://github.com/ChrisLloydME/AudioMator/releases",
-                "On macOS, AudioMator can check GitHub Releases for the latest published version and open the releases page for manual download.",
-                "This lightweight update flow does not silently install updates."
+                "Packaged releases use Sparkle to fetch a signed appcast and update ZIP from GitHub Releases when you manually check for updates, and ask for your confirmation before installing.",
+                "Standalone release notes are loaded from the GitHub Releases API, and builds without Sparkle release configuration open GitHub Releases in your default browser."
             ]
         )
     ]
@@ -1352,7 +1350,8 @@ struct SettingsView_Previews: PreviewProvider {
         SettingsView(
             viewModel: AudioViewModel(),
             sharedState: SharedState(),
-            saveIssueLogStore: SaveIssueLogStore()
+            saveIssueLogStore: SaveIssueLogStore(),
+            updateController: SparkleUpdateController()
         )
     }
 }

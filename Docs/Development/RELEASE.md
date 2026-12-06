@@ -10,71 +10,73 @@ This document describes the repository's release gate and the maintainer steps f
 | Unsigned Debug/Release build | Implemented; `scripts/validate-release.sh` builds unsigned Release |
 | Unsigned Xcode Archive | Not part of the current gate; last recorded with published 0.8.0 ([historical evidence](../Engineering/HISTORY/TAGLIB_080_RELEASE_READINESS_2026-11-16.md#unsigned-archive)) |
 | Unsigned app-hosted test run in CI | Implemented |
-| Release artifact validation | Checks bundle ID, macOS deployment versions, Mach-O platforms, universal app and TagLib binaries, and bundled licenses |
-| Signed/notarized archive creation | **Not implemented** |
-| DMG/PKG/installer packaging | **Not implemented** |
-| GitHub Release creation or asset upload | **Not implemented** |
-| Git tag creation or push | **Not implemented** |
-| Automatic update download/install | **Not implemented** |
+| Release artifact validation | Checks bundle ID, deployment versions, Mach-O platforms, key universal binaries, and bundled licenses |
+| Sparkle ZIP and appcast | `scripts/package-sparkle-update.py` creates and verifies the ad-hoc signed app, EdDSA-signed ZIP and signed feed |
+| Developer ID signing, notarization, DMG/PKG packaging | **Not automated** |
+| GitHub Release draft and asset upload | The manual `Draft macOS Release` workflow uploads the verified ZIP and appcast |
+| Git tag creation | GitHub creates the new tag for the draft's target commit when the draft is published. The local packaging path uses a maintainer-created tag |
+| In-app update installation | Sparkle checks and installs on user request in a packaged release |
 | Changelog generation | **Not implemented** |
 | Version bump automation | **Not implemented** |
 
-There is one CI workflow, `Validation`. It uploads test logs and `.xcresult` evidence, but does not publish a distributable release. Local and CI acceptance use `bash scripts/validate-release.sh`; see [the metadata test contract](METADATA_TEST_STRATEGY.md). A failing mapping regression blocks release even when unrelated tests pass.
+The `Validation` workflow uploads test logs and `.xcresult` evidence. The separate `Draft macOS Release` workflow prepares a draft on manual request. Both workflows use `bash scripts/validate-release.sh` for acceptance. A failing mapping regression blocks release even when unrelated tests pass. See [the metadata test contract](METADATA_TEST_STRATEGY.md).
 
 ## Versioning
 
 | Value | Location | Current value |
 | --- | --- | --- |
-| Marketing version | `MARKETING_VERSION` in `project.pbxproj` | `3.0.1` in both app configurations |
-| Build number | `CURRENT_PROJECT_VERSION` in `project.pbxproj` | `3605` in both app configurations |
-| Release tag | GitHub Releases, in the form `V<version>B<build>` | `V3.0.1B3605` for the current values; created manually on the release commit |
+| Marketing version | `MARKETING_VERSION` in `project.pbxproj` | `3.0.3` |
+| Build number | `CURRENT_PROJECT_VERSION` in `project.pbxproj` | `3610` |
+| Release tag | GitHub Releases, in the form `V<version>B<build>` | `V3.0.3B3610` |
 
-Verify the project values before tagging. The current values identify the release tag `V3.0.1B3605`; the previous local tag `V3.0B3604` points at `e5d9786d` (2026-11-23), before that `V2.7B26112` at `9599e016` (2026-11-12). Choose new release version/build values and an unused tag before publishing, and do not reuse an existing published tag. See [Configuration](../Reference/CONFIGURATION.md).
-
-Tag creation is manual. No repository script or CI job creates or pushes release tags.
-
-The in-app update checker:
-
-- requires an uppercase `V` and `B` in the tag,
-- parses the marketing version as dot-separated integers,
-- parses the build as an integer,
-- compares marketing segments first, padding missing segments with zero, then the build.
-
-`V2.10B100` is newer than `V2.9B999`; `V3.0.1B3605` equals `V3.0.1.0B3605`. The update check asks `api.github.com` for `/releases/latest`, which excludes drafts and prereleases.
+Increase the numeric build number for every update. Sparkle compares the appcast build with the installed `CFBundleVersion`. Keep the GitHub tag format for users on 3.0.2 and earlier, which still use it to find the first Sparkle release.
 
 Both Debug and Release currently share the same marketing/build values but use different bundle identifiers. A release build must use the Release bundle ID (`com.LloydME.AudioMator`); Debug is `com.TheLloydME.AudioMator.Beta`.
 
-## Current Manual Release Procedure
+## Draft macOS Release in GitHub Actions
 
-The following steps are the minimum supported procedure. The repository implements the build, gate, and artifact checks; signing, notarization, packaging, publication, and UI acceptance remain manual.
+1. Prepare the release commit on the default branch with the intended version and build. Leave the version tag available for the workflow's draft.
+2. In GitHub Settings, configure the `release` Environment to allow only the `main` branch. Set its `SPARKLE_PRIVATE_KEY` secret from the Base64 export of the existing production signing key. Remove any repository-level copy after verifying the Environment secret is configured. Keep a secure backup and reuse the original key across releases. [GitHub Environments](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)
+3. Open **Actions → Draft macOS Release → Run workflow**, choose `main`, and enter the intended tag (for example, `V3.0.3B3610`). The tag must be unused and its build number must exceed the latest stable release. The workflow checks both conditions before building and before creating a draft, verifies the tag matches the validated app, and uploads the signed files directly to the draft for the run's commit.
+4. Complete the [staged update checks](#staged-update-checks), review the draft and its notes, then publish it as the latest stable release. The packaged app's feed is `/releases/latest/download/appcast.xml`, and the appcast points to the versioned ZIP on the same release. Confirm both URLs return the generated files after publishing. [GitHub release asset links](https://docs.github.com/en/repositories/releasing-projects-on-github/linking-to-releases)
 
-1. **Choose the version and build.** Edit `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` in both app target configurations, and confirm the Release bundle ID. Do not reuse an existing published tag.
-2. **Run the unified gate.** `bash scripts/validate-release.sh` checks documentation links, runs the policy, core and full serial app-hosted suites, then validates an unsigned Release app from a clean build using the committed package lock. Evidence is stored under `.deriveddata-codex/Validation/`. See [Testing](TESTING.md#release-gate-evidence) for the reviewed test inventories.
-3. **Smoke test on temporary copies.** Verify import, read, single/batch edit, save, reload, rename, renumber, metadata/filename conversion, and failure reporting. Manual.
-4. **Sign.** Sign the app and embedded frameworks with a Developer ID identity, preserving hardened runtime and entitlements. Not automated and not configured in the repository.
-5. **Notarize and staple.** Submit to Apple's notary service and staple the ticket. Not automated and not verified in this repository.
-6. **Package.** Create the distribution format (DMG, PKG, or ZIP). No packaging script exists.
-7. **Tag and publish.** Create and push tag `V<version>B<build>` on the release commit (`V3.0.1B3605` for the current values), create a GitHub Release with that tag, upload the artifact, and write release notes. Manual; no automation.
-8. **Verify the update path.** Open the published release and confirm the tag parses and the app's **Check for Updates…** reports it correctly.
-9. **Announce** through the project's channels.
+If an upload fails after GitHub creates the draft, inspect the draft for missing assets. The workflow refuses to overwrite it on retry.
 
-For an unsigned archive validation separate from the gate, use the settings in [the 0.8.0 evidence](../Engineering/HISTORY/TAGLIB_080_RELEASE_READINESS_2026-11-16.md#unsigned-archive) with the normal project and `-disableAutomaticPackageResolution -onlyUsePackageVersionsFromResolvedFile`. That record predates the current pin; re-run the archive if it matters for the release.
+## Local Release Procedure
 
-Do not describe the app as signed, notarized, or installer-packaged unless the corresponding step was actually performed and verified.
+1. Set the version and build number and confirm the Release bundle ID.
+2. Run `bash scripts/validate-release.sh`. This checks docs, runs the core and serial app-hosted tests, then validates a clean unsigned Release build. See [Testing](TESTING.md#release-gate-evidence) for the required evidence.
+3. Smoke-test the release workflows on temporary audio copies, including import, edits, saves, rename, renumber, and error reporting. Complete the staged update checks below.
+4. Create the signed ZIP and appcast. Publish the matching stable GitHub Release with its ZIP and release notes. Publish the signed appcast at the URL embedded in the ZIP after its download URL is available. Confirm both URLs serve the generated bytes.
 
-## Signing and Notarization Requirements
+### Sparkle release package
 
-If a signed distribution is produced, it must satisfy:
+Decide the permanent HTTPS appcast URL before distributing the first Sparkle build. Create a production signing key once in the release maintainer's login Keychain and back it up securely offline. Use a separate account and feed for staging. Keep using the same production key and URL across releases so installed versions can find and verify future updates.
 
-- App Sandbox with the existing entitlements:
-  - `com.apple.security.app-sandbox`,
-  - `com.apple.security.files.user-selected.read-write`,
-  - `com.apple.security.network.client`.
-- Hardened Runtime enabled.
-- A valid Developer ID Application identity and matching provisioning setup.
-- Notarization and stapling for distribution outside the Mac App Store.
+```bash
+sparkle_tools=.deriveddata-codex/SourcePackages/artifacts/sparkle/Sparkle/bin
+"$sparkle_tools/generate_keys" --account AudioMator-release
 
-The repository does not include a certificate, provisioning profile, export options plist, or notarization credentials. The `DEVELOPMENT_TEAM` value in the project is a local signing setting, not a distribution configuration.
+python3 scripts/package-sparkle-update.py \
+  .deriveddata-codex/Build/Products/Release/AudioMator.app \
+  .deriveddata-codex/AudioMator-3610 \
+  --keychain-account AudioMator-release \
+  --appcast-url 'https://updates.example.com/audiomator/appcast.xml' \
+  --download-url 'https://github.com/ChrisLloydME/AudioMator/releases/download/V3.0.3B3610/AudioMator.3610.zip'
+```
+
+Replace the example feed URL with the real endpoint. The script takes the unsigned Release app and a new output directory whose parent already exists. It copies the app, embeds the feed URL and public key, checks the bundled Sparkle license against the signing tools' distribution, and signs embedded code before the app. Use `--keychain-account` for Keychain or `--key-file` for an export path. With `--key-file -`, the script reads the private key on stdin and passes it to Sparkle over stdin for signing and verification. It emits `AudioMator.<build>.zip` and `appcast.xml` after verifying both signatures. Optional `--release-notes` accepts HTML to embed in the signed feed. Publish the appcast byte for byte. Editing it invalidates the signature.
+
+The app is ad-hoc signed with App Sandbox and Hardened Runtime. The packager adds Sparkle's installer Mach lookup names and disables Library Validation only for the ad-hoc app, whose embedded frameworks lack a Team ID. Sparkle requires valid signatures for both the feed and the archive. GitHub publication and Apple notarization are separate maintainer operations. macOS may ask the user to authorize opening a first installation of the ad-hoc release.
+
+### Staged update checks
+
+Use two increasing Release builds, signed with the same staging key and configured for the same staging appcast. Package the older build as the initial install. Publish only the newer build to that feed.
+
+- On a clean test account or Mac, install the older candidate from a downloaded ZIP and verify first launch. Exercise both **Check for Updates…** buttons, accept the update, and verify the new version relaunches.
+- On a test account with 3.0.2 settings and access to temporary audio files, manually install the older candidate over 3.0.2. Verify preferences, watched folders, and existing file grants, then repeat those checks after the Sparkle update. Record any macOS authorization prompts or re-selection required.
+- Request an update restart during a save or rename and verify the app stays open until the operation completes and the user retries. With a dirty Inspector or Metadata Editor draft, verify **Keep Editing** preserves the draft and **Discard and Quit** completes the restart. Exercise normal Quit and Sparkle's install-on-quit path as well.
+- Verify that a modified feed or archive is rejected. Keep the public update channel on the last known-good release until installation, relaunch, and file access have been verified.
 
 ## CI
 
@@ -84,13 +86,13 @@ The repository does not include a certificate, provisioning profile, export opti
 - runs `bash scripts/validate-release.sh` (45-minute timeout), which includes the docs check, the complete serial app-hosted suite, the clean unsigned Release build, and `scripts/validate-macos-artifact.sh`,
 - uploads `.deriveddata-codex/Validation/` evidence with `actions/upload-artifact`, including on failure.
 
-It has read-only repository permissions, no release secrets and no release job. Passing CI does not produce a distributable app.
+Validation has read-only repository permissions and no signing secrets. The [manual draft workflow](#draft-macos-release-in-github-actions) runs the same gate inside the protected `release` job. The job needs repository write permission to upload directly to the draft. Checkout is pinned to a commit and does not persist credentials. Only the signing step receives the private key, and the workflow streams it to the packager without writing an export to disk.
 
 ## Compatibility Checks
 
 - Deployment target: macOS 15.0. The validation script enforces that the bundle's `LSMinimumSystemVersion` equals 15.0 and that no Mach-O in the bundle declares a higher minimum.
-- Architecture: the validator requires `arm64` and `x86_64` in both the main executable and `TagLibAudioMetadataTagLib` framework binary. Every embedded Mach-O must target macOS.
-- Package: exact `TagLibAudioMetadata` 0.8.4 pin (revision `ff49c1f89afa7cac13b6b6017d3b1744e060992a`). A dependency update requires a full test pass, format smoke tests, and privacy/notice review.
+- Architecture: the validator requires `arm64` and `x86_64` in the app, TagLib, Sparkle, Installer XPC, Autoupdate and Updater.app. Every embedded Mach-O must target macOS.
+- Package: exact `TagLibAudioMetadata` 0.8.4 pin (revision `ff49c1f89afa7cac13b6b6017d3b1744e060992a`) and `Sparkle` 2.10.1 pin (revision `ab7d71291238df6e0492143b120c9b696a35f603`). A dependency update requires a full test pass, format smoke tests, and privacy/notice review.
 - Swift: Xcode 27.2 stable toolchain; Swift 5 language mode with complete strict concurrency.
 
 There is no automated compatibility matrix for older macOS versions or prerelease toolchains.
@@ -130,10 +132,10 @@ There is no Dependabot/Renovate configuration and no automated dependency update
 
 Before distribution, verify the legal paperwork that ships inside the app:
 
-- `validate-macos-artifact.sh` checks that the five [bundled license files](../THIRD_PARTY_NOTICES.md) are present and non-empty in the Release app's `Contents/Resources` directory.
-- Settings → About → Acknowledgements lists AudioMator, TagLib, TagLibAudioMetadata, and utf8-cpp (utfcpp), and every license button opens a non-empty text.
+- `validate-macos-artifact.sh` checks that the six [bundled license files](../THIRD_PARTY_NOTICES.md) are present and non-empty in the Release app's `Contents/Resources` directory.
+- Settings → About → Acknowledgements lists AudioMator, TagLib, TagLibAudioMetadata, utf8-cpp (utfcpp), and Sparkle, and every license button opens a non-empty text.
 - The TagLib entry names both the LGPL-2.1 and MPL-1.1 paths.
-- The acknowledged `TagLibAudioMetadata` version matches `Package.resolved`, and the acknowledged TagLib version matches the bundled framework's reported version.
+- The acknowledged `TagLibAudioMetadata` and `Sparkle` versions match `Package.resolved`, and the acknowledged TagLib version matches the bundled framework's reported version.
 - `Docs/THIRD_PARTY_NOTICES.md` and `Docs/ACKNOWLEDGEMENTS_AND_PRIVACY.md` match the shipped resources.
 - The corresponding TagLib source for the bundled version is reachable, and the release notes identify the TagLib and `TagLibAudioMetadata` versions. If the package applies patches, link to the exact modified source rather than only the upstream tag.
 - `AudioMatorTests/Unit/Core/LicenseDisclosureTests.swift` passes.
@@ -142,12 +144,9 @@ The app's own AGPL-3.0 source is public at <https://github.com/ChrisLloydME/Audi
 
 ## Rollback and Recovery
 
-Because updates are manual:
-
-- Unpublish or replace a bad GitHub Release and publish a corrected build with a higher build number.
+- If a bad build is listed in the update feed, remove it from the appcast, sign the new appcast and publish it. Prepare a corrected build with a higher build number for users who already installed it.
 - Keep the previous release artifact available for users who need to reinstall.
-- The app does not auto-update, so a bad release does not propagate silently.
-- There is no server-side kill switch or staged rollout.
+- Users confirm each installation.
 
 ## Release Checklist
 
@@ -156,14 +155,13 @@ Because updates are manual:
 - [ ] `swift test` passes.
 - [ ] `bash scripts/validate-release.sh` passes (docs, policy, core, serial app-hosted, clean Release build, artifact).
 - [ ] Temporary-fixture smoke tests pass.
-- [ ] License and notice review above passes, including the five bundled license texts in the Release bundle.
+- [ ] License and notice review above passes, including the six bundled license texts in the Release bundle.
 - [ ] In-app Acknowledgements lists every bundled component and opens every license text.
 - [ ] Privacy/third-party docs reviewed for dependency or network changes.
-- [ ] Code signing applied (manual).
-- [ ] Notarization and stapling complete (manual).
-- [ ] Package created (manual).
+- [ ] Signed ZIP and appcast generated and verified.
+- [ ] Staged manual migration and Sparkle update checks passed.
 - [ ] GitHub Release tag is `V<version>B<build>`.
-- [ ] Update check reports the new release.
+- [ ] Public appcast and ZIP match the verified artifacts.
 - [ ] Release notes published.
 
 ## Related Documents

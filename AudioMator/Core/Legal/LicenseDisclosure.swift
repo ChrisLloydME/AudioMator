@@ -15,6 +15,7 @@ enum LicenseDisclosure {
             case tagLib
             case tagLibAudioMetadata
             case utfcpp
+            case sparkle
         }
 
         let id: ID
@@ -94,6 +95,22 @@ enum LicenseDisclosure {
                     id: "utfcpp-boost",
                     title: "Boost Software License 1.0",
                     resourceName: "utfcpp-Boost-1.0"
+                )
+            ]
+        ),
+        Entry(
+            id: .sparkle,
+            title: "Sparkle",
+            version: "2.10.1",
+            copyright: "Copyright (c) 2006–2017 Andy Matuschak and Sparkle contributors.",
+            summary: "Software update framework bundled as a dynamic framework for user-initiated update checks and installation. Licensed under the MIT License, with upstream external notices (bsdiff/bspatch, sais-lite, ed25519, and SUSignatureVerifier) included in the full license text.",
+            projectURL: URL(string: "https://sparkle-project.org/"),
+            sourceURL: URL(string: "https://github.com/sparkle-project/Sparkle/tree/2.10.1"),
+            documents: [
+                Document(
+                    id: "sparkle-license",
+                    title: "MIT License & External Notices",
+                    resourceName: "Sparkle-LICENSE"
                 )
             ]
         )

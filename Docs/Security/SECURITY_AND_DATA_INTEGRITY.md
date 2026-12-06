@@ -20,7 +20,8 @@ There is no server component, account system, or telemetry. External web pages c
 
 - App Sandbox,
 - user-selected file read/write,
-- outgoing network client.
+- outgoing network client,
+- Mach lookup for the two Sparkle installer services named for the app's bundle ID.
 
 The app does not request:
 
@@ -30,6 +31,8 @@ The app does not request:
 - app-scoped bookmark entitlement.
 
 Both Debug and Release builds enable App Sandbox and Hardened Runtime. Debug and Release use different bundle identifiers, so their sandbox containers are separate.
+
+The application in the ad-hoc release ZIP uses the Library Validation exception because its frameworks lack a Team ID. In this signing mode, Sparkle 2.10.1 also skips the Team ID requirement on its helper XPC connections. Sparkle still verifies the update feed and archive signatures. The release signing key is restricted to the `main`-only GitHub Environment and is supplied to the signer over stdin. See [Release Engineering](../Development/RELEASE.md#draft-macos-release-in-github-actions).
 
 ### Security-scoped file access
 
@@ -83,8 +86,9 @@ All app requests are HTTP GETs. There is no upload path, multipart body, or requ
 | iTunes | `itunes.apple.com` | search term (tags/file/folder-derived or typed), selected storefront country, optional language for metadata lookups (artwork lookups send the storefront country and omit language), media/entity/limit, album/track ID (including from a pasted link), or UPC |
 | Apple artwork | Apple-returned `artworkUrl100` host, `is5-ssl.mzstatic.com`, `a5.mzstatic.com` | image GET only |
 | LRCLIB | `lrclib.net` | `track_name`, `artist_name`, `album_name`, `duration`; artist/album may be derived from parent/grandparent folder names |
-| GitHub | `api.github.com` | repository release request; no auth token |
-| GitHub Releases page | `github.com` | opened in the default browser, not requested by the app |
+| GitHub | `api.github.com` | standalone release-notes request (`GET /repos/ChrisLloydME/AudioMator/releases`); no auth token |
+| Sparkle | `github.com` (and GitHub release download redirects) in packaged releases, or configured HTTPS appcast/download hosts | User-initiated signed appcast and update ZIP requests |
+| GitHub Releases page | `github.com` | Opened in the default browser from builds without Sparkle release configuration |
 
 ### Accuracy caveats
 
@@ -93,7 +97,7 @@ The in-app disclosure registry includes API lookups, artwork downloads, embedded
 1. **Apple artwork hosts are not allow-listed.** `thumbnailURL` and `standardURL` keep whatever host Apple returned; only hires/uncompressed URLs are rewritten. The disclosure mentions additional Apple-returned hosts.
 2. **Embedded page navigation is restricted; subresources are not.** Initial URLs and navigation require HTTPS on `apple.com` or `musicbrainz.org` (including subdomains). WebKit uses non-persistent storage, but a page can load subresources from other hosts and use session cookies. This is disclosed in-app.
 3. **Filename/folder-derived text can be sent** by MusicBrainz, iTunes, and LRCLIB when tags are missing; LRCLIB derives artist and album from parent/grandparent folder names. The disclosure summaries state the derived terms; a full file path and audio bytes are never request fields.
-4. **`github.com` is opened externally** by `NSWorkspace`; update API requests go to `api.github.com`.
+4. **Sparkle updates use a signed feed and archive.** Sparkle verifies the archive signature before extraction. The bundled public key comes from the release packaging step.
 5. **Release notes include prereleases.** The client filters drafts only and requests the first 50 releases.
 
 ### Transport
@@ -124,6 +128,8 @@ Do not treat "the app did not crash on a valid fixture" as evidence of parser ha
 
 ## Metadata Write Safety
 
+The app applies the same termination guard to normal Quit and Sparkle's graceful quit request. A busy operation blocks exit, and a dirty Inspector or Metadata Editor draft requires explicit discard confirmation. Once quit is approved, the mutation coordinator rejects new reservations.
+
 Existing protections:
 
 - All writes go through the package's expected-version and atomic-commit path.
@@ -152,11 +158,11 @@ Recommended user practice: keep backups, test unfamiliar formats on copies, and 
 
 ## Dependency and Supply-Chain Risk
 
-- `TagLibAudioMetadata` is pinned to an exact version and revision.
-- It brings TagLib 2.3.1 (LGPL-2.1/MPL-1.1) and utf8-cpp (Boost 1.0); see [Third-Party Notices](../THIRD_PARTY_NOTICES.md). The app bundle includes the corresponding license texts.
-- The package source is not vendored and was not audited for this documentation.
+- `TagLibAudioMetadata` (0.8.4) and `Sparkle` (2.10.1) are pinned to exact versions and revisions in `Package.resolved`.
+- `TagLibAudioMetadata` brings TagLib 2.3.1 (LGPL-2.1/MPL-1.1) and utf8-cpp (Boost 1.0); `Sparkle` brings its MIT license and upstream external notices; see [Third-Party Notices](../THIRD_PARTY_NOTICES.md). The app bundle includes the corresponding license texts.
+- External package sources are not vendored and were not audited for this documentation.
 - No SCA, SBOM, dependency signature verification, or automated vulnerability scanning is configured.
-- CI has read-only permissions and no secrets.
+- The `Validation` CI workflow has read-only permissions and no secrets; the manual `Draft macOS Release` workflow uses `SPARKLE_PRIVATE_KEY` in its packaging job and grants `contents: write` only to its draft-creation job.
 - There is no notarization automation; a distributed build's signature status must be verified separately.
 
 ## Existing Protections vs Recommended Improvements
@@ -205,9 +211,9 @@ Verified by source inspection on 2026-11-18:
 - bookmark corruption quarantine and persistence keys,
 - identity-verified capped directory monitoring (128 per watched folder),
 - request hosts, query parameters, embedded-page allowlist, and non-persistent WebKit storage,
-- absence of signing/notarization/release automation.
+- release signing and packaging run separately from the unsigned release gate. See [Release Engineering](../Development/RELEASE.md#sparkle-release-package) for signature verification and the ad-hoc signing exception.
 
-The unsigned [release gate](../Development/BUILD.md#unified-release-validation-gate) checks documentation links before tests. Its artifact phase verifies the Release bundle identifier, macOS platform and deployment versions, both required architectures in the main executable and TagLib, and the five non-empty bundled license texts.
+The unsigned [release gate](../Development/BUILD.md#unified-release-validation-gate) checks documentation links before tests. Its artifact phase verifies the Release bundle identifier, macOS platform and deployment versions, both required architectures in the main executable, TagLib, Sparkle and Installer XPC, and the six non-empty project license texts.
 
 Not verified:
 

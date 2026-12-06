@@ -71,12 +71,31 @@ nonisolated final class LicenseDisclosureTests: XCTestCase {
     }
 
     @MainActor
+    func testSparkleEntryMatchesPinnedVersionAndBundledLicense() {
+        guard let sparkle = LicenseDisclosure.entry(for: .sparkle) else {
+            return XCTFail("Sparkle entry is missing")
+        }
+
+        XCTAssertEqual(sparkle.version, "2.10.1")
+        XCTAssertEqual(sparkle.sourceURL?.absoluteString, "https://github.com/sparkle-project/Sparkle/tree/2.10.1")
+        XCTAssertEqual(sparkle.documents.map(\.resourceName), ["Sparkle-LICENSE"])
+    }
+
+    @MainActor
     func testBundledTextsContainTheExpectedLicenseAndCopyrightMarkers() {
         let expectedMarkers: [LicenseDisclosure.Entry.ID: [String]] = [
             .audioMator: ["GNU AFFERO GENERAL PUBLIC LICENSE", "Version 3"],
             .tagLib: ["GNU LESSER GENERAL PUBLIC LICENSE", "Version 2.1"],
             .tagLibAudioMetadata: ["MIT License", "Copyright (c) 2026 Christopher Lloyd"],
-            .utfcpp: ["Copyright 2006 Nemanja Trifunovic", "Boost Software License"]
+            .utfcpp: ["Copyright 2006 Nemanja Trifunovic", "Boost Software License"],
+            .sparkle: [
+                "Andy Matuschak",
+                "EXTERNAL LICENSES",
+                "Colin Percival",
+                "Yuta Mori",
+                "Orson Peters",
+                "Mark Hamlin"
+            ]
         ]
 
         for (id, markers) in expectedMarkers {

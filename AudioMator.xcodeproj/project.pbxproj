@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		6EAE00012FB0000000000001 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = 6EAE00032FB0000000000003 /* Sparkle */; };
 		6EAA000C2FB00000000000C /* TagLibAudioMetadata in Frameworks */ = {isa = PBXBuildFile; productRef = 6EC21B332F9D0EE60020DADE /* TagLibAudioMetadata */; };
 		6EC21B342F9D0EE60020DADE /* TagLibAudioMetadata in Frameworks */ = {isa = PBXBuildFile; productRef = 6EC21B332F9D0EE60020DADE /* TagLibAudioMetadata */; };
 /* End PBXBuildFile section */
@@ -52,6 +53,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				6EAE00012FB0000000000001 /* Sparkle in Frameworks */,
 				6EC21B342F9D0EE60020DADE /* TagLibAudioMetadata in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -129,6 +131,7 @@
 			);
 			name = AudioMator;
 			packageProductDependencies = (
+				6EAE00032FB0000000000003 /* Sparkle */,
 				6EC21B332F9D0EE60020DADE /* TagLibAudioMetadata */,
 			);
 			productName = AudioMator;
@@ -165,6 +168,7 @@
 			mainGroup = 6ED09D0D2ED1ED550031CDAD;
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
+				6EAE00022FB0000000000002 /* XCRemoteSwiftPackageReference "Sparkle" */,
 				6EC21B322F9D0EE60020DADE /* XCRemoteSwiftPackageReference "TagLibAudioMetadata" */,
 			);
 			preferredProjectObjectVersion = 77;
@@ -410,7 +414,7 @@
 				CODE_SIGN_ENTITLEMENTS = Config/AudioMator.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 3609;
+				CURRENT_PROJECT_VERSION = 3610;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_TEAM = YM5G2M8PV9;
 				ENABLE_APP_SANDBOX = YES;
@@ -438,7 +442,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
-				MARKETING_VERSION = 3.0.2;
+				MARKETING_VERSION = 3.0.3;
 				PRODUCT_BUNDLE_IDENTIFIER = com.TheLloydME.AudioMator.Beta;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;
@@ -464,7 +468,7 @@
 				CODE_SIGN_ENTITLEMENTS = Config/AudioMator.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 3609;
+				CURRENT_PROJECT_VERSION = 3610;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_TEAM = YM5G2M8PV9;
 				ENABLE_APP_SANDBOX = YES;
@@ -492,7 +496,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
-				MARKETING_VERSION = 3.0.2;
+				MARKETING_VERSION = 3.0.3;
 				PRODUCT_BUNDLE_IDENTIFIER = com.LloydME.AudioMator;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;
@@ -541,6 +545,14 @@
 /* End XCConfigurationList section */
 
 /* Begin XCRemoteSwiftPackageReference section */
+		6EAE00022FB0000000000002 /* XCRemoteSwiftPackageReference "Sparkle" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/sparkle-project/Sparkle.git";
+			requirement = {
+				kind = exactVersion;
+				version = 2.10.1;
+			};
+		};
 		6EC21B322F9D0EE60020DADE /* XCRemoteSwiftPackageReference "TagLibAudioMetadata" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/ChrisLloydME/TagLibAudioMetadata.git";
@@ -552,6 +564,11 @@
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
+		6EAE00032FB0000000000003 /* Sparkle */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 6EAE00022FB0000000000002 /* XCRemoteSwiftPackageReference "Sparkle" */;
+			productName = Sparkle;
+		};
 		6EC21B332F9D0EE60020DADE /* TagLibAudioMetadata */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = 6EC21B322F9D0EE60020DADE /* XCRemoteSwiftPackageReference "TagLibAudioMetadata" */;

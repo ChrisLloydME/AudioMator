@@ -218,7 +218,7 @@ Symptoms include inability to write SwiftPM manifests, Clang module caches, or X
 
 ### CI toolchain path
 
-GitHub Actions uses `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer` on the `xcode-27` runners for Validation and release packaging. Developer Macs use the same stable Xcode path. See [Draft macOS Release](RELEASE.md#draft-macos-release-in-github-actions) for cloud packaging.
+GitHub Actions uses `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer` on the `xcode-27` runners for Validation and release packaging. Developer Macs use the same stable Xcode path. Xcode produces the Release app and its dSYM together. The [Sparkle packager](RELEASE.md#sparkle-release-package) strips the main executable in a copy of the app before signing and verifies its UUIDs against that dSYM. See [Draft macOS Release](RELEASE.md#draft-macos-release-in-github-actions) for cloud packaging and symbol retention.
 
 ### AppIcon tool crash
 

@@ -187,7 +187,7 @@ env:
 - The release gate disables signing, records evidence under `.deriveddata-codex/Validation/`, and uploads that directory with `actions/upload-artifact` on success or failure.
 - The workflow has read-only repository permissions and no release job.
 
-`.github/workflows/release.yml` (`Draft macOS Release`) uses `workflow_dispatch` on the default branch and takes the expected release tag. It uses the protected `release` Environment, runs the gate on `xcode-27`, and streams the `SPARKLE_PRIVATE_KEY` Environment secret into the packaging step. The same job uses `contents: write` to upload the signed ZIP and appcast directly to the draft. See [Release Engineering](../Development/RELEASE.md#draft-macos-release-in-github-actions).
+`.github/workflows/release.yml` (`Draft macOS Release`) uses `workflow_dispatch` on the default branch and takes the expected release tag and an optional `upload_dsym` flag (default `false`). It uses the protected `release` Environment, runs the gate on `xcode-27`, and streams the `SPARKLE_PRIVATE_KEY` Environment secret into the packaging step. The same job uses `contents: write` to upload the signed ZIP and appcast directly to the draft. See [Release Engineering](../Development/RELEASE.md#draft-macos-release-in-github-actions).
 
 The runner and toolchain path are external provisioning details. The repository expects stable `/Applications/Xcode.app`, not an older versioned Xcode directory.
 

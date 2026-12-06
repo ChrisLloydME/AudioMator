@@ -4,7 +4,7 @@ AudioMator has two test targets and no UI automation suite. This document descri
 
 The required metadata coverage and unified release gate are specified in [Metadata test strategy](METADATA_TEST_STRATEGY.md). Use `bash scripts/validate-release.sh` for release acceptance; individual successful suites are not full Mapping conformance.
 
-The current source declares **1,136 app-hosted tests across 121 `XCTestCase` classes**, **130 SwiftPM core tests across 8 classes**, and **37 policy, packaging, and crash-recovery tests** under `scripts/tests`.
+The current source declares **1,136 app-hosted tests across 121 `XCTestCase` classes**, **130 SwiftPM core tests across 8 classes**, and **38 policy, packaging, and crash-recovery tests** under `scripts/tests`.
 
 ## Test Targets
 
@@ -178,7 +178,7 @@ The `.github/workflows/core-logic.yml` workflow runs Validation.
 
 The `xcode-27` runner provision is external to the repository. The Validation workflow uses no test sharding, live-service tests, or signing secret. The [manual draft workflow](RELEASE.md#draft-macos-release-in-github-actions) runs the same release gate before signing.
 
-The XCTest host does not start Sparkle. Tests cover the configuration checks and termination policy, including draft cancellation and mutation admission during quit. Python tests cover the release tag preflight, signing through stdin, required update settings, and appcast generation. See [Staged update checks](RELEASE.md#staged-update-checks) for the signed ZIP installation, relaunch, and sandbox access checks.
+The XCTest host does not start Sparkle. Tests cover the configuration checks and termination policy, including draft cancellation and mutation admission during quit. Python tests cover the release tag preflight, dSYM mismatch rejection before signing, signing through stdin, required update settings, and appcast generation. See [Staged update checks](RELEASE.md#staged-update-checks) for the signed ZIP installation, relaunch, and sandbox access checks.
 
 ## Release Gate Evidence
 

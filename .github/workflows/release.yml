@@ -7,6 +7,10 @@ on:
         description: 'Expected tag from the Xcode version and build (for example V3.0.3B3610)'
         required: true
         type: string
+      upload_dsym:
+        description: 'Upload debug symbols as a publicly downloadable Actions artifact'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -62,7 +66,7 @@ jobs:
           fi
           printf 'version=%s\nbuild=%s\n' "$version" "$build" >> "$GITHUB_OUTPUT"
 
-      - name: Sign and package the Sparkle update
+      - name: Strip, sign and package the Sparkle update
         env:
           SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
           RELEASE_TAG: ${{ inputs.tag }}
@@ -82,6 +86,25 @@ jobs:
               --key-file - \
               --appcast-url "$releases/latest/download/appcast.xml" \
               --download-url "$releases/download/$RELEASE_TAG/AudioMator.$RELEASE_BUILD.zip"
+
+      - name: Archive the matching dSYM
+        if: inputs.upload_dsym
+        env:
+          RELEASE_BUILD: ${{ steps.version.outputs.build }}
+        run: |
+          ditto -c -k --keepParent \
+            .deriveddata-codex/Build/Products/Release/AudioMator.app.dSYM \
+            "$RUNNER_TEMP/AudioMator.$RELEASE_BUILD.dSYM.zip"
+
+      - name: Upload debug symbols
+        if: inputs.upload_dsym
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: AudioMator-${{ steps.version.outputs.build }}-dSYM
+          path: ${{ runner.temp }}/AudioMator.${{ steps.version.outputs.build }}.dSYM.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
 
       - name: Recheck tag and create the GitHub Release draft
         env:

@@ -11,7 +11,7 @@ This document describes the repository's release gate and the maintainer steps f
 | Unsigned Xcode Archive | Not part of the current gate; last recorded with published 0.8.0 ([historical evidence](../Engineering/HISTORY/TAGLIB_080_RELEASE_READINESS_2026-11-16.md#unsigned-archive)) |
 | Unsigned app-hosted test run in CI | Implemented |
 | Release artifact validation | Checks bundle ID, deployment versions, Mach-O platforms, key universal binaries, and bundled licenses |
-| Sparkle ZIP and appcast | `scripts/package-sparkle-update.py` creates and verifies the ad-hoc signed app, EdDSA-signed ZIP and signed feed |
+| Sparkle ZIP and appcast | `scripts/package-sparkle-update.py` checks the matching dSYM, strips the app executable, and creates and verifies the ad-hoc signed app, EdDSA-signed ZIP and signed feed |
 | Developer ID signing, notarization, DMG/PKG packaging | **Not automated** |
 | GitHub Release draft and asset upload | The manual `Draft macOS Release` workflow uploads the verified ZIP and appcast |
 | Git tag creation | GitHub creates the new tag for the draft's target commit when the draft is published. The local packaging path uses a maintainer-created tag |
@@ -40,6 +40,8 @@ Both Debug and Release currently share the same marketing/build values but use d
 3. Open **Actions → Draft macOS Release → Run workflow**, choose `main`, and enter the intended tag (for example, `V3.0.3B3610`). The tag must be unused and its build number must exceed the latest stable release. The workflow checks both conditions before building and before creating a draft, verifies the tag matches the validated app, and uploads the signed files directly to the draft for the run's commit.
 4. Complete the [staged update checks](#staged-update-checks), review the draft and its notes, then publish it as the latest stable release. The packaged app's feed is `/releases/latest/download/appcast.xml`, and the appcast points to the versioned ZIP on the same release. Confirm both URLs return the generated files after publishing. [GitHub release asset links](https://docs.github.com/en/repositories/releasing-projects-on-github/linking-to-releases)
 
+Enable `upload_dsym` when starting the workflow to keep the matching debug symbols as a separate `AudioMator-<build>-dSYM` Actions artifact for seven days. Download and retain it for crash symbolication. The option is off by default because anyone signed in to GitHub with read access to this public repository can download the artifact. The release draft contains the app ZIP and appcast. [Downloading workflow artifacts](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts)
+
 If an upload fails after GitHub creates the draft, inspect the draft for missing assets. The workflow refuses to overwrite it on retry.
 
 ## Local Release Procedure
@@ -65,7 +67,9 @@ python3 scripts/package-sparkle-update.py \
   --download-url 'https://github.com/ChrisLloydME/AudioMator/releases/download/V3.0.3B3610/AudioMator.3610.zip'
 ```
 
-Replace the example feed URL with the real endpoint. The script takes the unsigned Release app and a new output directory whose parent already exists. It copies the app, embeds the feed URL and public key, checks the bundled Sparkle license against the signing tools' distribution, and signs embedded code before the app. Use `--keychain-account` for Keychain or `--key-file` for an export path. With `--key-file -`, the script reads the private key on stdin and passes it to Sparkle over stdin for signing and verification. It emits `AudioMator.<build>.zip` and `appcast.xml` after verifying both signatures. Optional `--release-notes` accepts HTML to embed in the signed feed. Publish the appcast byte for byte. Editing it invalidates the signature.
+Replace the example feed URL with the real endpoint. Pass the unsigned Release app with its sibling `AudioMator.app.dSYM` and a new output directory whose parent already exists. The packager checks the arm64 and x86_64 UUIDs against the dSYM, then uses `xcrun strip -S -x` on the main executable in a temporary app copy. It embeds the feed URL and public key, checks the bundled Sparkle license against the signing tools' distribution, and signs embedded code before the app. It verifies the signed executable still matches the dSYM. Store the original dSYM with the build number before cleaning the Xcode build products. [Apple's guide to debug symbols](https://developer.apple.com/documentation/xcode/building-your-app-to-include-debugging-information)
+
+Use `--keychain-account` for Keychain or `--key-file` for an export path. With `--key-file -`, the script reads the private key on stdin and passes it to Sparkle over stdin for signing and verification. It emits `AudioMator.<build>.zip` and `appcast.xml` after verifying both signatures. Optional `--release-notes` accepts HTML to embed in the signed feed. Publish the appcast byte for byte. Editing it invalidates the signature.
 
 The app is ad-hoc signed with App Sandbox and Hardened Runtime. The packager adds Sparkle's installer Mach lookup names and disables Library Validation only for the ad-hoc app, whose embedded frameworks lack a Team ID. Sparkle requires valid signatures for both the feed and the archive. GitHub publication and Apple notarization are separate maintainer operations. macOS may ask the user to authorize opening a first installation of the ad-hoc release.
 

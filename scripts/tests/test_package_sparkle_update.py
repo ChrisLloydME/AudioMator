@@ -6,8 +6,9 @@ import plistlib
 import runpy
 import subprocess
 import tempfile
+from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 import xml.etree.ElementTree as ET
 
 
@@ -42,6 +43,36 @@ class SparklePackagingTests(unittest.TestCase):
                 info["SUSignedFeedFailureExpirationInterval"] = value
                 with self.assertRaisesRegex(ValueError, "required Sparkle update settings"):
                     PACKAGER["validate_update_settings"](info)
+
+    def test_package_rejects_mismatched_dsym_before_signing(self):
+        package = PACKAGER["package"]
+        info = plistlib.loads((ROOT / "Config/Info.plist").read_bytes())
+        info.update(CFBundleVersion="3610", CFBundleExecutable="AudioMator")
+        with tempfile.TemporaryDirectory() as directory:
+            app = Path(directory) / "AudioMator.app"
+            executable = app / "Contents/MacOS/AudioMator"
+            dwarf = app.with_suffix(".app.dSYM") / "Contents/Resources/DWARF/AudioMator"
+            for binary in (executable, dwarf):
+                binary.parent.mkdir(parents=True)
+                binary.touch()
+
+            x86_uuid = "B982D243-DB8D-3802-B259-0250DFB0CAB1"
+            matching_arm_uuid = "725F3AFA-533A-37EB-BB9F-B442E7FFC92E"
+            other_arm_uuid = "4A176F20-8187-32A8-86E2-B02B87781CCD"
+            run = Mock()
+            signer = Mock()
+            with patch.dict(package.__globals__, {
+                "run": run,
+                "read_plist": Mock(return_value=info),
+                "update_signer": signer,
+            }), patch("subprocess.check_output", side_effect=[
+                f"UUID: {x86_uuid} (x86_64) {executable}\nUUID: {matching_arm_uuid} (arm64) {executable}\n",
+                f"UUID: {other_arm_uuid} (arm64) {dwarf}\nUUID: {x86_uuid} (x86_64) {dwarf}\n",
+            ]):
+                with self.assertRaisesRegex(ValueError, "have different UUIDs"):
+                    package(SimpleNamespace(app=app))
+            run.assert_called_once_with("bash", ROOT / "scripts/validate-macos-artifact.sh", app)
+            signer.assert_not_called()
 
     def test_feed_contains_archive_size_signature_and_build(self):
         with tempfile.TemporaryDirectory() as directory:

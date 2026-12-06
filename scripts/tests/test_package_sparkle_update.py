@@ -5,9 +5,11 @@ from pathlib import Path
 import plistlib
 import runpy
 import subprocess
+import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 import xml.etree.ElementTree as ET
 
 
@@ -31,7 +33,190 @@ class SparklePackagingTests(unittest.TestCase):
                 self.assertEqual(call.args[0][:3], (work / "sign_update", "--ed-key-file", "-"))
                 self.assertEqual(call.kwargs["input"], exported)
                 self.assertEqual(call.kwargs["cwd"], work)
+                self.assertNotIn("stdin", call.kwargs)
             self.assertEqual(list(work.iterdir()), [])
+
+    def test_key_file_and_keychain_modes_use_expected_stdin_policy(self):
+        seed = bytes(range(1, 33))
+        exported_seed = base64.b64encode(seed) + b"\n"
+        derived_public = base64.b64encode(bytes(range(32, 64))).decode("ascii")
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory)
+            key_path = work / "sparkle.key"
+            key_path.write_bytes(exported_seed)
+
+            with patch("subprocess.check_output", return_value=(derived_public + "\n").encode()) as derive:
+                sign, embedded = PACKAGER["update_signer"](work, None, str(key_path), work)
+            self.assertEqual(embedded, derived_public)
+            derive.assert_called_once()
+            self.assertEqual(derive.call_args.args[0][:3], ("xcrun", "swift", "-e"))
+            self.assertEqual(derive.call_args.kwargs["input"], seed)
+            with patch("subprocess.run", return_value=subprocess.CompletedProcess([], 0, b"sig\n")) as run:
+                self.assertEqual(sign("-p", work / "release.zip"), "sig")
+            self.assertEqual(run.call_args.args[0][:3], (work / "sign_update", "--ed-key-file", "-"))
+            self.assertEqual(run.call_args.kwargs["input"], exported_seed)
+            self.assertNotIn("stdin", run.call_args.kwargs)
+
+            with patch("subprocess.check_output", return_value=derived_public + "\n") as gen:
+                sign_keychain, keychain_public = PACKAGER["update_signer"](work, "AudioMator-test", None, work)
+            self.assertEqual(keychain_public, derived_public)
+            gen.assert_called_once_with(
+                (work / "generate_keys", "--account", "AudioMator-test", "-p"),
+                stdin=subprocess.DEVNULL,
+                text=True,
+            )
+            with patch("subprocess.run", return_value=subprocess.CompletedProcess([], 0, b"sig\n")) as run:
+                self.assertEqual(sign_keychain("-p", work / "release.zip"), "sig")
+            self.assertEqual(run.call_args.args[0][:3], (work / "sign_update", "--account", "AudioMator-test"))
+            self.assertEqual(run.call_args.kwargs["stdin"], subprocess.DEVNULL)
+            self.assertNotIn("input", run.call_args.kwargs)
+
+    def test_stdin_packaging_isolates_non_signing_subprocesses_and_covers_32_byte_seed(self):
+        seed = bytes(range(1, 33))
+        exported_seed = base64.b64encode(seed) + b"\n"
+        derived_public = base64.b64encode(bytes(range(100, 132))).decode("ascii")
+        x86_uuid = "B982D243-DB8D-3802-B259-0250DFB0CAB1"
+        arm_uuid = "725F3AFA-533A-37EB-BB9F-B442E7FFC92E"
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            app = root / "AudioMator.app"
+            executable = app / "Contents/MacOS/AudioMator"
+            dwarf = root / "AudioMator.app.dSYM/Contents/Resources/DWARF/AudioMator"
+            executable.parent.mkdir(parents=True)
+            executable.write_bytes(b"fake-mach-o")
+            dwarf.parent.mkdir(parents=True)
+            dwarf.write_bytes(b"fake-dwarf")
+
+            info = plistlib.loads((ROOT / "Config/Info.plist").read_bytes())
+            info.update(
+                CFBundleExecutable="AudioMator",
+                CFBundleIdentifier="com.LloydME.AudioMator",
+                CFBundleShortVersionString="3.0.3",
+                CFBundleVersion="3610",
+                LSMinimumSystemVersion="15.0",
+            )
+            (app / "Contents/Info.plist").write_bytes(plistlib.dumps(info))
+
+            license_bytes = b"Sparkle test license\n"
+            bundled_license = app / "Contents/Resources/Sparkle-LICENSE.txt"
+            bundled_license.parent.mkdir(parents=True)
+            bundled_license.write_bytes(license_bytes)
+
+            sparkle_current = app / "Contents/Frameworks/Sparkle.framework/Versions/Current"
+            for rel in ("XPCServices/Installer.xpc", "XPCServices/Downloader.xpc", "Updater.app"):
+                (sparkle_current / rel).mkdir(parents=True)
+            (sparkle_current / "Autoupdate").write_bytes(b"fake-autoupdate")
+
+            sparkle_dist = root / "sparkle-dist"
+            tools = sparkle_dist / "bin"
+            tools.mkdir(parents=True)
+            (sparkle_dist / "LICENSE").write_bytes(license_bytes)
+
+            logs = root / "logs"
+            logs.mkdir()
+            fake_bin = root / "fake-bin"
+            fake_bin.mkdir()
+
+            def write_tool(path, script):
+                path.write_text(script)
+                path.chmod(0o700)
+
+            write_tool(fake_bin / "bash", f"""#!{sys.executable}
+import pathlib, sys
+logs = pathlib.Path({str(logs)!r})
+(logs / "validator-stdin.bin").write_bytes(sys.stdin.buffer.read())
+(logs / "validator-args.txt").write_text("\\n".join(sys.argv[1:]))
+""")
+            write_tool(fake_bin / "xcrun", f"""#!{sys.executable}
+import pathlib, sys
+logs = pathlib.Path({str(logs)!r})
+subcommand = sys.argv[1]
+data = sys.stdin.buffer.read()
+if subcommand == "swift":
+    (logs / "swift-stdin.bin").write_bytes(data)
+    print({derived_public!r})
+elif subcommand == "dwarfdump":
+    with (logs / "other-stdin.bin").open("ab") as fh:
+        fh.write(data)
+    target = sys.argv[-1]
+    print(f"UUID: {x86_uuid} (x86_64) {{target}}")
+    print(f"UUID: {arm_uuid} (arm64) {{target}}")
+elif subcommand == "strip":
+    with (logs / "other-stdin.bin").open("ab") as fh:
+        fh.write(data)
+else:
+    sys.exit(f"Unexpected xcrun subcommand: {{subcommand}}")
+""")
+            write_tool(fake_bin / "ditto", f"""#!{sys.executable}
+import pathlib, shutil, sys
+logs = pathlib.Path({str(logs)!r})
+with (logs / "other-stdin.bin").open("ab") as fh:
+    fh.write(sys.stdin.buffer.read())
+args = sys.argv[1:]
+if args[:1] == ["-c"]:
+    src, dst = pathlib.Path(args[-2]), pathlib.Path(args[-1])
+    shutil.copyfile(src / "Contents/Info.plist", logs / "packaged-info.plist")
+    dst.write_bytes(b"fake-zip-archive")
+else:
+    shutil.copytree(args[0], args[1])
+""")
+            write_tool(fake_bin / "codesign", f"""#!{sys.executable}
+import pathlib, sys
+logs = pathlib.Path({str(logs)!r})
+with (logs / "other-stdin.bin").open("ab") as fh:
+    fh.write(sys.stdin.buffer.read())
+""")
+            write_tool(tools / "sign_update", f"""#!{sys.executable}
+import pathlib, sys
+logs = pathlib.Path({str(logs)!r})
+data = sys.stdin.buffer.read()
+calls = logs / "sign-calls.txt"
+index = len(calls.read_text().splitlines()) if calls.exists() else 0
+(logs / f"sign-stdin-{{index}}.bin").write_bytes(data)
+with calls.open("a") as fh:
+    fh.write(" ".join(sys.argv[1:]) + "\\n")
+if "-p" in sys.argv[1:]:
+    print("fake-ed25519-signature")
+""")
+
+            output_dir = root / "packaged-output"
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    str(ROOT / "scripts/package-sparkle-update.py"),
+                    str(app),
+                    str(output_dir),
+                    "--key-file", "-",
+                    "--sparkle-tools", str(tools),
+                    "--appcast-url", "https://example.test/appcast.xml",
+                    "--download-url", "https://example.test/AudioMator.3610.zip",
+                ],
+                input=exported_seed,
+                env=os.environ | {"PATH": f"{fake_bin}:{os.environ['PATH']}"},
+                capture_output=True,
+                check=False,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr.decode())
+
+            self.assertEqual((logs / "validator-stdin.bin").read_bytes(), b"")
+            self.assertEqual(
+                (logs / "validator-args.txt").read_text().splitlines(),
+                [str(ROOT / "scripts/validate-macos-artifact.sh"), str(app)],
+            )
+            self.assertEqual((logs / "other-stdin.bin").read_bytes(), b"")
+            self.assertEqual((logs / "swift-stdin.bin").read_bytes(), seed)
+
+            sign_calls = (logs / "sign-calls.txt").read_text().splitlines()
+            self.assertEqual(len(sign_calls), 4)
+            for index in range(4):
+                self.assertEqual((logs / f"sign-stdin-{index}.bin").read_bytes(), exported_seed)
+
+            packaged_info = plistlib.loads((logs / "packaged-info.plist").read_bytes())
+            self.assertEqual(packaged_info["SUPublicEDKey"], derived_public)
+            self.assertEqual(packaged_info["SUFeedURL"], "https://example.test/appcast.xml")
+            self.assertTrue((output_dir / "AudioMator.3610.zip").is_file())
+            self.assertTrue((output_dir / "appcast.xml").is_file())
 
     def test_expiration_setting_requires_integer_zero(self):
         info = plistlib.loads((ROOT / "Config/Info.plist").read_bytes())
@@ -42,6 +227,36 @@ class SparklePackagingTests(unittest.TestCase):
                 info["SUSignedFeedFailureExpirationInterval"] = value
                 with self.assertRaisesRegex(ValueError, "required Sparkle update settings"):
                     PACKAGER["validate_update_settings"](info)
+
+    def test_package_rejects_mismatched_dsym_before_signing(self):
+        package = PACKAGER["package"]
+        info = plistlib.loads((ROOT / "Config/Info.plist").read_bytes())
+        info.update(CFBundleVersion="3610", CFBundleExecutable="AudioMator")
+        with tempfile.TemporaryDirectory() as directory:
+            app = Path(directory) / "AudioMator.app"
+            executable = app / "Contents/MacOS/AudioMator"
+            dwarf = app.with_suffix(".app.dSYM") / "Contents/Resources/DWARF/AudioMator"
+            for binary in (executable, dwarf):
+                binary.parent.mkdir(parents=True)
+                binary.touch()
+
+            x86_uuid = "B982D243-DB8D-3802-B259-0250DFB0CAB1"
+            matching_arm_uuid = "725F3AFA-533A-37EB-BB9F-B442E7FFC92E"
+            other_arm_uuid = "4A176F20-8187-32A8-86E2-B02B87781CCD"
+            run = Mock()
+            signer = Mock()
+            with patch.dict(package.__globals__, {
+                "run": run,
+                "read_plist": Mock(return_value=info),
+                "update_signer": signer,
+            }), patch("subprocess.check_output", side_effect=[
+                f"UUID: {x86_uuid} (x86_64) {executable}\nUUID: {matching_arm_uuid} (arm64) {executable}\n",
+                f"UUID: {other_arm_uuid} (arm64) {dwarf}\nUUID: {x86_uuid} (x86_64) {dwarf}\n",
+            ]):
+                with self.assertRaisesRegex(ValueError, "have different UUIDs"):
+                    package(SimpleNamespace(app=app))
+            run.assert_called_once_with("bash", ROOT / "scripts/validate-macos-artifact.sh", app)
+            signer.assert_not_called()
 
     def test_feed_contains_archive_size_signature_and_build(self):
         with tempfile.TemporaryDirectory() as directory:

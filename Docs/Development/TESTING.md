@@ -4,14 +4,14 @@ AudioMator has two test targets and no UI automation suite. This document descri
 
 The required metadata coverage and unified release gate are specified in [Metadata test strategy](METADATA_TEST_STRATEGY.md). Use `bash scripts/validate-release.sh` for release acceptance; individual successful suites are not full Mapping conformance.
 
-The current source declares **1,136 app-hosted tests across 121 `XCTestCase` classes**, **130 SwiftPM core tests across 8 classes**, and **37 policy, packaging, and crash-recovery tests** under `scripts/tests`.
+The current source declares **1,137 app-hosted tests across 121 `XCTestCase` classes**, **130 SwiftPM core tests across 8 classes**, and **40 policy, packaging, and crash-recovery tests** under `scripts/tests`.
 
 ## Test Targets
 
 | Target | Kind | Root | Framework | Test functions | XCTestCase classes |
 | --- | --- | --- | --- | ---: | ---: |
 | `AudioMatorCoreLogicTests` | SwiftPM test target | `Tests/AudioMatorCoreLogicTests` | XCTest | 130 | 8 |
-| `AudioMatorTests` | App-hosted Xcode unit-test bundle | `AudioMatorTests` | XCTest | 1,136 | 121 |
+| `AudioMatorTests` | App-hosted Xcode unit-test bundle | `AudioMatorTests` | XCTest | 1,137 | 121 |
 
 - There is no Swift Testing (`import Testing`, `@Test`) usage.
 - There are 129 `XCTestCase` classes across both targets (121 app-hosted and 8 core). Every app-hosted class is declared `nonisolated` and opts into `@MainActor` where it uses app models. See the isolation convention below.
@@ -94,11 +94,11 @@ A file in this target must stay Foundation-only and deterministic. It may use a 
 | `Integration/Network` | 8 | 123 | mocked HTTP faults, MusicBrainz response-shape validation/cache admission/numeric decoding, iTunes storefront and language scoping, LRCLIB reviewed binding/session cancellation, artwork storefront selection, search/download fault separation, retry/cancel and attempt identity, page traversal, search restart |
 | `Integration/TagLib` | 14 | 165 | real TagLib reads/writes on temporary fixture copies, date state matrices, provider save journeys, staged-artwork save/readback, MP4 cover diagnostics, MP4 native/storage editor persistence and preflight |
 | `Performance` | 5 | 22 | batch concurrency, publication bounds, IO stages, online workbench work bounds, progressive Quick Import counters (decode excluded/included) |
-| `Unit/Core` | 21 | 97 | tag numbers, formatters, fuzzy matching, MuseAmp, provider helpers, network and license disclosure registries, issue log, markdown, update configuration, and quit protection |
+| `Unit/Core` | 21 | 98 | tag numbers, formatters, fuzzy matching, MuseAmp, provider helpers, network and license disclosure registries, issue log, markdown, update configuration, and quit protection |
 | `Unit/Presentation` | 18 | 109 | artwork preview cache, inspector scroll routing/offset preservation/inline double-click handoff/Escape paired-number revert/draft scope survival/quick-edit mixed-value protection, unified editor row names and mapping-table parity, status text, list selection (including track-list Command-A scoping), comparison builders, folder selection, field guide and embedded genre lookup, macOS 15 SF Symbol compatibility fallbacks |
 | `Root` | 2 | 16 | source-policy checks for write-plan routing and sensitive logging |
 | `TestSupport` | 8 | 0 | shared test factories, Metadata Editor helpers, Quick Import counting/synthetic adapters, and the ID3v2.3 fixture builder (no test functions) |
-| **Total** | **129** | **1,136** | |
+| **Total** | **129** | **1,137** | |
 
 Notable coverage:
 
@@ -145,7 +145,7 @@ There are no committed AIFF or Opus fixtures. Artwork write/clear coverage is li
 
 There are no live-network tests and no environment gating.
 
-- `MockURLProtocol` (LRCLIB), `ProviderFaultURLProtocol`, and `UpdateMockURLProtocol` intercept requests in ephemeral sessions.
+- `MockURLProtocol` (LRCLIB) and `ProviderFaultURLProtocol` intercept requests in ephemeral sessions.
 - Other tests inject non-cooperative or traversal client fakes.
 - LRCLIB session tests use an injected non-cooperative provider gate that ignores task cancellation; closing/back/reseeding must still stop later requests and writes, and a gated real-package reload proves an admitted commit reports its actual outcome while later files remain untouched.
 - Production request timeouts are asserted to be 15 seconds where applicable.
@@ -178,7 +178,7 @@ The `.github/workflows/core-logic.yml` workflow runs Validation.
 
 The `xcode-27` runner provision is external to the repository. The Validation workflow uses no test sharding, live-service tests, or signing secret. The [manual draft workflow](RELEASE.md#draft-macos-release-in-github-actions) runs the same release gate before signing.
 
-The XCTest host does not start Sparkle. Tests cover the configuration checks and termination policy, including draft cancellation and mutation admission during quit. Python tests cover the release tag preflight, signing through stdin, required update settings, and appcast generation. See [Staged update checks](RELEASE.md#staged-update-checks) for the signed ZIP installation, relaunch, and sandbox access checks.
+The XCTest host does not start Sparkle. Tests cover the configuration checks and termination policy, including draft cancellation, mutation admission during quit, and inactive-only activation before termination alerts. Python tests cover the release tag preflight, dSYM mismatch rejection before signing, stdin isolation from non-signing subprocesses, 32-byte seed public-key derivation, Keychain/file/stdin signing modes, required update settings, and appcast generation. See [Staged update checks](RELEASE.md#staged-update-checks) for the signed ZIP installation, relaunch, Dock/background quit activation, and sandbox access checks.
 
 ## Release Gate Evidence
 
@@ -273,7 +273,7 @@ per-category counts.
 6. **Quick Import security-scope leases are tested through an injected access adapter.** The refcounted start/stop balance, `notRequired`/`revoked` tracking and explicit-authorization retry are deterministic unit/work-counter tests. Real signed-sandbox bookmark grants, revocation by the system and reauthorization remain a manual gate on a signed sandboxed build; do not treat the injected adapter as proof of real scope behavior.
 7. **Full `AudioViewModel` watched-folder scanning and long-running batch UI** are only partially covered by synthesized orchestration tests.
 8. **App-side container-normalization warning rendering was removed.** The legacy number-text write route that produced the normalized-warning branch was deleted in the 2026-11-18 cleanup (ledger candidate INF-04, commit `97016668`); typed semantic number-component writes surface package warnings directly. Positive coverage for a package-emitted normalization warning remains absent.
-9. **No archived-binary security scan.** The [artifact validator](BUILD.md#artifact-compatibility-check) checks bundle identity, deployment compatibility and license resources. Signed distribution verification is manual.
+9. **No archived-binary security scan.** The [artifact validator](BUILD.md#artifact-compatibility-check) checks bundle identity, deployment compatibility, universal binaries (app, TagLib, and Sparkle components), and six license resources. Developer ID signing, Apple notarization, and live Sparkle distribution verification remain manual.
 10. **Source-policy tests depend on repository layout.** Tests read files via `#filePath`; moving those files breaks the tests.
 11. **Dated test documents are stale by design.** Counts in this file drift; counts in `Docs/Engineering/` records describe the revision they name.
 
@@ -286,6 +286,7 @@ Automated tests and builds are the Agent verification boundary. Interactive acce
 - text/CSV import and export, including profile v2 and `<remove>` handling,
 - online metadata apply and cancellation,
 - watched-folder restore, identity-aware monitor rebinding/terminal events/degraded status,
+- Sparkle update checks, signed ZIP installation, relaunch, and quit/restart protection ([Staged update checks](RELEASE.md#staged-update-checks)),
 - settings persistence and conflict policies.
 
 Do not run destructive smoke tests against a real music library.

@@ -116,7 +116,7 @@ AudioMator release tags use the form `V<version>B<build>`, for example `V3.0.3B3
 - AudioMator explains sandbox file access during onboarding and can request the exact folder needed for a transactional save.
 - It does not scan an authorized save folder unless you add it as a watched folder or import from it.
 - It can reveal files in Finder, open them with the default app, and copy paths.
-- Folder bookmarks and preferences are stored locally in app preferences. The save issue log is stored locally in Application Support.
+- Folder bookmarks and preferences are stored locally in app preferences. The save issue log and rename recovery journal are stored locally in Application Support. In packaged releases, Sparkle stores its update-check preferences locally and caches downloaded or staged update packages under `Caches` (pruned after 10 days); see [Configuration](Reference/CONFIGURATION.md#local-persistence) and [Security and Data Integrity](Security/SECURITY_AND_DATA_INTEGRITY.md#data-at-rest).
 
 ## Network Activity
 

@@ -20,13 +20,13 @@ Resolution: run the command in a normal terminal session or grant the build proc
 
 ### Swift package resolution fails
 
-The project resolves `TagLibAudioMetadata` from GitHub. Check network access and try:
+The project resolves `TagLibAudioMetadata` and `Sparkle` from GitHub. Check network access and try:
 
 ```bash
 xcodebuild -resolvePackageDependencies -project AudioMator.xcodeproj
 ```
 
-Then verify that the resolved version matches `AudioMator.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved` (currently exact 0.8.4, revision `ff49c1f89afa7cac13b6b6017d3b1744e060992a`).
+Then verify that the resolved versions match `AudioMator.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved` (currently exact `TagLibAudioMetadata` `0.8.4`, revision `ff49c1f89afa7cac13b6b6017d3b1744e060992a`, and exact `Sparkle` `2.10.1`, revision `ab7d71291238df6e0492143b120c9b696a35f603`).
 
 ### `xcodebuild` cannot write caches
 
@@ -34,7 +34,7 @@ Sandboxed environments may block writes to SwiftPM, Clang, simulator, or Xcode c
 
 ### CI workflow cannot find the toolchain
 
-`.github/workflows/core-logic.yml` sets:
+`.github/workflows/core-logic.yml` and `.github/workflows/release.yml` set:
 
 ```yaml
 env:
@@ -174,6 +174,10 @@ If macOS blocks the first launch of an unnotarized build, verify that you downlo
 ### Sparkle reports an update error
 
 Retry after checking the network connection. If Sparkle reports an installation error, check that AudioMator is installed in Applications and that you can replace it there. If the problem persists, report the exact message and the installed build. You can also download a release manually. [GitHub Releases](https://github.com/ChrisLloydME/AudioMator/releases)
+
+### Quit or update restart is blocked
+
+If AudioMator shows **File operation in progress**, a metadata save, rename, or rename-recovery action is still running or draining. Wait for it to finish, then try quitting or installing the update again. If you have unsaved Inspector or Metadata Editor edits, AudioMator prompts **Quit with unsaved edits?**—choose **Keep Editing** to return and save, or **Discard and Quit** to proceed.
 
 ## Getting More Information
 

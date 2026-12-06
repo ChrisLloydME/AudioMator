@@ -38,14 +38,24 @@ def write_plist(path, value):
 
 
 def run(*command):
-    subprocess.run(command, check=True)
+    subprocess.run(command, stdin=subprocess.DEVNULL, check=True)
 
 
 def tool_output(*command):
-    return subprocess.check_output(command, text=True).strip()
+    return subprocess.check_output(command, stdin=subprocess.DEVNULL, text=True).strip()
 
 
-def update_signer(tools, account, key_file, work_dir):
+def binary_uuids(path):
+    if not path.is_file():
+        raise ValueError(f"Missing Mach-O file: {path}")
+    output = tool_output("xcrun", "dwarfdump", "--uuid", path)
+    uuids = set(re.findall(r"^UUID: ([0-9A-Fa-f-]{36}) \(([^)]+)\)", output, re.MULTILINE))
+    if not {"arm64", "x86_64"}.issubset(arch for _, arch in uuids):
+        raise ValueError(f"Expected UUIDs for arm64 and x86_64 in {path}.")
+    return uuids
+
+
+def update_signer(tools, account, key_file, work_dir, stdin_key=None):
     command = (tools / "sign_update",)
     signing_input = None
     if key_file is None:
@@ -53,14 +63,21 @@ def update_signer(tools, account, key_file, work_dir):
         public_key = tool_output(tools / "generate_keys", *options, "-p")
     else:
         options = ("--ed-key-file", "-")
-        encoded_key = sys.stdin.buffer.read() if key_file == "-" else Path(key_file).read_bytes()
+        if key_file == "-":
+            encoded_key = sys.stdin.buffer.read() if stdin_key is None else stdin_key
+        else:
+            encoded_key = Path(key_file).read_bytes()
         signing_input = encoded_key.strip() + b"\n"
         public_key = public_key_from_seed(base64.b64decode(signing_input.strip(), validate=True))
 
     def sign(*arguments):
+        stdin_option = {"stdin": subprocess.DEVNULL} if signing_input is None else {"input": signing_input}
         result = subprocess.run(
-            (*command, *options, *arguments), cwd=work_dir, input=signing_input,
-            capture_output=True, check=False,
+            (*command, *options, *arguments),
+            cwd=work_dir,
+            capture_output=True,
+            check=False,
+            **stdin_option,
         )
         if result.returncode != 0:
             raise ValueError(f"Sparkle sign_update failed (exit {result.returncode}).")
@@ -154,19 +171,32 @@ def validate_update_settings(info):
 
 
 def package(args):
+    stdin_key = sys.stdin.buffer.read() if getattr(args, "key_file", None) == "-" else None
     run("bash", ROOT / "scripts/validate-macos-artifact.sh", args.app)
     info = read_plist(args.app / "Contents/Info.plist")
     validate_update_settings(info)
     build = info["CFBundleVersion"]
+    executable = info["CFBundleExecutable"]
+    executable_path = Path("Contents/MacOS") / executable
+    dsym = args.app.with_name(f"{args.app.name}.dSYM")
+    uuids = binary_uuids(args.app / executable_path)
+    if binary_uuids(dsym / "Contents/Resources/DWARF" / executable) != uuids:
+        raise ValueError(f"The Release executable and {dsym} have different UUIDs.")
 
     with tempfile.TemporaryDirectory(prefix=".audiomator-update-", dir=args.output.parent) as temporary:
         work_dir = Path(temporary).resolve()
-        tools = args.sparkle_tools.resolve()
-        sign_update, public_key = update_signer(tools, args.keychain_account, args.key_file, work_dir)
-        if len(base64.b64decode(public_key, validate=True)) != 32:
-            raise ValueError("Sparkle did not return a valid Ed25519 public key.")
         app = work_dir / "AudioMator.app"
         run("ditto", args.app, app)
+        packaged_executable = app / executable_path
+        original_size = packaged_executable.stat().st_size
+        run("xcrun", "strip", "-S", "-x", packaged_executable)
+
+        tools = args.sparkle_tools.resolve()
+        sign_update, public_key = update_signer(
+            tools, args.keychain_account, args.key_file, work_dir, stdin_key=stdin_key
+        )
+        if len(base64.b64decode(public_key, validate=True)) != 32:
+            raise ValueError("Sparkle did not return a valid Ed25519 public key.")
         info["SUFeedURL"] = args.appcast_url
         info["SUPublicEDKey"] = public_key
         write_plist(app / "Contents/Info.plist", info)
@@ -174,6 +204,9 @@ def package(args):
         if bundled_license.read_bytes() != (tools.parent / "LICENSE").read_bytes():
             raise ValueError("The bundled Sparkle license differs from the signing tools' distribution.")
         sign_app(app, work_dir, info["CFBundleIdentifier"])
+        if binary_uuids(packaged_executable) != uuids:
+            raise ValueError("The packaged executable no longer matches the Release dSYM.")
+        print(f"Release executable: {original_size:,} → {packaged_executable.stat().st_size:,} bytes", flush=True)
 
         artifacts = work_dir / "artifacts"
         artifacts.mkdir()
@@ -192,7 +225,7 @@ def package(args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("app", type=Path, help="AudioMator.app from the unsigned Release build")
+    parser.add_argument("app", type=Path, help="Unsigned Release AudioMator.app with its matching sibling dSYM")
     parser.add_argument("output", type=Path, help="New directory for the ZIP and signed appcast")
     parser.add_argument("--appcast-url", required=True, type=https_url, help="Stable HTTPS feed URL")
     parser.add_argument("--download-url", required=True, type=https_url, help="HTTPS URL of the final ZIP")

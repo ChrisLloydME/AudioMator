@@ -286,6 +286,7 @@ From 3.0.2 or earlier, download and install the first Sparkle-enabled release fr
 - Save issue log: `Application Support/AudioMator/SaveIssueLog.json` inside the app sandbox container; the log keeps at most 200 entries.
 - User-selected audio files: unchanged location; metadata is written in place.
 - Rename recovery records: `Application Support/AudioMator/RenameJournal/` inside the app sandbox container. They contain the recorded original, temporary and new names plus local file-entry identity evidence, and are retained only until the interrupted rename is restored, acknowledged, or confirmed complete. They never contain metadata, drafts, or access bookmarks.
+- Software update state (packaged releases): Sparkle update-check/skip preferences in `UserDefaults`, plus temporary downloaded and staged update archives under `Caches/<bundleID>/org.sparkle-project.Sparkle/` (pruned after 10 days); see [Configuration](../Reference/CONFIGURATION.md#local-persistence).
 
 AudioMator does not store copies of audio files.
 

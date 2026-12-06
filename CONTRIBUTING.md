@@ -17,7 +17,7 @@ Requirements:
 
 - macOS with stable Xcode 27.
 - Swift Package Manager.
-- Network access for the first `TagLibAudioMetadata` resolution.
+- Network access for the first `TagLibAudioMetadata` and `Sparkle` resolution.
 
 ```bash
 git clone https://github.com/ChrisLloydME/AudioMator.git
@@ -194,7 +194,7 @@ If a commit already on `origin/main` has the wrong message, do not rewrite it wi
 
 ## Dependency Updates
 
-`TagLibAudioMetadata` is pinned to an exact version. See [Release Engineering](Docs/Development/RELEASE.md#dependency-updates). Dependency updates must run the full relevant test suite and re-check format behavior, licenses, and privacy disclosures.
+`TagLibAudioMetadata` and `Sparkle` are pinned to exact versions. See [Release Engineering](Docs/Development/RELEASE.md#dependency-updates). Dependency updates must run the full relevant test suite and re-check format behavior, licenses, and privacy disclosures.
 
 ## Issue Reporting
 

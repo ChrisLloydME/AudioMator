@@ -7,6 +7,10 @@ on:
         description: 'Expected tag from the Xcode version and build (for example V3.0.3B3610)'
         required: true
         type: string
+      upload_dsym:
+        description: 'Upload debug symbols as a publicly downloadable Actions artifact'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -62,14 +66,41 @@ jobs:
           fi
           printf 'version=%s\nbuild=%s\n' "$version" "$build" >> "$GITHUB_OUTPUT"
 
-      - name: Sign and package the Sparkle update
+      - name: Prepare release staging directory
+        id: staging
+        env:
+          RELEASE_BUILD: ${{ steps.version.outputs.build }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "${RUNNER_TEMP:-}" || ! -d "$RUNNER_TEMP" ]]; then
+            echo "RUNNER_TEMP is not an existing directory." >&2
+            exit 1
+          fi
+          if [[ ! "${GITHUB_RUN_ID:-}" =~ ^[0-9]+$ || ! "${GITHUB_RUN_ATTEMPT:-}" =~ ^[0-9]+$ ]]; then
+            echo "Expected numeric GITHUB_RUN_ID and GITHUB_RUN_ATTEMPT." >&2
+            exit 1
+          fi
+          base_dir=$(cd "$RUNNER_TEMP" && pwd -P)
+          staging_dir=$(mktemp -d "$base_dir/audiomator-release-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.XXXXXX")
+          package_dir="$staging_dir/package"
+          {
+            printf 'dir=%s\n' "$staging_dir"
+            printf 'package_dir=%s\n' "$package_dir"
+            printf 'archive=%s\n' "$package_dir/AudioMator.$RELEASE_BUILD.zip"
+            printf 'appcast=%s\n' "$package_dir/appcast.xml"
+            printf 'dsym_archive=%s\n' "$staging_dir/AudioMator.$RELEASE_BUILD.dSYM.zip"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Strip, sign and package the Sparkle update
         env:
           SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
           RELEASE_TAG: ${{ inputs.tag }}
           RELEASE_BUILD: ${{ steps.version.outputs.build }}
+          PACKAGE_DIR: ${{ steps.staging.outputs.package_dir }}
         shell: bash
         run: |
-          set -u
+          set -euo pipefail
           if [[ -z "$SPARKLE_PRIVATE_KEY" ]]; then
             echo "Set the release environment secret SPARKLE_PRIVATE_KEY." >&2
             exit 1
@@ -78,10 +109,31 @@ jobs:
           printf '%s\n' "$SPARKLE_PRIVATE_KEY" | env -u SPARKLE_PRIVATE_KEY \
             python3 scripts/package-sparkle-update.py \
               .deriveddata-codex/Build/Products/Release/AudioMator.app \
-              "$RUNNER_TEMP/audiomator-release" \
+              "$PACKAGE_DIR" \
               --key-file - \
               --appcast-url "$releases/latest/download/appcast.xml" \
               --download-url "$releases/download/$RELEASE_TAG/AudioMator.$RELEASE_BUILD.zip"
+
+      - name: Archive the matching dSYM
+        if: inputs.upload_dsym
+        env:
+          DSYM_ARCHIVE: ${{ steps.staging.outputs.dsym_archive }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          ditto -c -k --keepParent \
+            .deriveddata-codex/Build/Products/Release/AudioMator.app.dSYM \
+            "$DSYM_ARCHIVE"
+
+      - name: Upload debug symbols
+        if: inputs.upload_dsym
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: AudioMator-${{ steps.version.outputs.build }}-dSYM
+          path: ${{ steps.staging.outputs.dsym_archive }}
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
 
       - name: Recheck tag and create the GitHub Release draft
         env:
@@ -89,15 +141,58 @@ jobs:
           RELEASE_TAG: ${{ inputs.tag }}
           RELEASE_VERSION: ${{ steps.version.outputs.version }}
           RELEASE_BUILD: ${{ steps.version.outputs.build }}
+          RELEASE_ARCHIVE: ${{ steps.staging.outputs.archive }}
+          RELEASE_APPCAST: ${{ steps.staging.outputs.appcast }}
         shell: bash
         run: |
-          set -u
+          set -euo pipefail
           bash scripts/check-release-tag.sh "$RELEASE_TAG"
           gh release create "$RELEASE_TAG" \
-            "$RUNNER_TEMP/audiomator-release/AudioMator.$RELEASE_BUILD.zip" \
-            "$RUNNER_TEMP/audiomator-release/appcast.xml" \
+            "$RELEASE_ARCHIVE" \
+            "$RELEASE_APPCAST" \
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
             --title "AudioMator $RELEASE_VERSION ($RELEASE_BUILD)" \
             --generate-notes \
             --draft
+
+      - name: Clean up release staging directory
+        if: always()
+        continue-on-error: true
+        env:
+          STAGING_DIR: ${{ steps.staging.outputs.dir }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "${STAGING_DIR:-}" ]]; then
+            exit 0
+          fi
+          if [[ -z "${RUNNER_TEMP:-}" || ! -d "$RUNNER_TEMP" ]]; then
+            echo "RUNNER_TEMP is not an existing directory; skipping cleanup." >&2
+            exit 1
+          fi
+          if [[ ! "${GITHUB_RUN_ID:-}" =~ ^[0-9]+$ || ! "${GITHUB_RUN_ATTEMPT:-}" =~ ^[0-9]+$ ]]; then
+            echo "Expected numeric GITHUB_RUN_ID and GITHUB_RUN_ATTEMPT; refusing cleanup." >&2
+            exit 1
+          fi
+          if [[ -L "$STAGING_DIR" ]]; then
+            echo "Refusing to remove symlink staging path: $STAGING_DIR" >&2
+            exit 1
+          fi
+          if [[ ! -e "$STAGING_DIR" ]]; then
+            exit 0
+          fi
+          if [[ ! -d "$STAGING_DIR" ]]; then
+            echo "Refusing to remove non-directory staging path: $STAGING_DIR" >&2
+            exit 1
+          fi
+          base_dir=$(cd "$RUNNER_TEMP" && pwd -P)
+          target_dir=$(cd "$STAGING_DIR" && pwd -P)
+          expected_prefix="audiomator-release-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}."
+          target_parent=$(dirname "$target_dir")
+          target_name=$(basename "$target_dir")
+          if [[ "$target_parent" != "$base_dir" || "$target_name" != "${expected_prefix}"* || "$target_name" == "$expected_prefix" ]]; then
+            echo "Refusing to remove path outside this run attempt's RUNNER_TEMP staging scope: $STAGING_DIR" >&2
+            exit 1
+          fi
+          rm -rf -- "$target_dir"

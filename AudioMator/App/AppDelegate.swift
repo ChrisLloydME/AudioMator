@@ -26,8 +26,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
         Task { @MainActor in
             let permitsTermination = await terminationGuard.permitsTermination(
-                confirmDiscard: confirmDiscardOnQuit,
-                showBusyNotice: showBusyOnQuit
+                confirmDiscard: { self.confirmDiscardOnQuit(in: sender) },
+                showBusyNotice: { self.showBusyOnQuit(in: sender) }
             )
             isConfirmingTermination = false
             sender.reply(toApplicationShouldTerminate: permitsTermination)
@@ -35,7 +35,18 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         return .terminateLater
     }
 
-    private func confirmDiscardOnQuit() -> Bool {
+    static func activateForTerminationAlertIfNeeded(
+        isActive: Bool,
+        activate: () -> Void
+    ) {
+        guard !isActive else { return }
+        activate()
+    }
+
+    private func confirmDiscardOnQuit(in application: NSApplication) -> Bool {
+        Self.activateForTerminationAlertIfNeeded(isActive: application.isActive) {
+            application.activate()
+        }
         let alert = NSAlert()
         alert.messageText = String(localized: "Quit with unsaved edits?")
         alert.informativeText = String(localized: "Save your edits before quitting, or discard them and quit.")
@@ -46,7 +57,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         return alert.runModal() == .alertSecondButtonReturn
     }
 
-    private func showBusyOnQuit() {
+    private func showBusyOnQuit(in application: NSApplication) {
+        Self.activateForTerminationAlertIfNeeded(isActive: application.isActive) {
+            application.activate()
+        }
         let alert = NSAlert()
         alert.messageText = String(localized: "File operation in progress")
         alert.informativeText = String(localized: "Wait for the file operation to finish, then try quitting or installing the update again.")

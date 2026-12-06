@@ -13,7 +13,7 @@ AudioMator/
 │   ├── Domain/                    Models and business rules
 │   ├── Features/                  Native UI, view models, feature stores
 │   ├── Infrastructure/            Concrete integrations and adapters
-│   ├── Resources/Licenses/        Bundled AGPL, LGPL, MPL, MIT and Boost texts
+│   ├── Resources/Licenses/        Bundled AGPL, LGPL, MPL, MIT, Boost and Sparkle texts
 │   ├── Assets.xcassets/
 │   ├── AppIcon.icon/
 │   ├── Localizable.xcstrings
@@ -23,7 +23,7 @@ AudioMator/
 ├── Docs/                          Documentation set, including Docs/Images
 ├── Tests/AudioMatorCoreLogicTests SwiftPM Foundation-only fast tests
 ├── scripts/                       Build, validation, evidence and bridge smoke helpers
-├── .github/workflows/             Validation CI workflow
+├── .github/workflows/             Validation and manual release workflows
 ├── Package.swift                  SwiftPM fast-test manifest
 ├── README.md, CONTRIBUTING.md, SECURITY.md, AGENTS.md, LICENSE
 ```
@@ -32,8 +32,9 @@ AudioMator/
 
 Application entry, lifecycle, commands, and notifications.
 
-- `AudioMatorApp.swift` — `@main`, composition root, scenes (`WindowGroup`, Settings, Metadata Field Guide, Online Metadata, Filename & Metadata, Metadata Editor), commands.
-- `AppDelegate.swift` — first-launch window centering and terminate-on-last-window.
+- `AudioMatorApp.swift` — `@main`, composition root, scenes (`WindowGroup`, AudioMator Help, Settings, Metadata Field Guide, Online Metadata, Filename & Metadata, Metadata Editor), commands, `SparkleUpdateController` and termination-guard wiring.
+- `AppDelegate.swift` — first-launch window centering, terminate-on-last-window, and `applicationShouldTerminate` quit guard with inactive-only alert activation.
+- `AppTerminationGuard.swift` — blocks quit or update restart during active mutations and confirms unsaved Inspector or Metadata Editor drafts.
 - `AudioMatorTestHost.swift` — isolated preferences and startup behavior when running as the test host.
 - `AppNotifications.swift` — cross-window notification names.
 - `Commands/` — app info, edit/toolbar commands, view layout commands.
@@ -113,8 +114,8 @@ Concrete integrations and adapters.
 
 Target configuration inputs that must stay outside the synchronized source root:
 
-- `Info.plist` — bundle fields, version references, category, copyright.
-- `AudioMator.entitlements` — sandbox, user-selected read/write, network client.
+- `Info.plist` — bundle fields, version references, category, copyright, and Sparkle manual-update and signature-verification keys.
+- `AudioMator.entitlements` — sandbox, user-selected read/write, network client, and Sparkle installer Mach lookup exceptions.
 
 ## `AudioMatorTests`
 
@@ -152,10 +153,10 @@ SensitiveLoggingPolicyTests.swift
 | `tests/test_test_evidence.py` | Policy tests for the evidence gates |
 | `tests/test_codex_build_policy.py` | Shell policy tests for the build helper: disposable trees, Git/Xcode/`tee` stubs, call counts, exit statuses, markers and artifact preservation |
 | `tests/test_rename_crash_recovery.py` | Real child-process `SIGKILL` crash-gate recovery tests compiling production rename journal and exclusive-move sources across 7 crash gates |
-| `validate-macos-artifact.sh` | Checks the Release bundle ID, platform and deployment settings, universal binaries for the app, TagLib, Sparkle and Installer XPC, and six non-empty project license resources |
-| `package-sparkle-update.py` | Produces and verifies the ad-hoc signed Release ZIP and signed Sparkle appcast using Keychain or an exported key |
+| `validate-macos-artifact.sh` | Checks the Release bundle ID, platform and deployment settings, universal binaries for the app, TagLib, Sparkle, Installer XPC, `Autoupdate` and `Updater.app`, and six non-empty project license resources |
+| `package-sparkle-update.py` | Matches the Release executable to its dSYM, strips the packaged copy before signing, and verifies the Release ZIP and Sparkle appcast |
 | `check-release-tag.sh` | Rejects invalid or occupied release tags and builds at or below the latest stable release |
-| `tests/test_package_sparkle_update.py` | Covers release tag preflight, stdin signing, plist settings and appcast generation |
+| `tests/test_package_sparkle_update.py` | Covers release tag preflight, dSYM UUID mismatch rejection, stdin isolation, 32-byte seed derivation, Keychain/file/stdin signing modes, plist settings and appcast generation |
 | `build-taglib-bridge-smoke.sh` | Builds the bridge smoke executable from package/bridge sources (maintainer-run; agents must not run it) |
 | `taglib_bridge_smoke.mm` | Smoke tool source |
 

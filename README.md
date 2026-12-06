@@ -87,7 +87,7 @@ See [Build](Docs/Development/BUILD.md) and [Testing](Docs/Development/TESTING.md
 
 ## Installation and Distribution
 
-Release artifacts are published at GitHub Releases. The manual GitHub Actions workflow builds the ad-hoc signed app and signed Sparkle feed and uploads both to a release draft. [GitHub Releases](https://github.com/ChrisLloydME/AudioMator/releases) · [Release procedure](Docs/Development/RELEASE.md#draft-macos-release-in-github-actions)
+Release artifacts are published at GitHub Releases. The manual GitHub Actions workflow strips and ad-hoc signs the Release app, then uploads its ZIP and the signed Sparkle feed to a release draft. [GitHub Releases](https://github.com/ChrisLloydME/AudioMator/releases) · [Release procedure](Docs/Development/RELEASE.md#draft-macos-release-in-github-actions)
 
 Install the first Sparkle-enabled release manually when upgrading from 3.0.2 or earlier. In a packaged release, **Check for Updates…** checks the signed feed and offers to download and install an available update. An unconfigured development build opens GitHub Releases.
 
@@ -151,8 +151,8 @@ AudioMator/            App source
   App/                 Entry points, commands, notifications
   Core/                Shared Foundation/system support
   Domain/              Metadata, rename, exchange, renumber rules
-  Features/            Native UI and feature view models
-  Infrastructure/      TagLib adapter, file system, providers, updates
+  Features/            Native UI, feature view models, update controller
+  Infrastructure/      TagLib adapter, file system, providers, release notes
 AudioMatorTests/       App-hosted tests and fixtures
 Config/                Info.plist and entitlements
 Docs/                  Documentation and images

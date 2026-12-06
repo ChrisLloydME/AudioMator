@@ -2,11 +2,11 @@
 
 AudioMator is a local-first metadata editor. It reads and writes the audio files you choose on your Mac and uses the network only when you explicitly start an online feature.
 
-This disclosure describes the current implementation, verified by source inspection on 2026-11-20. The in-app Privacy sheet (Settings → About → Privacy…) is generated from `NetworkServiceDisclosure`; both should be updated together when network behavior changes.
+This disclosure describes the current implementation, verified by source inspection on 2026-12-06. The in-app Privacy sheet (Settings → About → Privacy…) is generated from `NetworkServiceDisclosure`; both should be updated together when network behavior changes.
 
 ## Third-Party Foundations
 
-The in-app Acknowledgements sheet (Settings → About → Acknowledgements…) lists the four bundled software entries — AudioMator, TagLib, TagLibAudioMetadata, and utf8-cpp (utfcpp) — and opens their full license texts. The service, interoperability, and inspiration acknowledgements below are documented here; they are not bundled license entries in that sheet. The current build product also contains the five license files at the top level of `AudioMator.app/Contents/Resources`. The About panel identifies TagLib and displays its upstream copyright.
+The in-app Acknowledgements sheet (Settings → About → Acknowledgements…) lists the five bundled software entries — AudioMator, TagLib, TagLibAudioMetadata, utf8-cpp (utfcpp), and Sparkle — and opens their full license texts. The service, interoperability, and inspiration acknowledgements below are documented here; they are not bundled license entries in that sheet. The current build product also contains the six license files at the top level of `AudioMator.app/Contents/Resources`. The About panel identifies TagLib and displays its upstream copyright.
 
 ### AudioMator
 
@@ -45,6 +45,16 @@ The app resolves this package as an external dependency. It does **not** vendor,
 - License: Boost Software License 1.0.
 - Copyright: Copyright 2006 Nemanja Trifunovic.
 - Bundle resource: `utfcpp-Boost-1.0.txt`.
+
+### Sparkle
+
+- Project: <https://github.com/sparkle-project/Sparkle/tree/2.10.1>
+- Website: <https://sparkle-project.org/>
+- Role: macOS software update framework bundled as `Sparkle.framework` for user-initiated update checks, signed appcast and update ZIP verification, download, and installation.
+- Version: pinned `2.10.1`, revision `ab7d71291238df6e0492143b120c9b696a35f603`.
+- Copyright: Copyright (c) 2006–2017 Andy Matuschak and Sparkle contributors.
+- License: MIT License, plus upstream external notices (`bsdiff`/`bspatch` BSD 2-Clause, `sais-lite` MIT, `ed25519` zlib, and `SUSignatureVerifier` BSD 2-Clause).
+- Bundle resource: `Sparkle-LICENSE.txt`.
 
 ### MusicBrainz
 
@@ -86,9 +96,9 @@ AudioMator's current artwork implementation is written in Swift in this reposito
 ### GitHub Releases
 
 - Releases: <https://github.com/ChrisLloydME/AudioMator/releases>
-- Role: published release metadata, release notes, and manual update checks.
+- Role: published release metadata, standalone release notes (via the GitHub API), and hosted signed Sparkle appcast and update ZIP archives for packaged releases.
 
-AudioMator expects release tags in the form `V<version>B<build>`, for example `V3.0.1B3605` for the current project values.
+AudioMator release tags use the form `V<version>B<build>`, for example `V3.0.3B3610` for the current project values.
 
 ## Local-First Behavior
 
@@ -138,12 +148,15 @@ Network requests occur only for features you explicitly invoke. Opening the Onli
 - Data sent: the `track_name`, `artist_name`, `album_name`, and, when known, `duration` query parameters. Values come from tags when present; missing values can be derived from the file name (title) and from parent or grandparent (or higher ancestor) folder names (artist and album, including an “Artist - Album” folder split and skipping disc folders such as “CD1”). No full file path or audio bytes are sent.
 - Data received: candidate track/artist/album/duration, synced/plain lyrics availability, and lyrics text selected for preview or application.
 
-### Release notes and updates
+### Release notes and software updates
 
-- Host: `api.github.com`
-- Purpose: fetch published release notes and check the latest release version.
-- Data sent: standard GitHub API requests for the AudioMator repository; no media files and no credentials.
-- The app opens `github.com` release pages in your default browser; it does not request `github.com` itself.
+- **Standalone release notes** (`api.github.com`):
+  - Purpose: load the published AudioMator release list for Settings → About → Release Notes….
+  - Data sent: standard GitHub API `GET` request (`https://api.github.com/repos/ChrisLloydME/AudioMator/releases?per_page=50`) with standard request headers; no audio files and no credentials.
+- **Software update checks** (`github.com`, plus GitHub release download redirect hosts):
+  - Purpose: check for a newer AudioMator release on user request and, after user confirmation, download and install a signed update via Sparkle.
+  - Data sent: user-initiated HTTPS requests from Sparkle for the configured signed appcast (in releases packaged by the GitHub Actions workflow, `https://github.com/ChrisLloydME/AudioMator/releases/latest/download/appcast.xml`) and, when you choose to install an update, the signed update ZIP (`https://github.com/ChrisLloydME/AudioMator/releases/download/<tag>/AudioMator.<build>.zip`, which GitHub redirects to its download host). No audio files and no credentials are sent.
+  - Builds packaged locally with `scripts/package-sparkle-update.py` contact the HTTPS appcast and download URLs supplied to that script. Unconfigured local builds do not start Sparkle and instead open `https://github.com/ChrisLloydME/AudioMator/releases` in your default browser.
 
 ### Embedded web pages
 
@@ -159,7 +172,11 @@ MusicBrainz release/recording pages and Apple-provided track/collection pages ca
 
 ## Update Checks
 
-The manual check asks GitHub for the latest published release, compares its tag with the running version and build, and offers to open the GitHub Releases page. It does not download, install, or stage an update, and it does not run automatically at launch.
+Update checks are always started manually by the user (**AudioMator → Check for Updates…** or **Settings → About → Check for Updates…**). Automatic background checks (`SUEnableAutomaticChecks`) and automatic updates (`SUAllowsAutomaticUpdates`) are disabled in `Config/Info.plist`.
+
+In a packaged release, Sparkle fetches the signed appcast from GitHub Releases, verifies its Ed25519 signature against the bundled public key (`SURequireSignedFeed`), and shows the update prompt if a newer build is available. Downloading and installing require your confirmation; Sparkle verifies the update ZIP's Ed25519 signature before extraction (`SUVerifyUpdateBeforeExtraction`). In an unconfigured local build without `SUFeedURL` and `SUPublicEDKey`, **Check for Updates…** opens GitHub Releases in your default browser instead.
+
+Standalone release notes in **Settings → About → Release Notes…** remain separate from Sparkle and continue to load from the GitHub Releases API (`api.github.com`).
 
 ## Practical Privacy Summary
 

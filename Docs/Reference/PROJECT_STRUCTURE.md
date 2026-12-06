@@ -152,7 +152,7 @@ SensitiveLoggingPolicyTests.swift
 | `tests/test_test_evidence.py` | Policy tests for the evidence gates |
 | `tests/test_codex_build_policy.py` | Shell policy tests for the build helper: disposable trees, Git/Xcode/`tee` stubs, call counts, exit statuses, markers and artifact preservation |
 | `tests/test_rename_crash_recovery.py` | Real child-process `SIGKILL` crash-gate recovery tests compiling production rename journal and exclusive-move sources across 7 crash gates |
-| `validate-macos-artifact.sh` | Checks the Release bundle ID, platform and deployment settings, universal binaries for the app, TagLib, Sparkle and Installer XPC, and five non-empty project license resources |
+| `validate-macos-artifact.sh` | Checks the Release bundle ID, platform and deployment settings, universal binaries for the app, TagLib, Sparkle and Installer XPC, and six non-empty project license resources |
 | `package-sparkle-update.py` | Produces the ad-hoc signed Release ZIP and signed Sparkle appcast using the maintainer's Keychain |
 | `build-taglib-bridge-smoke.sh` | Builds the bridge smoke executable from package/bridge sources (maintainer-run; agents must not run it) |
 | `taglib_bridge_smoke.mm` | Smoke tool source |

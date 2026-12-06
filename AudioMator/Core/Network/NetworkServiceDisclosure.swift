@@ -74,19 +74,17 @@ enum NetworkServiceDisclosure {
 
     enum ReleaseNotes {
         static let host = "api.github.com"
-        static let sentDataSummary = "Release-note requests send standard request headers and request the published release list. No audio file content is sent."
+        static let sentDataSummary = "Standalone release-note requests use the GitHub Releases API with standard request headers to load the published release list. No audio file content or credentials are sent."
     }
 
     enum SoftwareUpdates {
-        static let host = "api.github.com"
-        static let releasesPageHost = "github.com"
+        static let releasesHost = "github.com"
 
-        // github.com is opened in the user's browser, not requested by the app.
         static let domains = [
-            host
+            releasesHost
         ]
 
-        static let sentDataSummary = "Update checks request AudioMator release/version metadata from GitHub Releases. No audio file content is sent."
+        static let sentDataSummary = "Update checks are started manually by you; automatic background checks and automatic installation are disabled. In packaged releases, Sparkle fetches the signed appcast and update ZIP from GitHub Releases (which may redirect to GitHub download hosts) and verifies both Ed25519 signatures before extraction. Unconfigured local builds open GitHub Releases in your default browser instead. No audio file content or credentials are sent."
     }
 
     static let allDisclosures: [Entry] = [
@@ -130,14 +128,14 @@ enum NetworkServiceDisclosure {
             title: "Release notes",
             domains: [ReleaseNotes.host],
             sentDataSummary: ReleaseNotes.sentDataSummary,
-            purpose: "Loading published AudioMator release notes."
+            purpose: "Loading standalone published AudioMator release notes via the GitHub API."
         ),
         Entry(
             id: .softwareUpdates,
             title: "Software update checks",
             domains: SoftwareUpdates.domains,
             sentDataSummary: SoftwareUpdates.sentDataSummary,
-            purpose: "Detecting whether a newer AudioMator release exists and opening GitHub Releases when you choose to download it manually. AudioMator does not silently install updates in this lightweight update flow."
+            purpose: "Checking for newer AudioMator releases on user request with Sparkle and, after your confirmation, downloading and installing a signed update."
         ),
     ]
 }

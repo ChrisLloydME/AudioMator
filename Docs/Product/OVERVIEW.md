@@ -67,7 +67,7 @@ Committed audio test fixtures cover MP3, M4A/AAC, FLAC, Ogg Vorbis and WAV; artw
 
 - **Runtime platform:** macOS 15.0 or later. The app target's `MACOSX_DEPLOYMENT_TARGET` is `15.0`.
 - **Development toolchain:** stable Xcode 27 using `/Applications/Xcode.app`. Repository policy does not support beta toolchains.
-- **Dependency resolution:** network access to GitHub the first time Swift Package Manager resolves `TagLibAudioMetadata`.
+- **Dependency resolution:** network access to GitHub the first time Swift Package Manager resolves `TagLibAudioMetadata` and `Sparkle`.
 
 The repository has no verified support claim for older macOS versions or prerelease Xcode toolchains. See [Build](../Development/BUILD.md).
 
@@ -103,13 +103,13 @@ The mapping contract is `AM-TLAM-MAPPING-2.2`. The exact boundary and known depe
 - **Erase All Tags is best effort.** Supported tag surfaces differ by container.
 - **Network features require explicit user action.** They are not background synchronization.
 - **No UI automation exists.** App-hosted XCTest suites and the SwiftPM fast suite are the automated boundary; interactive acceptance remains manual.
-- **No release automation exists in this repository.**
+- **Developer ID signing and notarization are not automated.** The manual `Draft macOS Release` workflow packages an ad-hoc signed Release ZIP and signed Sparkle appcast into a GitHub Release draft; see [Release Engineering](../Development/RELEASE.md).
 
 ## Current Version and License
 
 See [Configuration](../Reference/CONFIGURATION.md) for the current version, build number, bundle identifiers, and build settings.
 
-The project is licensed under the GNU Affero General Public License v3.0; see [`LICENSE`](../../LICENSE) and the [Third-Party Notices](../THIRD_PARTY_NOTICES.md). The app bundle includes the AGPL-3.0 text plus the TagLib LGPL-2.1/MPL-1.1, TagLibAudioMetadata MIT, and utf8-cpp Boost texts.
+The project is licensed under the GNU Affero General Public License v3.0; see [`LICENSE`](../../LICENSE) and the [Third-Party Notices](../THIRD_PARTY_NOTICES.md). The app bundle includes the AGPL-3.0 text plus the TagLib LGPL-2.1/MPL-1.1, TagLibAudioMetadata MIT, utf8-cpp Boost, and Sparkle MIT/external-notices texts.
 
 ## Documentation Navigation
 

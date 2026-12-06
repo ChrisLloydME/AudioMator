@@ -63,7 +63,7 @@ python3 scripts/package-sparkle-update.py \
   --download-url 'https://github.com/ChrisLloydME/AudioMator/releases/download/V3.0.3B3610/AudioMator.3610.zip'
 ```
 
-Replace the example feed URL with the real endpoint. The script takes the unsigned Release app and a new output directory. It copies the app, embeds the feed URL and public key, bundles Sparkle's license, and signs embedded code before the app. Use `--keychain-account` for the local Keychain or `--key-file` for a Sparkle private-key export. It emits `AudioMator.<build>.zip` and `appcast.xml`, and verifies both EdDSA signatures before placing the files in the output directory. Optional `--release-notes` takes an HTML file to embed in the signed feed. Publish the appcast byte for byte. Editing it invalidates the signature.
+Replace the example feed URL with the real endpoint. The script takes the unsigned Release app and a new output directory. It copies the app, embeds the feed URL and public key, ensures Sparkle's upstream license is present at `Contents/Resources/Sparkle-LICENSE.txt` (matching the copy already bundled from `AudioMator/Resources/Licenses/Sparkle-LICENSE.txt`), and signs embedded code before the app. Use `--keychain-account` for the local Keychain or `--key-file` for a Sparkle private-key export. It emits `AudioMator.<build>.zip` and `appcast.xml`, and verifies both EdDSA signatures before placing the files in the output directory. Optional `--release-notes` takes an HTML file to embed in the signed feed. Publish the appcast byte for byte. Editing it invalidates the signature.
 
 The app is ad-hoc signed with App Sandbox and Hardened Runtime. The packager adds Sparkle's installer Mach lookup names and disables Library Validation only for the ad-hoc app, whose embedded frameworks lack a Team ID. Sparkle requires valid signatures for both the feed and the archive. GitHub publication and Apple notarization are separate maintainer operations. macOS may ask the user to authorize opening a first installation of the ad-hoc release.
 
@@ -89,7 +89,7 @@ Validation has read-only repository permissions and no signing secrets. The [man
 
 - Deployment target: macOS 15.0. The validation script enforces that the bundle's `LSMinimumSystemVersion` equals 15.0 and that no Mach-O in the bundle declares a higher minimum.
 - Architecture: the validator requires `arm64` and `x86_64` in the main executable, TagLib and Sparkle frameworks, and Sparkle Installer XPC. Every embedded Mach-O must target macOS.
-- Package: exact `TagLibAudioMetadata` 0.8.4 pin (revision `ff49c1f89afa7cac13b6b6017d3b1744e060992a`). A dependency update requires a full test pass, format smoke tests, and privacy/notice review.
+- Package: exact `TagLibAudioMetadata` 0.8.4 pin (revision `ff49c1f89afa7cac13b6b6017d3b1744e060992a`) and `Sparkle` 2.10.1 pin (revision `ab7d71291238df6e0492143b120c9b696a35f603`). A dependency update requires a full test pass, format smoke tests, and privacy/notice review.
 - Swift: Xcode 27.2 stable toolchain; Swift 5 language mode with complete strict concurrency.
 
 There is no automated compatibility matrix for older macOS versions or prerelease toolchains.
@@ -129,10 +129,10 @@ There is no Dependabot/Renovate configuration and no automated dependency update
 
 Before distribution, verify the legal paperwork that ships inside the app:
 
-- `validate-macos-artifact.sh` checks that the five [bundled license files](../THIRD_PARTY_NOTICES.md) are present and non-empty in the Release app's `Contents/Resources` directory.
-- Settings → About → Acknowledgements lists AudioMator, TagLib, TagLibAudioMetadata, and utf8-cpp (utfcpp), and every license button opens a non-empty text.
+- `validate-macos-artifact.sh` checks that the six [bundled license files](../THIRD_PARTY_NOTICES.md) are present and non-empty in the Release app's `Contents/Resources` directory.
+- Settings → About → Acknowledgements lists AudioMator, TagLib, TagLibAudioMetadata, utf8-cpp (utfcpp), and Sparkle, and every license button opens a non-empty text.
 - The TagLib entry names both the LGPL-2.1 and MPL-1.1 paths.
-- The acknowledged `TagLibAudioMetadata` version matches `Package.resolved`, and the acknowledged TagLib version matches the bundled framework's reported version.
+- The acknowledged `TagLibAudioMetadata` and `Sparkle` versions match `Package.resolved`, and the acknowledged TagLib version matches the bundled framework's reported version.
 - `Docs/THIRD_PARTY_NOTICES.md` and `Docs/ACKNOWLEDGEMENTS_AND_PRIVACY.md` match the shipped resources.
 - The corresponding TagLib source for the bundled version is reachable, and the release notes identify the TagLib and `TagLibAudioMetadata` versions. If the package applies patches, link to the exact modified source rather than only the upstream tag.
 - `AudioMatorTests/Unit/Core/LicenseDisclosureTests.swift` passes.
@@ -152,7 +152,7 @@ The app's own AGPL-3.0 source is public at <https://github.com/ChrisLloydME/Audi
 - [ ] `swift test` passes.
 - [ ] `bash scripts/validate-release.sh` passes (docs, policy, core, serial app-hosted, clean Release build, artifact).
 - [ ] Temporary-fixture smoke tests pass.
-- [ ] License and notice review above passes, including the five bundled license texts in the Release bundle.
+- [ ] License and notice review above passes, including the six bundled license texts in the Release bundle.
 - [ ] In-app Acknowledgements lists every bundled component and opens every license text.
 - [ ] Privacy/third-party docs reviewed for dependency or network changes.
 - [ ] Signed ZIP and appcast generated and verified.

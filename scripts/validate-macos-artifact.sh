@@ -57,7 +57,7 @@ for BINARY in "${APP_PATH}/Contents/MacOS/${EXECUTABLE_NAME}" \
 done
 
 for LICENSE in AudioMator-AGPL-3.0.txt TagLib-LGPL-2.1.txt TagLib-MPL-1.1.txt \
-    TagLibAudioMetadata-MIT.txt utfcpp-Boost-1.0.txt; do
+    TagLibAudioMetadata-MIT.txt utfcpp-Boost-1.0.txt Sparkle-LICENSE.txt; do
   LICENSE_PATH="${APP_PATH}/Contents/Resources/${LICENSE}"
   if [[ ! -f "${LICENSE_PATH}" || ! -s "${LICENSE_PATH}" ]]; then
     echo "Missing or empty bundled license: ${LICENSE_PATH}" >&2
@@ -99,4 +99,4 @@ if [[ ${MACHO_COUNT} -eq 0 ]]; then
   exit 1
 fi
 
-echo "Validated ${BUNDLE_ID}, macOS ${BUNDLE_MINIMUM_VERSION}, ${MACHO_COUNT} Mach-O files and five bundled licenses."
+echo "Validated ${BUNDLE_ID}, macOS ${BUNDLE_MINIMUM_VERSION}, ${MACHO_COUNT} Mach-O files and six bundled licenses."

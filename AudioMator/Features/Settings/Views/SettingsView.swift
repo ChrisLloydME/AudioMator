@@ -834,8 +834,8 @@ private struct AcknowledgementsSheet: View {
             title: "GitHub Releases",
             details: [
                 "Project releases: https://github.com/ChrisLloydME/AudioMator/releases",
-                "On macOS, AudioMator can check GitHub Releases for the latest published version and open the releases page for manual download.",
-                "This lightweight update flow does not silently install updates."
+                "Packaged releases use Sparkle to fetch a signed appcast and update ZIP from GitHub Releases when you manually check for updates, and ask for your confirmation before installing.",
+                "Standalone release notes are loaded from the GitHub Releases API, and builds without Sparkle release configuration open GitHub Releases in your default browser."
             ]
         )
     ]

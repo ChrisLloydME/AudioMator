@@ -121,7 +121,7 @@ xcodebuild \
 ## Dependency Notes
 
 - `TagLibAudioMetadata` is pinned to published exact version `0.8.4`, revision `ff49c1f89afa7cac13b6b6017d3b1744e060992a`; [release source](https://github.com/ChrisLloydME/TagLibAudioMetadata/tree/0.8.4) is resolved through the normal Xcode project and committed `Package.resolved`. The TagLib binary remains the checksum-pinned 2.3.1 revision 2 asset.
-- `Sparkle` is pinned to published exact version `2.10.1`, revision `ab7d71291238df6e0492143b120c9b696a35f603`; [release source](https://github.com/sparkle-project/Sparkle/tree/2.10.1) is resolved through the normal Xcode project and committed `Package.resolved` and bundled as `Sparkle.framework` for user-initiated software updates.
+- `Sparkle` is pinned to published exact version `2.10.1`, revision `ab7d71291238df6e0492143b120c9b696a35f603`; [release source](https://github.com/sparkle-project/Sparkle/tree/2.10.1) is resolved through the normal Xcode project and committed `Package.resolved` and bundled as `Sparkle.framework` for manual and opt-in automatic software updates.
 - The ignored `.tmp/MappingIntegration.xcworkspace` is generated only for an explicitly requested local candidate via `scripts/validate-release.sh --local-package`; it is not part of normal resolution.
 - App deployment target: macOS 15.0.
 - Do not vendor package or TagLib source.

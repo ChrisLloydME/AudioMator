@@ -108,7 +108,7 @@ The code does not prohibit it, but verification and atomic write behavior depend
 
 ### When does AudioMator use the network?
 
-Only when you explicitly start MusicBrainz, iTunes, LRCLIB, release-note, or update-check operations. There is no background synchronization.
+Only when you explicitly start MusicBrainz, iTunes, LRCLIB, release-note, or manual update-check operations, or if you opt in to automatic update checks and downloads in **Settings → General → Updates** (disabled by default). There is no background metadata synchronization.
 
 ### Why did a lookup fail or return nothing?
 
@@ -116,7 +116,7 @@ The service may be unavailable or rate-limited, the query may be too ambiguous, 
 
 ### Does AudioMator install updates?
 
-Packaged releases can install updates through **Check for Updates…** after you confirm. If you use 3.0.2 or earlier, install the first Sparkle-enabled release manually. See [Checking for Updates](USER_GUIDE.md#checking-for-updates).
+Packaged releases can install updates manually through **Check for Updates…** after you confirm, or download and install updates on quit if you enable **Automatically Check for Updates** and **Automatically Download Updates** in **Settings → General → Updates** (both off by default). If you use 3.0.2 or earlier, install the first Sparkle-enabled release manually. See [Checking for Updates](USER_GUIDE.md#checking-for-updates).
 
 ## MuseAmp
 

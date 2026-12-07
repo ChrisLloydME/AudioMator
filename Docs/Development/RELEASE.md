@@ -15,7 +15,7 @@ This document describes the repository's release gate and the maintainer steps f
 | Developer ID signing, notarization, DMG/PKG packaging | **Not automated** |
 | GitHub Release draft and asset upload | The manual `Draft macOS Release` workflow uploads the verified ZIP and appcast |
 | Git tag creation | GitHub creates the new tag for the draft's target commit when the draft is published. The local packaging path uses a maintainer-created tag |
-| In-app update installation | Sparkle checks and installs on user request in a packaged release |
+| In-app update installation | Sparkle checks and installs on user request in a packaged release, with opt-in automatic checks and downloads in Settings → General (disabled by default) |
 | Changelog generation | No `CHANGELOG.md`; `Draft macOS Release` passes `--generate-notes` to seed GitHub Release draft notes for maintainer review |
 | Version bump automation | **Not implemented** |
 
@@ -77,7 +77,7 @@ The app is ad-hoc signed with App Sandbox and Hardened Runtime. The packager sig
 
 Use two increasing Release builds, signed with the same staging key and configured for the same staging appcast. Package the older build as the initial install. Publish only the newer build to that feed.
 
-- **Clean install and `Autoupdate` relaunch:** On a clean test account or Mac, install the older candidate from a downloaded ZIP and verify first launch. Exercise both **Check for Updates…** buttons, accept the update, and verify Sparkle's `Autoupdate` replaces the bundle and relaunches the new version.
+- **Clean install and `Autoupdate` relaunch:** On a clean test account or Mac, install the older candidate from a downloaded ZIP and verify first launch. Verify **Settings → General → Updates** defaults to both automatic-update switches off, test enabling **Automatically Check for Updates** and **Automatically Download Updates**, exercise both **Check for Updates…** buttons, accept the update, and verify Sparkle's `Autoupdate` replaces the bundle and relaunches the new version.
 - **Manual upgrade from 3.0.2 and file authorization:** On a test account with 3.0.2 settings, watched folders, and access to temporary audio files, manually install the older candidate over 3.0.2. Verify preferences, watched folders, and existing file authorization/grants, then repeat those checks after the Sparkle update and `Autoupdate` restart. Record any macOS authorization prompts or folder re-selection required; wait for on-device evidence from this check before changing bookmark or signing entitlements.
 - **Continuing upgrade for build 3610 users:** Build `3610` was previously published and withdrawn; do not reuse `V3.0.3B3610`, and publish the next release with a higher build number and unused tag. Verify that an installed build `3610` candidate discovers, verifies, installs, and relaunches cleanly via `Autoupdate` onto a higher-build staging release signed with the same key.
 - **Quit and restart protection:** Exercise normal Quit, Dock Quit, background Quit, and Sparkle's install-on-quit / `Autoupdate` restart path. Request an update restart during a save or rename and verify the app stays open until the operation completes and the user retries. With a dirty Inspector or Metadata Editor draft, verify **Keep Editing** preserves the draft and **Discard and Quit** completes the restart. When AudioMator is inactive and a quit confirmation or busy notice is needed, verify the app activates to show the alert, while clean idle quits do not prompt.

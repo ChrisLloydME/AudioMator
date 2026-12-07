@@ -1,6 +1,72 @@
+import Combine
 import Foundation
 import XCTest
 @testable import AudioMator
+
+@MainActor
+private final class FakeSparkleUpdaterDriver: SparkleUpdaterDriving {
+    private let canCheckSubject: CurrentValueSubject<Bool, Never>
+    private let autoChecksSubject: CurrentValueSubject<Bool, Never>
+    private let allowsAutoSubject: CurrentValueSubject<Bool, Never>
+    private let autoDownloadsSubject: CurrentValueSubject<Bool, Never>
+
+    private var storedAutoDownloads = false
+    private(set) var setAutoDownloadsCallCount = 0
+    private(set) var checkForUpdatesCallCount = 0
+
+    init(
+        canCheckForUpdates: Bool = true,
+        automaticallyChecksForUpdates: Bool = false,
+        automaticallyDownloadsUpdates: Bool = false
+    ) {
+        self.storedAutoDownloads = automaticallyDownloadsUpdates
+        self.canCheckSubject = CurrentValueSubject(canCheckForUpdates)
+        self.autoChecksSubject = CurrentValueSubject(automaticallyChecksForUpdates)
+        self.allowsAutoSubject = CurrentValueSubject(automaticallyChecksForUpdates)
+        self.autoDownloadsSubject = CurrentValueSubject(automaticallyChecksForUpdates && automaticallyDownloadsUpdates)
+    }
+
+    var canCheckForUpdatesPublisher: AnyPublisher<Bool, Never> {
+        canCheckSubject.eraseToAnyPublisher()
+    }
+
+    var automaticallyChecksForUpdatesPublisher: AnyPublisher<Bool, Never> {
+        autoChecksSubject.eraseToAnyPublisher()
+    }
+
+    var allowsAutomaticUpdatesPublisher: AnyPublisher<Bool, Never> {
+        allowsAutoSubject.eraseToAnyPublisher()
+    }
+
+    var automaticallyDownloadsUpdatesPublisher: AnyPublisher<Bool, Never> {
+        autoDownloadsSubject.eraseToAnyPublisher()
+    }
+
+    var allowsAutomaticUpdates: Bool {
+        allowsAutoSubject.value
+    }
+
+    func setCanCheckForUpdates(_ value: Bool) {
+        canCheckSubject.send(value)
+    }
+
+    func setAutomaticallyChecksForUpdates(_ enabled: Bool) {
+        autoChecksSubject.send(enabled)
+        allowsAutoSubject.send(enabled)
+        autoDownloadsSubject.send(enabled && storedAutoDownloads)
+    }
+
+    func setAutomaticallyDownloadsUpdates(_ enabled: Bool) {
+        setAutoDownloadsCallCount += 1
+        guard allowsAutomaticUpdates else { return }
+        storedAutoDownloads = enabled
+        autoDownloadsSubject.send(enabled)
+    }
+
+    func checkForUpdates() {
+        checkForUpdatesCallCount += 1
+    }
+}
 
 nonisolated final class SparkleUpdateControllerTests: XCTestCase {
     @MainActor
@@ -18,6 +84,68 @@ nonisolated final class SparkleUpdateControllerTests: XCTestCase {
     @MainActor
     func testAppHostedTestDoesNotEnableTheUpdater() {
         XCTAssertTrue(AudioMatorTestHost.isEnabled)
-        XCTAssertFalse(SparkleUpdateController().canCheckForUpdates)
+        let controller = SparkleUpdateController()
+        XCTAssertFalse(controller.canCheckForUpdates)
+        XCTAssertFalse(controller.supportsAutomaticUpdates)
+        XCTAssertFalse(controller.automaticallyChecksForUpdates)
+        XCTAssertFalse(controller.allowsAutomaticUpdates)
+        XCTAssertFalse(controller.canConfigureAutomaticDownloads)
+        XCTAssertFalse(controller.automaticallyDownloadsUpdates)
+
+        controller.setAutomaticallyChecksForUpdates(true)
+        controller.setAutomaticallyDownloadsUpdates(true)
+        XCTAssertFalse(controller.automaticallyChecksForUpdates)
+        XCTAssertFalse(controller.automaticallyDownloadsUpdates)
+    }
+
+    @MainActor
+    func testDriverBackedControllerPublishesAndGatesAutomaticUpdateSettings() {
+        let driver = FakeSparkleUpdaterDriver()
+        let controller = SparkleUpdateController(driver: driver)
+
+        XCTAssertTrue(controller.canCheckForUpdates)
+        XCTAssertTrue(controller.supportsAutomaticUpdates)
+        XCTAssertFalse(controller.automaticallyChecksForUpdates)
+        XCTAssertFalse(controller.allowsAutomaticUpdates)
+        XCTAssertFalse(controller.canConfigureAutomaticDownloads)
+        XCTAssertFalse(controller.automaticallyDownloadsUpdates)
+
+        // Enabling automatic downloads while automatic checks are off is ignored.
+        controller.setAutomaticallyDownloadsUpdates(true)
+        XCTAssertEqual(driver.setAutoDownloadsCallCount, 0)
+        XCTAssertFalse(controller.automaticallyDownloadsUpdates)
+
+        // Enabling automatic checks makes automatic downloads configurable while leaving downloads off.
+        controller.setAutomaticallyChecksForUpdates(true)
+        XCTAssertTrue(controller.automaticallyChecksForUpdates)
+        XCTAssertTrue(controller.allowsAutomaticUpdates)
+        XCTAssertTrue(controller.canConfigureAutomaticDownloads)
+        XCTAssertFalse(controller.automaticallyDownloadsUpdates)
+
+        // Enabling automatic downloads persists once automatic checks are on.
+        controller.setAutomaticallyDownloadsUpdates(true)
+        XCTAssertEqual(driver.setAutoDownloadsCallCount, 1)
+        XCTAssertTrue(controller.automaticallyDownloadsUpdates)
+
+        // Disabling automatic checks turns off download availability and effective download state.
+        controller.setAutomaticallyChecksForUpdates(false)
+        XCTAssertFalse(controller.automaticallyChecksForUpdates)
+        XCTAssertFalse(controller.allowsAutomaticUpdates)
+        XCTAssertFalse(controller.canConfigureAutomaticDownloads)
+        XCTAssertFalse(controller.automaticallyDownloadsUpdates)
+
+        // Re-enabling automatic checks restores download availability and Sparkle's stored download preference.
+        controller.setAutomaticallyChecksForUpdates(true)
+        XCTAssertTrue(controller.canConfigureAutomaticDownloads)
+        XCTAssertTrue(controller.automaticallyDownloadsUpdates)
+
+        // Manual check forwarding obeys canCheckForUpdates.
+        controller.checkForUpdates()
+        XCTAssertEqual(driver.checkForUpdatesCallCount, 1)
+
+        driver.setCanCheckForUpdates(false)
+        XCTAssertFalse(controller.canCheckForUpdates)
+        controller.checkForUpdates()
+        XCTAssertEqual(driver.checkForUpdatesCallCount, 1)
     }
 }

@@ -48,6 +48,9 @@ nonisolated final class NetworkServiceDisclosureTests: XCTestCase {
 
         XCTAssertEqual(softwareUpdates.domains, ["github.com"])
         XCTAssertTrue(softwareUpdates.sentDataSummary.contains("manually"))
+        XCTAssertTrue(softwareUpdates.sentDataSummary.contains("Settings → General"))
+        XCTAssertTrue(softwareUpdates.sentDataSummary.contains("automatic background checks"))
+        XCTAssertTrue(softwareUpdates.sentDataSummary.contains("automatic update downloads"))
         XCTAssertTrue(softwareUpdates.sentDataSummary.contains("Sparkle"))
         XCTAssertTrue(softwareUpdates.sentDataSummary.contains("signed appcast"))
         XCTAssertTrue(softwareUpdates.sentDataSummary.contains("update ZIP"))

@@ -84,7 +84,7 @@ enum NetworkServiceDisclosure {
             releasesHost
         ]
 
-        static let sentDataSummary = "Update checks are started manually by you; automatic background checks and automatic installation are disabled. In packaged releases, Sparkle fetches the signed appcast and update ZIP from GitHub Releases (which may redirect to GitHub download hosts) and verifies both Ed25519 signatures before extraction. Unconfigured local builds open GitHub Releases in your default browser instead. No audio file content or credentials are sent."
+        static let sentDataSummary = "By default, update checks are started manually by you; automatic background checks and automatic update downloads are disabled unless you enable them in Settings → General. In packaged releases, Sparkle fetches the signed appcast and update ZIP from GitHub Releases (which may redirect to GitHub download hosts) and verifies both Ed25519 signatures before extraction. Unconfigured local builds open GitHub Releases in your default browser instead. No audio file content or credentials are sent."
     }
 
     static let allDisclosures: [Entry] = [
@@ -135,7 +135,7 @@ enum NetworkServiceDisclosure {
             title: "Software update checks",
             domains: SoftwareUpdates.domains,
             sentDataSummary: SoftwareUpdates.sentDataSummary,
-            purpose: "Checking for newer AudioMator releases on user request with Sparkle and, after your confirmation, downloading and installing a signed update."
+            purpose: "Checking for newer AudioMator releases manually or on Sparkle’s schedule when enabled in Settings → General, and downloading and installing signed updates after confirmation or on quit when automatic downloads are enabled."
         ),
     ]
 }

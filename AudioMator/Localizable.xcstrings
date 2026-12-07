@@ -1065,6 +1065,15 @@
     "Automatic refresh is monitoring all %lld folders." : {
 
     },
+    "Automatic updates are available in packaged release builds." : {
+
+    },
+    "Automatically Check for Updates" : {
+
+    },
+    "Automatically Download Updates" : {
+
+    },
     "Automatically keeps changes to different fields. If both sides changed the same field and a safe merge cannot be verified, saving stops and your draft is kept so you can choose how to resolve it." : {
 
     },
@@ -1555,7 +1564,7 @@
     "Continue" : {
 
     },
-    "Control launch behavior, editing protection, and compatibility features." : {
+    "Control launch behavior, editing protection, software updates, and compatibility features." : {
 
     },
     "Convert between filenames and metadata for the selected files" : {
@@ -1909,6 +1918,9 @@
           }
         }
       }
+    },
+    "Download signed updates in the background and install them when AudioMator quits." : {
+
     },
     "Downloading artwork from iTunes" : {
 
@@ -3740,6 +3752,9 @@
       }
     },
     "Performers paired with their instruments or roles." : {
+
+    },
+    "Periodically check GitHub Releases for signed updates in the background." : {
 
     },
     "Phonographic copyright credits from the matched recording." : {
@@ -6101,6 +6116,9 @@
           }
         }
       }
+    },
+    "Updates" : {
+
     },
     "US, JP, GB" : {
 

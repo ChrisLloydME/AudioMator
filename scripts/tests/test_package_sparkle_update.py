@@ -228,6 +228,27 @@ if "-p" in sys.argv[1:]:
                 with self.assertRaisesRegex(ValueError, "required Sparkle update settings"):
                     PACKAGER["validate_update_settings"](info)
 
+    def test_automatic_update_defaults_stay_opt_in_and_dynamic(self):
+        base = plistlib.loads((ROOT / "Config/Info.plist").read_bytes())
+        base["CFBundleVersion"] = "3610"
+        PACKAGER["validate_update_settings"](base)
+        for override in (
+            {"SUAllowsAutomaticUpdates": False},
+            {"SUAllowsAutomaticUpdates": True},
+            {"SUAutomaticallyUpdate": True},
+            {"SUAutomaticallyUpdate": None},
+            {"SUEnableAutomaticChecks": True},
+        ):
+            with self.subTest(override=override):
+                info = dict(base)
+                for key, value in override.items():
+                    if value is None:
+                        info.pop(key, None)
+                    else:
+                        info[key] = value
+                with self.assertRaisesRegex(ValueError, "required Sparkle update settings"):
+                    PACKAGER["validate_update_settings"](info)
+
     def test_package_rejects_mismatched_dsym_before_signing(self):
         package = PACKAGER["package"]
         info = plistlib.loads((ROOT / "Config/Info.plist").read_bytes())

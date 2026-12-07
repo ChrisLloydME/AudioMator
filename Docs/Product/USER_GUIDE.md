@@ -260,7 +260,7 @@ This replaces the existing Comment value on those files. IDs are deterministic f
 
 Settings contains six tabs:
 
-- **General** — welcome screen on launch, **Show Now** to reopen the welcome screen, warn before discarding Inspector edits, MuseAmp compatibility.
+- **General** — welcome screen on launch, **Show Now** to reopen the welcome screen, warn before discarding Inspector edits, automatic update checks and automatic update downloads (packaged releases), MuseAmp compatibility.
 - **Interface** — visible toolbar buttons, list columns, and Inspector metadata fields, each with a restore action.
 - **Folders** — file-access authorizations and watched folders.
 - **Conflicts** — Inspector/Metadata Editor conflict strategy.
@@ -273,7 +273,9 @@ Choose **Help → AudioMator Help** to see the support email address alongside y
 
 ## Checking for Updates
 
-In a packaged release, choose **Check for Updates…** from the app menu or Settings → About. Sparkle checks the signed update feed and offers to download and install a compatible newer build. AudioMator checks only when you ask and requires confirmation to install.
+In a packaged release, choose **Check for Updates…** from the app menu or Settings → About. Sparkle checks the signed update feed and offers to download and install a compatible newer build.
+
+Automatic updates are off by default. In a packaged release, you can opt in during the Welcome screen's **Automatic Software Updates** page or at any time in **Settings → General → Updates**: enable **Automatically Check for Updates** so Sparkle periodically checks GitHub Releases for signed updates in the background, and optionally enable **Automatically Download Updates** to download signed updates in the background and install them when AudioMator quits. Development builds without Sparkle release configuration keep those switches disabled and open GitHub Releases from **Check for Updates…**.
 
 Quit and update restarts are blocked while a save or rename is in progress. Wait for the operation to finish and retry. If the Inspector or Metadata Editor has unsaved changes, choose **Keep Editing** to stay in the app and save, or **Discard and Quit** to proceed.
 

@@ -18,6 +18,7 @@ struct ContentView: View {
     @ObservedObject var metadataEditorStore: MetadataEditorStore
     let metadataPipeline: any AudioMetadataPipeline
     let onlineMetadataRouter: OnlineMetadataRoutingController
+    let updateController: SparkleUpdateController
     @Environment(\.openWindow) private var openWindow
 
     @AppStorage(WelcomeSplashProgress.completionKey, store: AudioMatorTestHost.preferences) private var hasCompletedWelcomeSplash: Bool = false
@@ -25,6 +26,8 @@ struct ContentView: View {
     @AppStorage("suppressesUnsavedInspectorDiscardWarning", store: AudioMatorTestHost.preferences) private var suppressesUnsavedInspectorDiscardWarning: Bool = false
     @State private var isInspectorVisible: Bool = true
     @State private var isWelcomeSplashPresented: Bool = false
+    @State private var welcomeSplashPages: [WelcomeSplashPage] = WelcomeSplashPage.allCases
+    @State private var pendingQuitAfterWelcomeDismiss: Bool = false
 
     // Full metadata dump (user-facing feature)
     @State private var isMetadataDumpPresented: Bool = false
@@ -66,12 +69,14 @@ struct ContentView: View {
                     trackRenumberResult: $trackRenumberResult
                 )
             }
-            .sheet(isPresented: $isWelcomeSplashPresented) {
+            .sheet(isPresented: $isWelcomeSplashPresented, onDismiss: handleWelcomeSplashDismissed) {
                 WelcomeSplashView(
+                    pages: welcomeSplashPages,
                     onQuit: quitApplication,
                     onContinue: dismissWelcomeSplash,
                     initialFileAccessGrantPath: viewModel.primaryFileAccessGrantPath,
-                    onAuthorizeFileAccess: viewModel.authorizeDefaultFileAccessFolder
+                    onAuthorizeFileAccess: viewModel.authorizeDefaultFileAccessFolder,
+                    updateController: updateController
                 )
             }
             .background(MetadataWriteHUDScreenPresenter(hud: viewModel.metadataWriteHUD))
@@ -87,7 +92,10 @@ struct ContentView: View {
                 Task { await viewModel.refreshSelectedFilesAfterActivation() }
             }
             .task {
-                guard shouldPresentWelcomeSplashOnLaunch, !isWelcomeSplashPresented else { return }
+                let pages = welcomeSplashPagesForLaunch
+                guard !pages.isEmpty, !isWelcomeSplashPresented else { return }
+                pendingQuitAfterWelcomeDismiss = false
+                welcomeSplashPages = pages
                 isWelcomeSplashPresented = true
             }
             .onChange(of: viewModel.activeSidebarSelection) { _, resolvedSelection in
@@ -97,6 +105,8 @@ struct ContentView: View {
             }
             .onReceive(NotificationCenter.default.publisher(for: .showWelcomeSplash)) { _ in
                 guard !isWelcomeSplashPresented else { return }
+                pendingQuitAfterWelcomeDismiss = false
+                welcomeSplashPages = WelcomeSplashPage.allCases
                 isWelcomeSplashPresented = true
             }
             .onReceive(NotificationCenter.default.publisher(for: .requestRefreshWatchedFolders)) { _ in
@@ -264,25 +274,28 @@ struct ContentView: View {
     }
 
     private func dismissWelcomeSplash() {
+        pendingQuitAfterWelcomeDismiss = false
         hasCompletedWelcomeSplash = true
         completedWelcomeSplashVersion = WelcomeSplashProgress.currentVersion
         isWelcomeSplashPresented = false
     }
 
-    private var shouldPresentWelcomeSplashOnLaunch: Bool {
-        WelcomeSplashProgress.shouldPresent(
+    private var welcomeSplashPagesForLaunch: [WelcomeSplashPage] {
+        WelcomeSplashProgress.pagesToPresentOnLaunch(
             hasCompleted: hasCompletedWelcomeSplash,
             completedVersion: completedWelcomeSplashVersion
         )
     }
 
     private func quitApplication() {
+        pendingQuitAfterWelcomeDismiss = true
         isWelcomeSplashPresented = false
+    }
 
-        Task { @MainActor in
-            await Task.yield()
-            MacApplication.terminate()
-        }
+    private func handleWelcomeSplashDismissed() {
+        guard pendingQuitAfterWelcomeDismiss else { return }
+        pendingQuitAfterWelcomeDismiss = false
+        MacApplication.terminate()
     }
 
     private func attemptSelectionChange(to newSelection: Set<AudioFile.ID>) {
@@ -765,7 +778,8 @@ struct ContentView_Previews: PreviewProvider {
                 musicBrainzStore: MusicBrainzBrowserStore(),
                 lrclibStore: LRCLIBLyricsBrowserStore(),
                 activationStore: OnlineMetadataActivationStore()
-            )
+            ),
+            updateController: SparkleUpdateController()
         )
     }
 }

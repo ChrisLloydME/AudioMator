@@ -4,14 +4,50 @@
     "" : {
 
     },
+    "AudioMator uses Sparkle to check GitHub Releases for newer versions and verify Sparkle’s Ed25519 signatures on both the update feed and archive before extraction. Manual checks remain available anytime from the AudioMator menu or Settings." : {
+
+    },
+    "Automatic Software Updates" : {
+
+    },
+    "Automatic updates are off by default so AudioMator stays offline until you opt in. If enabled, Sparkle periodically contacts GitHub Releases over HTTPS in the background—sending standard network request metadata such as your IP address and app request headers—and caches update archives locally until pruned. No audio files, tag metadata, credentials, or Sparkle system profile telemetry are sent." : {
+
+    },
+    "Because of personal financial constraints, AudioMator is not signed with an Apple Developer ID or notarized by Apple. Even though you have already bypassed Gatekeeper to see this screen, “signed” updates here refer only to Sparkle’s Ed25519 release signature—not Apple Developer code signing or Apple notarization." : {
+
+    },
+    "Both options are off by default. You can change them anytime in Settings → General → Updates." : {
+
+    },
     "Discard and Quit" : {
       "comment" : "Confirm app termination and discard unsaved metadata drafts."
+    },
+    "Download Sparkle-signed updates in the background and install them when AudioMator quits." : {
+
     },
     "File operation in progress" : {
       "comment" : "Title shown when quitting is blocked by an active file operation."
     },
+    "How Sparkle updates work" : {
+
+    },
+    "Keep AudioMator up to date with Sparkle updates, or check manually whenever you prefer." : {
+
+    },
     "Keep Editing" : {
       "comment" : "Cancel the request to quit with unsaved edits."
+    },
+    "Lookups may contact MusicBrainz, Apple iTunes Search API, Apple artwork CDN, LRCLIB, or related services. Manual or opt-in automatic update checks contact GitHub Releases for AudioMator updates." : {
+
+    },
+    "Not Apple-notarized or Developer ID signed" : {
+
+    },
+    "Periodically check GitHub Releases for Sparkle-signed updates in the background." : {
+
+    },
+    "Privacy & background connections" : {
+
     },
     "Quit with unsaved edits?" : {
       "comment" : "Title for the confirmation shown before quitting with unsaved metadata drafts."
@@ -1065,6 +1101,15 @@
     "Automatic refresh is monitoring all %lld folders." : {
 
     },
+    "Automatic updates are available in packaged release builds." : {
+
+    },
+    "Automatically Check for Updates" : {
+
+    },
+    "Automatically Download Updates" : {
+
+    },
     "Automatically keeps changes to different fields. If both sides changed the same field and a safe merge cannot be verified, saving stops and your draft is kept so you can choose how to resolve it." : {
 
     },
@@ -1555,7 +1600,7 @@
     "Continue" : {
 
     },
-    "Control launch behavior, editing protection, and compatibility features." : {
+    "Control launch behavior, editing protection, software updates, and compatibility features." : {
 
     },
     "Convert between filenames and metadata for the selected files" : {
@@ -1909,6 +1954,9 @@
           }
         }
       }
+    },
+    "Download signed updates in the background and install them when AudioMator quits." : {
+
     },
     "Downloading artwork from iTunes" : {
 
@@ -3740,6 +3788,9 @@
       }
     },
     "Performers paired with their instruments or roles." : {
+
+    },
+    "Periodically check GitHub Releases for signed updates in the background." : {
 
     },
     "Phonographic copyright credits from the matched recording." : {
@@ -6101,6 +6152,9 @@
           }
         }
       }
+    },
+    "Updates" : {
+
     },
     "US, JP, GB" : {
 

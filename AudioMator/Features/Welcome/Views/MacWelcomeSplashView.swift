@@ -3,31 +3,59 @@ import SwiftUI
 import AppKit
 
 struct MacWelcomeSplashView: View {
+    let pages: [WelcomeSplashPage]
     let onQuit: () -> Void
     let onContinue: () -> Void
     let onAuthorizeFileAccess: () -> FileAccessAuthorizationOutcome
+    @ObservedObject var updateController: SparkleUpdateController
 
-    @State private var currentPage: WelcomeSplashPage = .welcome
+    @State private var currentPageIndex: Int = 0
     @State private var fileAccessGrantPath: String?
     @State private var fileAccessErrorMessage: String?
+    @State private var automaticUpdatesSelection: WelcomeAutomaticUpdatesSelection
 
     init(
+        pages: [WelcomeSplashPage] = WelcomeSplashPage.allCases,
         onQuit: @escaping () -> Void,
         onContinue: @escaping () -> Void,
         initialFileAccessGrantPath: String?,
-        onAuthorizeFileAccess: @escaping () -> FileAccessAuthorizationOutcome
+        onAuthorizeFileAccess: @escaping () -> FileAccessAuthorizationOutcome,
+        updateController: SparkleUpdateController
     ) {
+        self.pages = pages.isEmpty ? WelcomeSplashPage.allCases : pages
         self.onQuit = onQuit
         self.onContinue = onContinue
         self.onAuthorizeFileAccess = onAuthorizeFileAccess
+        self.updateController = updateController
         _fileAccessGrantPath = State(initialValue: initialFileAccessGrantPath)
+        _automaticUpdatesSelection = State(
+            initialValue: WelcomeAutomaticUpdatesSelection(updateController: updateController)
+        )
+    }
+
+    private var currentPage: WelcomeSplashPage {
+        pages[min(max(currentPageIndex, 0), pages.count - 1)]
+    }
+
+    private var hasPreviousPage: Bool {
+        currentPageIndex > 0
+    }
+
+    private var hasNextPage: Bool {
+        currentPageIndex + 1 < pages.count
+    }
+
+    private var isFullOnboardingFlow: Bool {
+        pages.first == .welcome
     }
 
     var body: some View {
         ScrollView(.vertical) {
             MacWelcomeSplashPageView(
                 content: currentPage.content,
-                fileAccessErrorMessage: fileAccessErrorMessage
+                fileAccessErrorMessage: fileAccessErrorMessage,
+                supportsAutomaticUpdates: updateController.supportsAutomaticUpdates,
+                automaticUpdatesSelection: $automaticUpdatesSelection
             )
                 .frame(maxWidth: .infinity, alignment: .topLeading)
                 .padding(.horizontal, 30)
@@ -42,6 +70,9 @@ struct MacWelcomeSplashView: View {
         .audiomatorSafeAreaBar(edge: .bottom, spacing: 0) {
             MacWelcomeSplashButtonBar(
                 currentPage: currentPage,
+                hasPreviousPage: hasPreviousPage,
+                hasNextPage: hasNextPage,
+                isFullOnboardingFlow: isFullOnboardingFlow,
                 onQuit: onQuit,
                 onBack: retreat,
                 onSkip: advance,
@@ -55,20 +86,31 @@ struct MacWelcomeSplashView: View {
         .audiomatorScrollEdgeEffect(.soft, for: .vertical)
         .frame(width: 750, height: 700)
         .background(MacWelcomeWindowConfigurator())
+        .modifier(MacWelcomeAllowAppTerminationModifier())
+    }
+
+    static func configureWindow(_ window: NSWindow?) {
+        guard let window else { return }
+        window.minSize = NSSize(width: 750, height: 700)
+        window.maxSize = NSSize(width: 750, height: 700)
+        window.preventsApplicationTerminationWhenModal = false
     }
 
     private func advance() {
-        guard let nextPage = currentPage.next else {
-            onContinue()
+        if hasNextPage {
+            currentPageIndex += 1
             return
         }
 
-        currentPage = nextPage
+        if pages.contains(.softwareUpdates) {
+            automaticUpdatesSelection.apply(to: updateController)
+        }
+        onContinue()
     }
 
     private func retreat() {
-        guard let previousPage = currentPage.previous else { return }
-        currentPage = previousPage
+        guard hasPreviousPage else { return }
+        currentPageIndex -= 1
     }
 
     private func continueFromCurrentPage() {
@@ -93,13 +135,20 @@ struct MacWelcomeSplashView: View {
 private struct MacWelcomeSplashPageView: View {
     let content: WelcomeSplashPageContent
     let fileAccessErrorMessage: String?
+    let supportsAutomaticUpdates: Bool
+    @Binding var automaticUpdatesSelection: WelcomeAutomaticUpdatesSelection
 
     var body: some View {
-        VStack(alignment: .leading, spacing: content.page == .welcome ? 28 : 26) {
+        VStack(alignment: .leading, spacing: pageSpacing) {
             MacWelcomeSplashHeader(title: content.title, subtitle: content.subtitle)
 
             if content.page == .fileAccess {
                 MacWelcomeFileAccessExplanation()
+            } else if content.page == .softwareUpdates {
+                MacWelcomeSoftwareUpdatesView(
+                    supportsAutomaticUpdates: supportsAutomaticUpdates,
+                    selection: $automaticUpdatesSelection
+                )
             } else {
                 GroupBox {
                     VStack(alignment: .leading, spacing: content.page == .features ? 23 : 24) {
@@ -119,6 +168,185 @@ private struct MacWelcomeSplashPageView: View {
             }
         }
         .padding(.top, content.topPadding)
+    }
+
+    private var pageSpacing: CGFloat {
+        switch content.page {
+        case .welcome:
+            return 28
+        case .softwareUpdates:
+            return 22
+        default:
+            return 26
+        }
+    }
+}
+
+private struct MacWelcomeSoftwareUpdatesView: View {
+    let supportsAutomaticUpdates: Bool
+    @Binding var selection: WelcomeAutomaticUpdatesSelection
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            GroupBox {
+                VStack(alignment: .leading, spacing: 14) {
+                    explanationRow(
+                        symbol: "checkmark.shield",
+                        title: String(localized: "How Sparkle updates work"),
+                        description: String(
+                            localized: "AudioMator uses Sparkle to check GitHub Releases for newer versions and verify Sparkle’s Ed25519 signatures on both the update feed and archive before extraction. Manual checks remain available anytime from the AudioMator menu or Settings."
+                        )
+                    )
+
+                    Divider()
+                        .padding(.leading, 44)
+
+                    explanationRow(
+                        symbol: "exclamationmark.shield",
+                        title: String(localized: "Not Apple-notarized or Developer ID signed"),
+                        description: String(
+                            localized: "Because of personal financial constraints, AudioMator is not signed with an Apple Developer ID or notarized by Apple. Even though you have already bypassed Gatekeeper to see this screen, “signed” updates here refer only to Sparkle’s Ed25519 release signature—not Apple Developer code signing or Apple notarization."
+                        )
+                    )
+
+                    Divider()
+                        .padding(.leading, 44)
+
+                    explanationRow(
+                        symbol: "hand.raised",
+                        title: String(localized: "Privacy & background connections"),
+                        description: String(
+                            localized: "Automatic updates are off by default so AudioMator stays offline until you opt in. If enabled, Sparkle periodically contacts GitHub Releases over HTTPS in the background—sending standard network request metadata such as your IP address and app request headers—and caches update archives locally until pruned. No audio files, tag metadata, credentials, or Sparkle system profile telemetry are sent."
+                        )
+                    )
+                }
+                .padding(.horizontal, 18)
+                .padding(.vertical, 16)
+            }
+
+            VStack(alignment: .leading, spacing: 8) {
+                GroupBox {
+                    VStack(alignment: .leading, spacing: 0) {
+                        preferenceRow(
+                            symbol: "arrow.clockwise.circle",
+                            title: String(localized: "Automatically Check for Updates"),
+                            detail: String(
+                                localized: "Periodically check GitHub Releases for Sparkle-signed updates in the background."
+                            ),
+                            isEnabled: supportsAutomaticUpdates,
+                            isOn: automaticallyChecksBinding
+                        )
+
+                        Divider()
+                            .padding(.leading, 44)
+
+                        preferenceRow(
+                            symbol: "arrow.down.circle",
+                            title: String(localized: "Automatically Download Updates"),
+                            detail: String(
+                                localized: "Download Sparkle-signed updates in the background and install them when AudioMator quits."
+                            ),
+                            isEnabled: canConfigureAutomaticDownloads,
+                            isOn: automaticallyDownloadsBinding
+                        )
+                    }
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 6)
+                }
+
+                Text(
+                    String(
+                        localized: "Both options are off by default. You can change them anytime in Settings → General → Updates."
+                    )
+                )
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 4)
+            }
+        }
+    }
+
+    private var canConfigureAutomaticDownloads: Bool {
+        supportsAutomaticUpdates && selection.canConfigureAutomaticDownloads
+    }
+
+    private var automaticallyChecksBinding: Binding<Bool> {
+        Binding(
+            get: { supportsAutomaticUpdates && selection.automaticallyChecksForUpdates },
+            set: { selection.setAutomaticallyChecksForUpdates($0) }
+        )
+    }
+
+    private var automaticallyDownloadsBinding: Binding<Bool> {
+        Binding(
+            get: { canConfigureAutomaticDownloads && selection.effectiveAutomaticallyDownloadsUpdates },
+            set: { selection.setAutomaticallyDownloadsUpdates($0) }
+        )
+    }
+
+    private func explanationRow(
+        symbol: String,
+        title: String,
+        description: String
+    ) -> some View {
+        HStack(alignment: .top, spacing: 16) {
+            Image(systemName: symbol)
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(Color.accentColor)
+                .frame(width: 28, height: 28)
+                .padding(.top, 1)
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title)
+                    .font(.system(size: 16, weight: .semibold))
+
+                Text(description)
+                    .font(.system(size: 14))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Spacer(minLength: 0)
+        }
+    }
+
+    private func preferenceRow(
+        symbol: String,
+        title: String,
+        detail: String,
+        isEnabled: Bool,
+        isOn: Binding<Bool>
+    ) -> some View {
+        HStack(alignment: .center, spacing: 16) {
+            Image(systemName: symbol)
+                .font(.system(size: 18, weight: .medium))
+                .foregroundStyle(isEnabled ? Color.accentColor : Color.secondary)
+                .frame(width: 28, height: 28)
+                .opacity(isEnabled ? 1 : 0.5)
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                    .font(.system(size: 15, weight: .semibold))
+
+                Text(detail)
+                    .font(.system(size: 13))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .opacity(isEnabled ? 1 : 0.5)
+
+            Spacer(minLength: 20)
+
+            Toggle(title, isOn: isOn)
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .controlSize(.small)
+                .disabled(!isEnabled)
+                .accessibilityLabel(title)
+                .accessibilityHint(detail)
+        }
+        .padding(.vertical, 10)
     }
 }
 
@@ -240,6 +468,9 @@ private struct MacWelcomeSplashRow: View {
 
 private struct MacWelcomeSplashButtonBar: View {
     let currentPage: WelcomeSplashPage
+    let hasPreviousPage: Bool
+    let hasNextPage: Bool
+    let isFullOnboardingFlow: Bool
     let onQuit: () -> Void
     let onBack: () -> Void
     let onSkip: () -> Void
@@ -248,12 +479,12 @@ private struct MacWelcomeSplashButtonBar: View {
 
     var body: some View {
         HStack {
-            if currentPage == .welcome {
-                Button("Quit", action: onQuit)
+            if hasPreviousPage {
+                Button("Back", action: onBack)
                     .buttonStyle(MacWelcomeGlassButtonStyle())
                     .keyboardShortcut(.cancelAction)
             } else {
-                Button("Back", action: onBack)
+                Button("Quit", action: onQuit)
                     .buttonStyle(MacWelcomeGlassButtonStyle())
                     .keyboardShortcut(.cancelAction)
             }
@@ -272,8 +503,8 @@ private struct MacWelcomeSplashButtonBar: View {
     }
 
     private var primaryButtonTitle: LocalizedStringKey {
-        if currentPage.next == nil {
-            return "Get Started"
+        if !hasNextPage {
+            return isFullOnboardingFlow ? "Get Started" : "Continue"
         }
 
         if currentPage == .fileAccess, !hasFileAccessGrant {
@@ -327,6 +558,17 @@ private struct MacWelcomeGlassButtonStyle: ButtonStyle {
     }
 }
 
+private struct MacWelcomeAllowAppTerminationModifier: ViewModifier {
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if #available(macOS 15.4, *) {
+            content.presentationPreventsAppTermination(false)
+        } else {
+            content
+        }
+    }
+}
+
 private struct MacWelcomeWindowConfigurator: NSViewRepresentable {
     func makeNSView(context: Context) -> MacWelcomeWindowObserverView {
         MacWelcomeWindowObserverView()
@@ -334,22 +576,14 @@ private struct MacWelcomeWindowConfigurator: NSViewRepresentable {
 
     func updateNSView(_ nsView: MacWelcomeWindowObserverView, context: Context) {
         DispatchQueue.main.async {
-            configure(window: nsView.window)
+            MacWelcomeSplashView.configureWindow(nsView.window)
         }
-    }
-
-    private func configure(window: NSWindow?) {
-        guard let window else { return }
-        window.minSize = NSSize(width: 750, height: 700)
-        window.maxSize = NSSize(width: 750, height: 700)
     }
 }
 
 private final class MacWelcomeWindowObserverView: NSView {
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        guard let window else { return }
-        window.minSize = NSSize(width: 750, height: 700)
-        window.maxSize = NSSize(width: 750, height: 700)
+        MacWelcomeSplashView.configureWindow(window)
     }
 }

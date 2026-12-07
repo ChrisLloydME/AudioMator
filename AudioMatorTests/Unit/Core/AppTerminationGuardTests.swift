@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import XCTest
 @testable import AudioMator
@@ -109,5 +110,22 @@ nonisolated final class AppTerminationGuardTests: XCTestCase {
             }
         )
         XCTAssertTrue(allowed)
+    }
+
+    @MainActor
+    func testWelcomeWindowConfigurationAllowsApplicationTermination() {
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 750, height: 700),
+            styleMask: [.titled],
+            backing: .buffered,
+            defer: false
+        )
+        window.preventsApplicationTerminationWhenModal = true
+
+        MacWelcomeSplashView.configureWindow(window)
+
+        XCTAssertEqual(window.minSize, NSSize(width: 750, height: 700))
+        XCTAssertEqual(window.maxSize, NSSize(width: 750, height: 700))
+        XCTAssertFalse(window.preventsApplicationTerminationWhenModal)
     }
 }

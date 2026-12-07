@@ -1,8 +1,8 @@
 # Acknowledgements & Privacy
 
-AudioMator is a local-first metadata editor. It reads and writes the audio files you choose on your Mac and uses the network only when you explicitly start an online feature.
+AudioMator is a local-first metadata editor. It reads and writes the audio files you choose on your Mac and uses the network only when you explicitly start an online feature or opt in to automatic software updates in Settings → General.
 
-This disclosure describes the current implementation, verified by source inspection on 2026-12-06. The in-app Privacy sheet (Settings → About → Privacy…) is generated from `NetworkServiceDisclosure`; both should be updated together when network behavior changes.
+This disclosure describes the current implementation, verified by source inspection on 2026-12-07. The in-app Privacy sheet (Settings → About → Privacy…) is generated from `NetworkServiceDisclosure`; both should be updated together when network behavior changes.
 
 ## Third-Party Foundations
 
@@ -50,7 +50,7 @@ The app resolves this package as an external dependency. It does **not** vendor,
 
 - Project: <https://github.com/sparkle-project/Sparkle/tree/2.10.1>
 - Website: <https://sparkle-project.org/>
-- Role: macOS software update framework bundled as `Sparkle.framework` for user-initiated update checks, signed appcast and update ZIP verification, download, and installation.
+- Role: macOS software update framework bundled as `Sparkle.framework` for manual and opt-in automatic update checks, signed appcast and update ZIP verification, download, and installation.
 - Version: pinned `2.10.1`, revision `ab7d71291238df6e0492143b120c9b696a35f603`.
 - Copyright: Copyright (c) 2006–2017 Andy Matuschak and Sparkle contributors.
 - License: MIT License, plus upstream external notices (`bsdiff`/`bspatch` BSD 2-Clause, `sais-lite` MIT, `ed25519` zlib, and `SUSignatureVerifier` BSD 2-Clause).
@@ -120,7 +120,7 @@ AudioMator release tags use the form `V<version>B<build>`, for example `V3.0.3B3
 
 ## Network Activity
 
-Network requests occur only for features you explicitly invoke. Opening the Online Metadata window or choosing a source only seeds local query fields and shows the provider picker; MusicBrainz, iTunes, and LRCLIB each start requests only from their own explicit Search/Return action, LRCLIB Auto Apply, or the explicit Find in MusicBrainz command. All requests are HTTP GETs with no request body, authentication header, or credential; no audio file bytes or full file paths are uploaded.
+Network requests occur only for features you explicitly invoke or opt into. Opening the Online Metadata window or choosing a source only seeds local query fields and shows the provider picker; MusicBrainz, iTunes, and LRCLIB each start requests only from their own explicit Search/Return action, LRCLIB Auto Apply, or the explicit Find in MusicBrainz command. Sparkle automatic update checks and automatic update downloads are disabled by default and run in the background only if you enable them during the Welcome screen or in **Settings → General → Updates**. All requests are HTTP GETs with no request body, authentication header, or credential; no audio file bytes or full file paths are uploaded.
 
 ### MusicBrainz
 
@@ -154,8 +154,8 @@ Network requests occur only for features you explicitly invoke. Opening the Onli
   - Purpose: load the published AudioMator release list for Settings → About → Release Notes….
   - Data sent: standard GitHub API `GET` request (`https://api.github.com/repos/ChrisLloydME/AudioMator/releases?per_page=50`) with standard request headers; no audio files and no credentials.
 - **Software update checks** (`github.com`, plus GitHub release download redirect hosts):
-  - Purpose: check for a newer AudioMator release on user request and, after user confirmation, download and install a signed update via Sparkle.
-  - Data sent: user-initiated HTTPS requests from Sparkle for the configured signed appcast (in releases packaged by the GitHub Actions workflow, `https://github.com/ChrisLloydME/AudioMator/releases/latest/download/appcast.xml`) and, when you choose to install an update, the signed update ZIP (`https://github.com/ChrisLloydME/AudioMator/releases/download/<tag>/AudioMator.<build>.zip`, which GitHub redirects to its download host). No audio files and no credentials are sent.
+  - Purpose: check for a newer AudioMator release on user request (or on Sparkle's schedule when enabled during the Welcome screen or in Settings → General) and download and install a signed update via Sparkle after confirmation or on quit when automatic downloads are enabled.
+  - Data sent: HTTPS requests from Sparkle (user-initiated by default, or scheduled when opted in) for the configured signed appcast (in releases packaged by the GitHub Actions workflow, `https://github.com/ChrisLloydME/AudioMator/releases/latest/download/appcast.xml`) and, when you choose to install an update or enable automatic update downloads, the signed update ZIP (`https://github.com/ChrisLloydME/AudioMator/releases/download/<tag>/AudioMator.<build>.zip`, which GitHub redirects to its download host). No audio files and no credentials are sent.
   - Builds packaged locally with `scripts/package-sparkle-update.py` contact the HTTPS appcast and download URLs supplied to that script. Unconfigured local builds do not start Sparkle and instead open `https://github.com/ChrisLloydME/AudioMator/releases` in your default browser.
 
 ### Embedded web pages
@@ -168,19 +168,19 @@ MusicBrainz release/recording pages and Apple-provided track/collection pages ca
 - Embedded artwork from your files as part of routine reading/writing.
 - Telemetry, analytics, or crash reports.
 - Credentials or API tokens (the app stores none).
-- Automatic background queries. Opening Online Metadata, choosing a source tile, returning to Sources, or reopening the window does not start a provider request; an explicit Search/Return, Auto Apply, or Find in MusicBrainz action is required.
+- Automatic background metadata queries. Opening Online Metadata, choosing a source tile, returning to Sources, or reopening the window does not start a provider request; an explicit Search/Return, Auto Apply, or Find in MusicBrainz action is required. Automatic software update checks are also disabled by default unless you turn them on during the Welcome screen or in **Settings → General → Updates**.
 
 ## Update Checks
 
-Update checks are always started manually by the user (**AudioMator → Check for Updates…** or **Settings → About → Check for Updates…**). Automatic background checks (`SUEnableAutomaticChecks`) and automatic updates (`SUAllowsAutomaticUpdates`) are disabled in `Config/Info.plist`.
+By default, update checks are started manually by the user (**AudioMator → Check for Updates…** or **Settings → About → Check for Updates…**). Automatic background checks (`SUEnableAutomaticChecks`) and automatic update downloads (`SUAutomaticallyUpdate`) default to `false` in `Config/Info.plist`, and `SUAllowsAutomaticUpdates` is omitted so automatic downloads can only be enabled when automatic checks are turned on.
 
-In a packaged release, Sparkle fetches the signed appcast from GitHub Releases, verifies its Ed25519 signature against the bundled public key (`SURequireSignedFeed`), and shows the update prompt if a newer build is available. Downloading and installing require your confirmation; Sparkle verifies the update ZIP's Ed25519 signature before extraction (`SUVerifyUpdateBeforeExtraction`). In an unconfigured local build without `SUFeedURL` and `SUPublicEDKey`, **Check for Updates…** opens GitHub Releases in your default browser instead.
+In a packaged release, you can opt in to **Automatically Check for Updates** and **Automatically Download Updates** during the Welcome screen's **Automatic Software Updates** page or in **Settings → General → Updates**. Sparkle fetches the signed appcast from GitHub Releases, verifies its Ed25519 signature against the bundled public key (`SURequireSignedFeed`), and shows the update prompt if a newer build is available (or downloads and stages it for install on quit when automatic downloads are enabled). Sparkle always verifies the update ZIP's Ed25519 signature before extraction (`SUVerifyUpdateBeforeExtraction`), and `AppTerminationGuard` still protects active file operations and unsaved edits before quit. In an unconfigured local build without `SUFeedURL` and `SUPublicEDKey`, the automatic update switches stay disabled and **Check for Updates…** opens GitHub Releases in your default browser instead.
 
 Standalone release notes in **Settings → About → Release Notes…** remain separate from Sparkle and continue to load from the GitHub Releases API (`api.github.com`).
 
 ## Practical Privacy Summary
 
-If you stay inside local editing features, AudioMator stays offline. If you use MusicBrainz, iTunes metadata/artwork lookup, LRCLIB lyrics lookup, release notes, or the manual update check, only the request information needed for that feature is sent. The audio file contents remain local.
+If you stay inside local editing features and leave automatic updates disabled, AudioMator stays offline. If you use MusicBrainz, iTunes metadata/artwork lookup, LRCLIB lyrics lookup, release notes, manual update checks, or opt-in automatic updates, only the request information needed for that feature is sent. The audio file contents remain local.
 
 ## Contact
 

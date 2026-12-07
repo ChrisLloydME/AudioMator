@@ -86,7 +86,7 @@ The MIT License requires the copyright and permission notice to accompany copies
   - `sais.c` and `sais.h` (sais-lite, Copyright (c) 2008–2010 Yuta Mori) — MIT License,
   - portable C implementation of Ed25519 (Copyright (c) 2015 Orson Peters) — zlib License,
   - `SUSignatureVerifier.m` (Copyright (c) 2011 Mark Hamlin) — BSD 2-Clause License.
-- **Usage in this repository**: Swift Package Manager dependency bundled as `AudioMator.app/Contents/Frameworks/Sparkle.framework` for user-initiated software update checks, signed appcast/archive verification, download, and installation.
+- **Usage in this repository**: Swift Package Manager dependency bundled as `AudioMator.app/Contents/Frameworks/Sparkle.framework` for manual and opt-in automatic software update checks, signed appcast/archive verification, download, and installation.
 - **App bundle resource**: `Sparkle-LICENSE.txt` (copied from `AudioMator/Resources/Licenses/Sparkle-LICENSE.txt` in normal Xcode builds and verified byte-for-byte against the Sparkle distribution's `LICENSE` by `scripts/package-sparkle-update.py`).
 
 Retain the complete upstream Sparkle `LICENSE` file (both the MIT notice and the external notices section) in every distributed app bundle.
@@ -147,7 +147,7 @@ No MuseAmp source code is copied into AudioMator. The acknowledgement and licens
 
 ### Service Notice
 
-GitHub Releases is a web service, not third-party source code bundled into AudioMator. Standalone release notes read the published release list from `api.github.com`. Packaged releases use Sparkle to fetch the signed `appcast.xml` and `AudioMator.<build>.zip` from GitHub Releases on user request, and verify both Ed25519 signatures before extraction. AudioMator release tags use the form `V<version>B<build>`, for example `V3.0.3B3610` for the current project values.
+GitHub Releases is a web service, not third-party source code bundled into AudioMator. Standalone release notes read the published release list from `api.github.com`. Packaged releases use Sparkle to fetch the signed `appcast.xml` and `AudioMator.<build>.zip` from GitHub Releases on user request (or on Sparkle's schedule when automatic updates are enabled in Settings → General), and verify both Ed25519 signatures before extraction. AudioMator release tags use the form `V<version>B<build>`, for example `V3.0.3B3610` for the current project values.
 
 ## Bundled License Resources
 

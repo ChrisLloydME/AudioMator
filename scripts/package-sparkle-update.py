@@ -157,8 +157,8 @@ def write_feed(path, archive, signature, info, download_url, release_notes):
 
 def validate_update_settings(info):
     expiry = info.get("SUSignedFeedFailureExpirationInterval")
-    if any(info.get(key) is not value for key, value in {
-        "SUAllowsAutomaticUpdates": False,
+    if "SUAllowsAutomaticUpdates" in info or any(info.get(key) is not value for key, value in {
+        "SUAutomaticallyUpdate": False,
         "SUEnableAutomaticChecks": False,
         "SUEnableInstallerLauncherService": True,
         "SURequireSignedFeed": True,

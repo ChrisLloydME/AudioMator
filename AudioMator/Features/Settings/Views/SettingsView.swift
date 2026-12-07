@@ -41,6 +41,7 @@ struct SettingsView: View {
                 showWelcomeScreenOnLaunch: showWelcomeScreenOnLaunchBinding,
                 warnBeforeDiscardingInspectorEdits: warnBeforeDiscardingInspectorEditsBinding,
                 isMuseAmpSupportEnabled: $isMuseAmpSupportEnabled,
+                updateController: updateController,
                 onShowWelcomeScreen: showWelcomeScreen
             )
             .tabItem {
@@ -202,6 +203,7 @@ private struct GeneralSettingsTab: View {
     @Binding var showWelcomeScreenOnLaunch: Bool
     @Binding var warnBeforeDiscardingInspectorEdits: Bool
     @Binding var isMuseAmpSupportEnabled: Bool
+    @ObservedObject var updateController: SparkleUpdateController
     let onShowWelcomeScreen: () -> Void
 
     var body: some View {
@@ -211,7 +213,7 @@ private struct GeneralSettingsTab: View {
                     Text("General Settings")
                         .font(.title3.weight(.semibold))
 
-                    Text("Control launch behavior, editing protection, and compatibility features.")
+                    Text(String(localized: "Control launch behavior, editing protection, software updates, and compatibility features."))
                         .foregroundStyle(.secondary)
                 }
 
@@ -259,6 +261,54 @@ private struct GeneralSettingsTab: View {
                         }
                     }
 
+                    VStack(alignment: .leading, spacing: 6) {
+                        MacSettingsSection(title: String(localized: "Updates")) {
+                            MacSettingsRow(
+                                title: String(localized: "Automatically Check for Updates"),
+                                detail: String(localized: "Periodically check GitHub Releases for signed updates in the background."),
+                                systemImage: "arrow.clockwise.circle",
+                                isEnabled: updateController.supportsAutomaticUpdates
+                            ) {
+                                Toggle(
+                                    String(localized: "Automatically Check for Updates"),
+                                    isOn: automaticallyChecksForUpdatesBinding
+                                )
+                                .labelsHidden()
+                                .toggleStyle(.switch)
+                                .controlSize(.small)
+                                .disabled(!updateController.supportsAutomaticUpdates)
+                                .accessibilityLabel(String(localized: "Automatically Check for Updates"))
+                            }
+
+                            MacSettingsDivider()
+
+                            MacSettingsRow(
+                                title: String(localized: "Automatically Download Updates"),
+                                detail: String(localized: "Download signed updates in the background and install them when AudioMator quits."),
+                                systemImage: "arrow.down.circle",
+                                isEnabled: updateController.canConfigureAutomaticDownloads
+                            ) {
+                                Toggle(
+                                    String(localized: "Automatically Download Updates"),
+                                    isOn: automaticallyDownloadsUpdatesBinding
+                                )
+                                .labelsHidden()
+                                .toggleStyle(.switch)
+                                .controlSize(.small)
+                                .disabled(!updateController.canConfigureAutomaticDownloads)
+                                .accessibilityLabel(String(localized: "Automatically Download Updates"))
+                            }
+                        }
+
+                        if !updateController.supportsAutomaticUpdates {
+                            Text(String(localized: "Automatic updates are available in packaged release builds."))
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .padding(.horizontal, 4)
+                        }
+                    }
+
                     MacSettingsSection(title: "Integrations") {
                         MacSettingsRow(
                             title: "MuseAmp Compatibility",
@@ -290,6 +340,20 @@ private struct GeneralSettingsTab: View {
         .audiomatorScrollEdgeEffect(.soft, for: .vertical)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
+
+    private var automaticallyChecksForUpdatesBinding: Binding<Bool> {
+        Binding(
+            get: { updateController.automaticallyChecksForUpdates },
+            set: { updateController.setAutomaticallyChecksForUpdates($0) }
+        )
+    }
+
+    private var automaticallyDownloadsUpdatesBinding: Binding<Bool> {
+        Binding(
+            get: { updateController.automaticallyDownloadsUpdates },
+            set: { updateController.setAutomaticallyDownloadsUpdates($0) }
+        )
+    }
 }
 
 private struct MacSettingsInfo {
@@ -306,6 +370,7 @@ private struct MacSettingsRow<Accessory: View>: View {
     let detail: String?
     let systemImage: String
     let info: MacSettingsInfo?
+    let isEnabled: Bool
     @ViewBuilder let accessory: Accessory
     @State private var isInfoPresented: Bool = false
 
@@ -314,12 +379,14 @@ private struct MacSettingsRow<Accessory: View>: View {
         detail: String? = nil,
         systemImage: String,
         info: MacSettingsInfo? = nil,
+        isEnabled: Bool = true,
         @ViewBuilder accessory: () -> Accessory
     ) {
         self.title = title
         self.detail = detail
         self.systemImage = systemImage
         self.info = info
+        self.isEnabled = isEnabled
         self.accessory = accessory()
     }
 
@@ -329,6 +396,7 @@ private struct MacSettingsRow<Accessory: View>: View {
                 .font(.system(size: 14, weight: .medium))
                 .foregroundStyle(.secondary)
                 .frame(width: 26, height: 26)
+                .opacity(isEnabled ? 1 : 0.5)
 
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 5) {
@@ -395,6 +463,7 @@ private struct MacSettingsRow<Accessory: View>: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
+            .opacity(isEnabled ? 1 : 0.5)
 
             Spacer(minLength: 24)
 
@@ -834,7 +903,7 @@ private struct AcknowledgementsSheet: View {
             title: "GitHub Releases",
             details: [
                 "Project releases: https://github.com/ChrisLloydME/AudioMator/releases",
-                "Packaged releases use Sparkle to fetch a signed appcast and update ZIP from GitHub Releases when you manually check for updates, and ask for your confirmation before installing.",
+                "Packaged releases use Sparkle to fetch a signed appcast and update ZIP from GitHub Releases when you check for updates manually or enable automatic updates in Settings → General.",
                 "Standalone release notes are loaded from the GitHub Releases API, and builds without Sparkle release configuration open GitHub Releases in your default browser."
             ]
         )

@@ -45,7 +45,7 @@ Debug and Release otherwise use standard Xcode defaults: Debug uses `dwarf`, `-O
 
 Debug and Release use different bundle identifiers, so they do not share sandbox containers, preferences, or bookmarks.
 
-The app target pins Sparkle 2.10.1 for software updates. `Config/Info.plist` enables the installer XPC service and signature verification, including verification before extraction. It disables automatic checks and installation. The release packager supplies the HTTPS feed and Ed25519 public key. See [Release Engineering](../Development/RELEASE.md#sparkle-release-package).
+The app target pins Sparkle 2.10.1 for software updates. `Config/Info.plist` enables the installer XPC service and signature verification, including verification before extraction. It sets automatic checks (`SUEnableAutomaticChecks`) and automatic downloads (`SUAutomaticallyUpdate`) to `false` by default and omits `SUAllowsAutomaticUpdates` so users can opt in to both during the Welcome screen or under **Settings → General → Updates** in packaged releases. The release packager supplies the HTTPS feed and Ed25519 public key. See [Release Engineering](../Development/RELEASE.md#sparkle-release-package).
 
 ## Test Target
 
@@ -77,7 +77,7 @@ The Xcode project's development region and only known region are `en-US`. The `L
 - `CFBundleVersion = $(CURRENT_PROJECT_VERSION)`
 - `LSApplicationCategoryType = public.app-category.utilities`
 - `NSHumanReadableCopyright = Copyright © 2025-2026 Christopher Lloyd`
-- `SUAllowsAutomaticUpdates = false`
+- `SUAutomaticallyUpdate = false`
 - `SUEnableAutomaticChecks = false`
 - `SUEnableInstallerLauncherService = true`
 - `SURequireSignedFeed = true`
@@ -211,15 +211,17 @@ All app preferences use `UserDefaults.standard` except when running as the test 
 | `settings.selectedTab` | Last selected settings tab; legacy `toolbar`, `columns` and `inspector` values map to Interface |
 | `museAmpSupportEnabled` | MuseAmp compatibility toggle |
 | `hasCompletedWelcomeSplash` | Welcome completion flag |
-| `completedWelcomeSplashVersion` | Last completed welcome version (currently 3) |
+| `completedWelcomeSplashVersion` | Last completed welcome version (currently 4) |
 | `suppressesUnsavedInspectorDiscardWarning` | Discard-warning suppression |
 | `hasLaunchedBefore` | First-launch window centering flag |
 | `SUHasLaunchedBefore` | Sparkle 2.10.1 first-launch marker (written in packaged releases) |
+| `SUEnableAutomaticChecks` | Sparkle 2.10.1 opt-in automatic update check preference (written when changed during the Welcome screen or in Settings → General) |
+| `SUAutomaticallyUpdate` | Sparkle 2.10.1 opt-in automatic update download/install-on-quit preference (written when changed during the Welcome screen, in Settings → General, or in Sparkle's update prompt) |
 | `SULastCheckTime` | Sparkle 2.10.1 timestamp of the last update check |
 | `SUSkippedVersion`, `SUSkippedMajorVersion`, `SUSkippedMajorSubreleaseVersion` | Sparkle 2.10.1 skipped-update identifiers, written only if the user skips an update and cleared when reset |
 | `SUUpdateGroupIdentifier` | Sparkle 2.10.1 phased-rollout group ID, written only if an appcast item uses phased rollouts |
 
-Verified against pinned Sparkle 2.10.1 (`ab7d71291238df6e0492143b120c9b696a35f603`) on 2026-12-06: because `Config/Info.plist` sets `SUEnableAutomaticChecks = false`, `SUAllowsAutomaticUpdates = false`, and `SUSignedFeedFailureExpirationInterval = 0`, and AudioMator does not enable system profiling or expose Sparkle preference setters, Sparkle does not write `SUInitialFailedFeedSigningValidationDate` (and clears it on a verified signed feed) or the automatic-check/profiling/feed-override defaults keys in normal operation.
+Verified against pinned Sparkle 2.10.1 (`ab7d71291238df6e0492143b120c9b696a35f603`) on 2026-12-07: `Config/Info.plist` sets `SUEnableAutomaticChecks = false`, `SUAutomaticallyUpdate = false`, and `SUSignedFeedFailureExpirationInterval = 0`, and omits `SUAllowsAutomaticUpdates` so `allowsAutomaticUpdates` tracks `automaticallyChecksForUpdates`. AudioMator exposes only `automaticallyChecksForUpdates` and `automaticallyDownloadsUpdates` on the Welcome screen's Automatic Software Updates page and in **Settings → General → Updates** and does not enable system profiling or feed overrides; Sparkle therefore writes `SUEnableAutomaticChecks` and `SUAutomaticallyUpdate` only when the user changes those settings, and does not write `SUInitialFailedFeedSigningValidationDate` (clearing it on a verified signed feed) or profiling/feed-override defaults keys in normal operation.
 
 ### Files
 

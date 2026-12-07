@@ -1,17 +1,37 @@
 import SwiftUI
 
 struct WelcomeSplashView: View {
+    let pages: [WelcomeSplashPage]
     let onQuit: () -> Void
     let onContinue: () -> Void
     let initialFileAccessGrantPath: String?
     let onAuthorizeFileAccess: () -> FileAccessAuthorizationOutcome
+    let updateController: SparkleUpdateController
+
+    init(
+        pages: [WelcomeSplashPage] = WelcomeSplashPage.allCases,
+        onQuit: @escaping () -> Void,
+        onContinue: @escaping () -> Void,
+        initialFileAccessGrantPath: String?,
+        onAuthorizeFileAccess: @escaping () -> FileAccessAuthorizationOutcome,
+        updateController: SparkleUpdateController
+    ) {
+        self.pages = pages
+        self.onQuit = onQuit
+        self.onContinue = onContinue
+        self.initialFileAccessGrantPath = initialFileAccessGrantPath
+        self.onAuthorizeFileAccess = onAuthorizeFileAccess
+        self.updateController = updateController
+    }
 
     var body: some View {
         MacWelcomeSplashView(
+            pages: pages,
             onQuit: onQuit,
             onContinue: onContinue,
             initialFileAccessGrantPath: initialFileAccessGrantPath,
-            onAuthorizeFileAccess: onAuthorizeFileAccess
+            onAuthorizeFileAccess: onAuthorizeFileAccess,
+            updateController: updateController
         )
             .frame(width: 750, height: 700)
     }
@@ -42,6 +62,7 @@ enum WelcomeSplashPage: Int, CaseIterable {
     case onlineMetadata
     case artwork
     case privacy
+    case softwareUpdates
 
     var next: WelcomeSplashPage? {
         WelcomeSplashPage(rawValue: rawValue + 1)
@@ -178,9 +199,20 @@ enum WelcomeSplashPage: Int, CaseIterable {
                     WelcomeSplashRowContent(
                         symbol: "network",
                         title: "External services",
-                        description: "Lookups may contact MusicBrainz, Apple iTunes Search API, Apple artwork CDN, LRCLIB, or related services. Manual update checks may contact GitHub Releases for AudioMator release/version information."
+                        description: String(
+                            localized: "Lookups may contact MusicBrainz, Apple iTunes Search API, Apple artwork CDN, LRCLIB, or related services. Manual or opt-in automatic update checks contact GitHub Releases for AudioMator updates."
+                        )
                     )
                 ]
+            )
+        case .softwareUpdates:
+            WelcomeSplashPageContent(
+                page: self,
+                title: String(localized: "Automatic Software Updates"),
+                subtitle: String(
+                    localized: "Keep AudioMator up to date with Sparkle updates, or check manually whenever you prefer."
+                ),
+                rows: []
             )
         }
     }

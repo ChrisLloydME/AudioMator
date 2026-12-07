@@ -60,7 +60,7 @@ The app persists `.withSecurityScope` bookmark data but does **not** include `co
 | --- | --- | --- |
 | Audio files | User-selected locations | Modified in place; no app backup |
 | Bookmarks | `UserDefaults` (`watchedFolderRecords`, `fileAccessGrantRecords`, plus `.corruptBackup` keys) | Security-scoped data; separate per bundle ID |
-| Preferences | `UserDefaults` | Includes conflict policy, UI state, and (in packaged releases) Sparkle 2.10.1 keys (`SUHasLaunchedBefore`, `SULastCheckTime`, optional `SUEnableAutomaticChecks` and `SUAutomaticallyUpdate` when changed in Settings → General, optional skipped-version keys, and `SUUpdateGroupIdentifier` when phased rollouts are used) |
+| Preferences | `UserDefaults` | Includes conflict policy, UI state, and (in packaged releases) Sparkle 2.10.1 keys (`SUHasLaunchedBefore`, `SULastCheckTime`, optional `SUEnableAutomaticChecks` and `SUAutomaticallyUpdate` when changed during the Welcome screen or in Settings → General, optional skipped-version keys, and `SUUpdateGroupIdentifier` when phased rollouts are used) |
 | Sparkle update caches | `<Caches>/<bundleID>/org.sparkle-project.Sparkle/` (`PersistentDownloads/`, `Installation/`) | Exact root depends on the calling process's sandbox: `PersistentDownloads/` is written inside the app sandbox container (no downloader XPC service enabled), while `Installation/` is written by `Autoupdate` outside the app sandbox; Sparkle prunes entries older than 10 days |
 | Save issue log | `<Application Support>/AudioMator/SaveIssueLog.json` inside the sandbox container | 200 entries; file names + messages; `.corrupt` quarantine copies |
 | Rename recovery journal | `<Application Support>/AudioMator/RenameJournal/` inside the sandbox container | One versioned JSON manifest per rename operation plus a stable lock file. Records absolute original/temporary/intended paths and local file-entry identity evidence only; retained until restored, acknowledged, or confirmed complete. Never contains metadata, drafts, tag values, or scope bookmarks. |
@@ -88,7 +88,7 @@ All app requests are HTTP GETs. There is no upload path, multipart body, or requ
 | Apple artwork | Apple-returned `artworkUrl100` host, `is5-ssl.mzstatic.com`, `a5.mzstatic.com` | image GET only |
 | LRCLIB | `lrclib.net` | `track_name`, `artist_name`, `album_name`, `duration`; artist/album may be derived from parent/grandparent folder names |
 | GitHub | `api.github.com` | standalone release-notes request (`GET /repos/ChrisLloydME/AudioMator/releases`); no auth token |
-| Sparkle | `github.com` (and GitHub release download redirects) in packaged releases, or configured HTTPS appcast/download hosts | User-initiated (or opt-in scheduled, when enabled in Settings → General) signed appcast and update ZIP requests |
+| Sparkle | `github.com` (and GitHub release download redirects) in packaged releases, or configured HTTPS appcast/download hosts | User-initiated (or opt-in scheduled, when enabled during the Welcome screen or in Settings → General) signed appcast and update ZIP requests |
 | GitHub Releases page | `github.com` | Opened in the default browser from builds without Sparkle release configuration |
 
 ### Accuracy caveats

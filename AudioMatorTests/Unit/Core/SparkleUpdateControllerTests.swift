@@ -11,6 +11,7 @@ private final class FakeSparkleUpdaterDriver: SparkleUpdaterDriving {
     private let autoDownloadsSubject: CurrentValueSubject<Bool, Never>
 
     private var storedAutoDownloads = false
+    private(set) var setAutoChecksCallCount = 0
     private(set) var setAutoDownloadsCallCount = 0
     private(set) var checkForUpdatesCallCount = 0
 
@@ -51,6 +52,7 @@ private final class FakeSparkleUpdaterDriver: SparkleUpdaterDriving {
     }
 
     func setAutomaticallyChecksForUpdates(_ enabled: Bool) {
+        setAutoChecksCallCount += 1
         autoChecksSubject.send(enabled)
         allowsAutoSubject.send(enabled)
         autoDownloadsSubject.send(enabled && storedAutoDownloads)
@@ -147,5 +149,94 @@ nonisolated final class SparkleUpdateControllerTests: XCTestCase {
         XCTAssertFalse(controller.canCheckForUpdates)
         controller.checkForUpdates()
         XCTAssertEqual(driver.checkForUpdatesCallCount, 1)
+    }
+
+    @MainActor
+    func testWelcomeSplashProgressAndSoftwareUpdatesPageContract() {
+        XCTAssertEqual(WelcomeSplashProgress.currentVersion, 4)
+        XCTAssertTrue(WelcomeSplashProgress.shouldPresent(hasCompleted: false, completedVersion: 4))
+        XCTAssertTrue(WelcomeSplashProgress.shouldPresent(hasCompleted: true, completedVersion: 3))
+        XCTAssertFalse(WelcomeSplashProgress.shouldPresent(hasCompleted: true, completedVersion: 4))
+
+        XCTAssertEqual(WelcomeSplashPage.allCases.last, .softwareUpdates)
+        XCTAssertEqual(WelcomeSplashPage.privacy.next, .softwareUpdates)
+        XCTAssertNil(WelcomeSplashPage.softwareUpdates.next)
+        XCTAssertEqual(WelcomeSplashPage.softwareUpdates.previous, .privacy)
+
+        let updatesContent = WelcomeSplashPage.softwareUpdates.content
+        XCTAssertFalse(updatesContent.title.isEmpty)
+        XCTAssertFalse(updatesContent.subtitle.isEmpty)
+
+        let privacyRows = WelcomeSplashPage.privacy.content.rows
+        XCTAssertTrue(
+            privacyRows.contains { $0.description.contains("opt-in automatic update") },
+            "Expected Privacy & Network Access page to reflect opt-in automatic update checks"
+        )
+    }
+
+    @MainActor
+    func testWelcomeAutomaticUpdatesSelectionStagesAndAppliesPreferences() {
+        // Default unconfigured controller: apply is a safe no-op.
+        let unconfigured = SparkleUpdateController(driver: nil)
+        var selection = WelcomeAutomaticUpdatesSelection(updateController: unconfigured)
+        XCTAssertEqual(selection, WelcomeAutomaticUpdatesSelection(automaticallyChecksForUpdates: false, automaticallyDownloadsUpdates: false))
+        XCTAssertFalse(selection.canConfigureAutomaticDownloads)
+
+        // Enabling downloads while checks are off is ignored.
+        selection.setAutomaticallyDownloadsUpdates(true)
+        XCTAssertFalse(selection.effectiveAutomaticallyDownloadsUpdates)
+
+        selection.setAutomaticallyChecksForUpdates(true)
+        XCTAssertTrue(selection.canConfigureAutomaticDownloads)
+        selection.setAutomaticallyDownloadsUpdates(true)
+        XCTAssertTrue(selection.effectiveAutomaticallyDownloadsUpdates)
+        selection.apply(to: unconfigured)
+        XCTAssertFalse(unconfigured.automaticallyChecksForUpdates)
+        XCTAssertFalse(unconfigured.automaticallyDownloadsUpdates)
+
+        // Disabling checks clears the staged download preference.
+        selection.setAutomaticallyChecksForUpdates(false)
+        XCTAssertFalse(selection.canConfigureAutomaticDownloads)
+        XCTAssertFalse(selection.effectiveAutomaticallyDownloadsUpdates)
+
+        // Driver-backed controller: leaving defaults untouched performs zero writes.
+        let driver = FakeSparkleUpdaterDriver()
+        let controller = SparkleUpdateController(driver: driver)
+        let unchangedSelection = WelcomeAutomaticUpdatesSelection(updateController: controller)
+        unchangedSelection.apply(to: controller)
+        XCTAssertEqual(driver.setAutoChecksCallCount, 0)
+        XCTAssertEqual(driver.setAutoDownloadsCallCount, 0)
+
+        // Opting in to both checks and downloads applies checks before downloads.
+        var optInBoth = WelcomeAutomaticUpdatesSelection(updateController: controller)
+        optInBoth.setAutomaticallyChecksForUpdates(true)
+        optInBoth.setAutomaticallyDownloadsUpdates(true)
+        optInBoth.apply(to: controller)
+        XCTAssertTrue(controller.automaticallyChecksForUpdates)
+        XCTAssertTrue(controller.automaticallyDownloadsUpdates)
+        XCTAssertEqual(driver.setAutoChecksCallCount, 1)
+        XCTAssertEqual(driver.setAutoDownloadsCallCount, 1)
+
+        // Revisiting Welcome and turning checks off disables checks without redundant download writes.
+        var turnOffChecks = WelcomeAutomaticUpdatesSelection(updateController: controller)
+        XCTAssertTrue(turnOffChecks.automaticallyChecksForUpdates)
+        XCTAssertTrue(turnOffChecks.effectiveAutomaticallyDownloadsUpdates)
+        turnOffChecks.setAutomaticallyChecksForUpdates(false)
+        turnOffChecks.apply(to: controller)
+        XCTAssertFalse(controller.automaticallyChecksForUpdates)
+        XCTAssertFalse(controller.automaticallyDownloadsUpdates)
+        XCTAssertEqual(driver.setAutoChecksCallCount, 2)
+        XCTAssertEqual(driver.setAutoDownloadsCallCount, 1)
+
+        // Re-enabling checks only overrides Sparkle's previously stored download preference to match the UI.
+        var checksOnly = WelcomeAutomaticUpdatesSelection(updateController: controller)
+        XCTAssertFalse(checksOnly.automaticallyChecksForUpdates)
+        XCTAssertFalse(checksOnly.effectiveAutomaticallyDownloadsUpdates)
+        checksOnly.setAutomaticallyChecksForUpdates(true)
+        checksOnly.apply(to: controller)
+        XCTAssertTrue(controller.automaticallyChecksForUpdates)
+        XCTAssertFalse(controller.automaticallyDownloadsUpdates)
+        XCTAssertEqual(driver.setAutoChecksCallCount, 3)
+        XCTAssertEqual(driver.setAutoDownloadsCallCount, 2)
     }
 }

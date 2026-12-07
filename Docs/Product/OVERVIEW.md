@@ -39,7 +39,7 @@ The following features are implemented in the repository. Format-specific capabi
 | Online metadata | MusicBrainz, iTunes Search API, and LRCLIB lookup and write-back. | `Features/*Browser`, `Infrastructure/*` |
 | MuseAmp compatibility IDs | Optional generation and writing of MuseAmp album/track IDs as JSON Comment values. | `Domain/MuseAmp`, `AudioViewModel+MuseAmpIDWrite.swift` |
 | Metadata Field Guide | Offline Help window with searchable field explanations, format-specific editing rules, storage locations, embedded iTunes Store genre ID lookup, and references. [Field Guide](METADATA_FIELD_GUIDE.md) | `Features/MetadataHelp` |
-| Software updates | Sparkle checks a signed feed and offers to install a compatible newer build, with opt-in automatic checks and background downloads in Settings → General (disabled by default). | `Features/Updates` |
+| Software updates | Sparkle checks a signed feed and offers to install a compatible newer build, with opt-in automatic checks and background downloads during the Welcome screen or in Settings → General (disabled by default). | `Features/Updates` |
 | Operation result HUD | Noninteractive success/warning/failure card for saves and batch results. | `MetadataWriteHUD`, `BatchMetadataOperationSummary`, `ContentView` |
 | Interface language | AudioMator ships its interface in US English only. | `Localizable.xcstrings`, `InfoPlist.xcstrings` |
 
@@ -90,7 +90,7 @@ Two paths are represented in the repository:
 | Apple iTunes Search API and artwork CDN | Opt-in catalog metadata and artwork lookup. | Builds requests, ranks/compares results, downloads selected artwork. |
 | LRCLIB | Opt-in synced-lyrics lookup. | Builds queries, ranks candidates, writes selected lyrics as a raw patch. |
 | GitHub Releases API | Release notes. | Reads release metadata. |
-| Sparkle | Manual and opt-in automatic software updates. | Reads the signed appcast and downloads signed update archives on user request or when automatic updates are enabled in Settings → General. |
+| Sparkle | Manual and opt-in automatic software updates. | Reads the signed appcast and downloads signed update archives on user request or when automatic updates are enabled during the Welcome screen or in Settings → General. |
 
 The mapping contract is `AM-TLAM-MAPPING-2.2`. The exact boundary and known dependency limitations are documented in [Metadata Pipeline](../Architecture/METADATA_PIPELINE.md), [Dependency Rules](../Architecture/DEPENDENCY_RULES.md), and [Dependency Limitations](../Reference/DEPENDENCY_LIMITATIONS.md). License texts and service obligations are recorded in [Third-Party Notices](../THIRD_PARTY_NOTICES.md); the app bundle includes the full texts and Settings → About → Acknowledgements opens them.
 
@@ -101,7 +101,7 @@ The mapping contract is `AM-TLAM-MAPPING-2.2`. The exact boundary and known depe
 - **Batch operations are per-file, not atomic as a group.** Partial success is possible and is reported per file.
 - **Revision checks are conservative.** Permission or timestamp-only changes can invalidate a revision even when tags did not change. Conversely, the app does not continuously monitor every open file.
 - **Erase All Tags is best effort.** Supported tag surfaces differ by container.
-- **Network features require explicit user action or opt-in.** Metadata lookups never run in the background, and Sparkle automatic update checks and downloads are off by default unless enabled in Settings → General.
+- **Network features require explicit user action or opt-in.** Metadata lookups never run in the background, and Sparkle automatic update checks and downloads are off by default unless enabled during the Welcome screen or in Settings → General.
 - **No UI automation exists.** App-hosted XCTest suites and the SwiftPM fast suite are the automated boundary; interactive acceptance remains manual.
 - **Developer ID signing and notarization are not automated.** The manual `Draft macOS Release` workflow packages an ad-hoc signed Release ZIP and signed Sparkle appcast into a GitHub Release draft; see [Release Engineering](../Development/RELEASE.md).
 

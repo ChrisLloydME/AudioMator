@@ -18,6 +18,7 @@ struct ContentView: View {
     @ObservedObject var metadataEditorStore: MetadataEditorStore
     let metadataPipeline: any AudioMetadataPipeline
     let onlineMetadataRouter: OnlineMetadataRoutingController
+    let updateController: SparkleUpdateController
     @Environment(\.openWindow) private var openWindow
 
     @AppStorage(WelcomeSplashProgress.completionKey, store: AudioMatorTestHost.preferences) private var hasCompletedWelcomeSplash: Bool = false
@@ -71,7 +72,8 @@ struct ContentView: View {
                     onQuit: quitApplication,
                     onContinue: dismissWelcomeSplash,
                     initialFileAccessGrantPath: viewModel.primaryFileAccessGrantPath,
-                    onAuthorizeFileAccess: viewModel.authorizeDefaultFileAccessFolder
+                    onAuthorizeFileAccess: viewModel.authorizeDefaultFileAccessFolder,
+                    updateController: updateController
                 )
             }
             .background(MetadataWriteHUDScreenPresenter(hud: viewModel.metadataWriteHUD))
@@ -765,7 +767,8 @@ struct ContentView_Previews: PreviewProvider {
                 musicBrainzStore: MusicBrainzBrowserStore(),
                 lrclibStore: LRCLIBLyricsBrowserStore(),
                 activationStore: OnlineMetadataActivationStore()
-            )
+            ),
+            updateController: SparkleUpdateController()
         )
     }
 }

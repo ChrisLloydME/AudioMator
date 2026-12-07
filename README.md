@@ -89,7 +89,7 @@ See [Build](Docs/Development/BUILD.md) and [Testing](Docs/Development/TESTING.md
 
 Release artifacts are published at GitHub Releases. The manual GitHub Actions workflow strips and ad-hoc signs the Release app, then uploads its ZIP and the signed Sparkle feed to a release draft. [GitHub Releases](https://github.com/ChrisLloydME/AudioMator/releases) · [Release procedure](Docs/Development/RELEASE.md#draft-macos-release-in-github-actions)
 
-Install the first Sparkle-enabled release manually when upgrading from 3.0.2 or earlier. In a packaged release, **Check for Updates…** checks the signed feed and offers to download and install an available update, and **Settings → General → Updates** lets you opt in to automatic update checks and automatic background downloads (both off by default). An unconfigured development build opens GitHub Releases.
+Install the first Sparkle-enabled release manually when upgrading from 3.0.2 or earlier. In a packaged release, **Check for Updates…** checks the signed feed and offers to download and install an available update, and the Welcome screen or **Settings → General → Updates** lets you opt in to automatic update checks and automatic background downloads (both off by default). An unconfigured development build opens GitHub Releases.
 
 ## Supported Formats
 
@@ -120,7 +120,7 @@ Network requests happen only when you explicitly start:
 - iTunes metadata/artwork lookup (`itunes.apple.com` and Apple artwork hosts),
 - LRCLIB lyrics lookup (`lrclib.net`),
 - standalone release notes (`api.github.com`),
-- manual or opt-in automatic Sparkle update checks and downloads (`github.com` and GitHub release download hosts in packaged releases, or the configured HTTPS appcast and download hosts; automatic updates are disabled by default in Settings → General).
+- manual or opt-in automatic Sparkle update checks and downloads (`github.com` and GitHub release download hosts in packaged releases, or the configured HTTPS appcast and download hosts; automatic updates are disabled by default and configurable during the Welcome screen or in Settings → General).
 
 Requests can include metadata-, filename-, or parent-folder-derived search terms. Embedded MusicBrainz/Apple pages can load additional web content. Opening a reference link from the Metadata Field Guide opens it in your default browser; AudioMator does not fetch the page itself. See [Acknowledgements and Privacy](Docs/ACKNOWLEDGEMENTS_AND_PRIVACY.md) and [Online Metadata](Docs/Architecture/ONLINE_METADATA.md) for the exact data sent.
 

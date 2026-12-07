@@ -108,7 +108,7 @@ The code does not prohibit it, but verification and atomic write behavior depend
 
 ### When does AudioMator use the network?
 
-Only when you explicitly start MusicBrainz, iTunes, LRCLIB, release-note, or manual update-check operations, or if you opt in to automatic update checks and downloads in **Settings → General → Updates** (disabled by default). There is no background metadata synchronization.
+Only when you explicitly start MusicBrainz, iTunes, LRCLIB, release-note, or manual update-check operations, or if you opt in to automatic update checks and downloads during the Welcome screen or in **Settings → General → Updates** (disabled by default). There is no background metadata synchronization.
 
 ### Why did a lookup fail or return nothing?
 

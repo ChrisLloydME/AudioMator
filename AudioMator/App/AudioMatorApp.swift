@@ -88,7 +88,8 @@ struct AudioMatorApp: App {
                     metadataFilenameToolStore: metadataFilenameToolStore,
                     metadataEditorStore: metadataEditorStore,
                     metadataPipeline: metadataPipeline,
-                    onlineMetadataRouter: onlineMetadataRouter
+                    onlineMetadataRouter: onlineMetadataRouter,
+                    updateController: updateController
                 )
             }
         }

@@ -275,7 +275,7 @@ Choose **Help → AudioMator Help** to see the support email address alongside y
 
 In a packaged release, choose **Check for Updates…** from the app menu or Settings → About. Sparkle checks the signed update feed and offers to download and install a compatible newer build.
 
-Automatic updates are off by default. In a packaged release, you can enable **Automatically Check for Updates** in **Settings → General → Updates** so Sparkle periodically checks GitHub Releases for signed updates in the background, and optionally enable **Automatically Download Updates** to download signed updates in the background and install them when AudioMator quits. Development builds without Sparkle release configuration keep those switches disabled and open GitHub Releases from **Check for Updates…**.
+Automatic updates are off by default. In a packaged release, you can opt in during the Welcome screen's **Automatic Software Updates** page or at any time in **Settings → General → Updates**: enable **Automatically Check for Updates** so Sparkle periodically checks GitHub Releases for signed updates in the background, and optionally enable **Automatically Download Updates** to download signed updates in the background and install them when AudioMator quits. Development builds without Sparkle release configuration keep those switches disabled and open GitHub Releases from **Check for Updates…**.
 
 Quit and update restarts are blocked while a save or rename is in progress. Wait for the operation to finish and retry. If the Inspector or Metadata Editor has unsaved changes, choose **Keep Editing** to stay in the app and save, or **Discard and Quit** to proceed.
 

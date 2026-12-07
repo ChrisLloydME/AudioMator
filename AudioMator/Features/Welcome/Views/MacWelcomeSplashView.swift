@@ -64,6 +64,14 @@ struct MacWelcomeSplashView: View {
         .audiomatorScrollEdgeEffect(.soft, for: .vertical)
         .frame(width: 750, height: 700)
         .background(MacWelcomeWindowConfigurator())
+        .modifier(MacWelcomeAllowAppTerminationModifier())
+    }
+
+    static func configureWindow(_ window: NSWindow?) {
+        guard let window else { return }
+        window.minSize = NSSize(width: 750, height: 700)
+        window.maxSize = NSSize(width: 750, height: 700)
+        window.preventsApplicationTerminationWhenModal = false
     }
 
     private func advance() {
@@ -523,6 +531,17 @@ private struct MacWelcomeGlassButtonStyle: ButtonStyle {
     }
 }
 
+private struct MacWelcomeAllowAppTerminationModifier: ViewModifier {
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if #available(macOS 15.4, *) {
+            content.presentationPreventsAppTermination(false)
+        } else {
+            content
+        }
+    }
+}
+
 private struct MacWelcomeWindowConfigurator: NSViewRepresentable {
     func makeNSView(context: Context) -> MacWelcomeWindowObserverView {
         MacWelcomeWindowObserverView()
@@ -530,22 +549,14 @@ private struct MacWelcomeWindowConfigurator: NSViewRepresentable {
 
     func updateNSView(_ nsView: MacWelcomeWindowObserverView, context: Context) {
         DispatchQueue.main.async {
-            configure(window: nsView.window)
+            MacWelcomeSplashView.configureWindow(nsView.window)
         }
-    }
-
-    private func configure(window: NSWindow?) {
-        guard let window else { return }
-        window.minSize = NSSize(width: 750, height: 700)
-        window.maxSize = NSSize(width: 750, height: 700)
     }
 }
 
 private final class MacWelcomeWindowObserverView: NSView {
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        guard let window else { return }
-        window.minSize = NSSize(width: 750, height: 700)
-        window.maxSize = NSSize(width: 750, height: 700)
+        MacWelcomeSplashView.configureWindow(window)
     }
 }

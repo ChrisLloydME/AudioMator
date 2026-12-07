@@ -26,6 +26,7 @@ struct ContentView: View {
     @AppStorage("suppressesUnsavedInspectorDiscardWarning", store: AudioMatorTestHost.preferences) private var suppressesUnsavedInspectorDiscardWarning: Bool = false
     @State private var isInspectorVisible: Bool = true
     @State private var isWelcomeSplashPresented: Bool = false
+    @State private var pendingQuitAfterWelcomeDismiss: Bool = false
 
     // Full metadata dump (user-facing feature)
     @State private var isMetadataDumpPresented: Bool = false
@@ -67,7 +68,7 @@ struct ContentView: View {
                     trackRenumberResult: $trackRenumberResult
                 )
             }
-            .sheet(isPresented: $isWelcomeSplashPresented) {
+            .sheet(isPresented: $isWelcomeSplashPresented, onDismiss: handleWelcomeSplashDismissed) {
                 WelcomeSplashView(
                     onQuit: quitApplication,
                     onContinue: dismissWelcomeSplash,
@@ -99,6 +100,7 @@ struct ContentView: View {
             }
             .onReceive(NotificationCenter.default.publisher(for: .showWelcomeSplash)) { _ in
                 guard !isWelcomeSplashPresented else { return }
+                pendingQuitAfterWelcomeDismiss = false
                 isWelcomeSplashPresented = true
             }
             .onReceive(NotificationCenter.default.publisher(for: .requestRefreshWatchedFolders)) { _ in
@@ -266,6 +268,7 @@ struct ContentView: View {
     }
 
     private func dismissWelcomeSplash() {
+        pendingQuitAfterWelcomeDismiss = false
         hasCompletedWelcomeSplash = true
         completedWelcomeSplashVersion = WelcomeSplashProgress.currentVersion
         isWelcomeSplashPresented = false
@@ -279,12 +282,14 @@ struct ContentView: View {
     }
 
     private func quitApplication() {
+        pendingQuitAfterWelcomeDismiss = true
         isWelcomeSplashPresented = false
+    }
 
-        Task { @MainActor in
-            await Task.yield()
-            MacApplication.terminate()
-        }
+    private func handleWelcomeSplashDismissed() {
+        guard pendingQuitAfterWelcomeDismiss else { return }
+        pendingQuitAfterWelcomeDismiss = false
+        MacApplication.terminate()
     }
 
     private func attemptSelectionChange(to newSelection: Set<AudioFile.ID>) {

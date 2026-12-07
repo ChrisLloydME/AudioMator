@@ -163,7 +163,7 @@ Recommended user practice: keep backups, test unfamiliar formats on copies, and 
 - `TagLibAudioMetadata` brings TagLib 2.3.1 (LGPL-2.1/MPL-1.1) and utf8-cpp (Boost 1.0); `Sparkle` brings its MIT license and upstream external notices; see [Third-Party Notices](../THIRD_PARTY_NOTICES.md). The app bundle includes the corresponding license texts.
 - External package sources are not vendored and were not audited for this documentation.
 - No SCA, SBOM, dependency signature verification, or automated vulnerability scanning is configured.
-- The `Validation` CI workflow has read-only permissions and no secrets; the manual `Draft macOS Release` workflow runs a single `draft` job in the protected `release` Environment with `contents: write`, supplies `SPARKLE_PRIVATE_KEY` only to its packaging step over stdin, stages outputs in a per-run-attempt directory under `RUNNER_TEMP`, and cleans up that directory with `always()` after verifying the path scope.
+- The `Validation` CI workflow has read-only permissions and no secrets; the manual `Draft macOS Release` workflow runs a single `draft` job in the protected `release` Environment with `contents: write`, validates the pinned `SPARKLE_PUBLIC_KEY` Environment variable before building, supplies `SPARKLE_PRIVATE_KEY` only to its packaging step over stdin with `--expected-public-key "$SPARKLE_PUBLIC_KEY"`, stages outputs in a per-run-attempt directory under `RUNNER_TEMP`, and cleans up that directory with `always()` after verifying the path scope.
 - There is no notarization automation; a distributed build's signature status must be verified separately.
 
 ## Existing Protections vs Recommended Improvements
@@ -219,8 +219,8 @@ Verified by source inspection on 2026-11-18:
 Verified by source inspection on 2026-12-06:
 
 - release signing and packaging run separately from the unsigned release gate; see [Release Engineering](../Development/RELEASE.md#sparkle-release-package) for signature verification and the ad-hoc signing exception,
-- single-job `Draft macOS Release` workflow (`release` Environment, `contents: write` on `draft`, `SPARKLE_PRIVATE_KEY` limited to the packaging step, per-run-attempt `RUNNER_TEMP` staging and scope-validated `always()` cleanup),
-- `scripts/package-sparkle-update.py` stdin isolation (`--key-file -` read once before starting external commands; non-signing child processes use `DEVNULL` stdin),
+- single-job `Draft macOS Release` workflow (`release` Environment, `contents: write` on `draft`, `SPARKLE_PUBLIC_KEY` preflight and `--expected-public-key` pinning, `SPARKLE_PRIVATE_KEY` limited to the packaging step, per-run-attempt `RUNNER_TEMP` staging and scope-validated `always()` cleanup),
+- `scripts/package-sparkle-update.py` stdin isolation (`--key-file -` read once before starting external commands; non-signing child processes use `DEVNULL` stdin) and `--expected-public-key` mismatch rejection before signing,
 - `scripts/validate-macos-artifact.sh` check scope (Release bundle identifier, macOS platform and deployment versions, `arm64` and `x86_64` in the main executable, TagLib, Sparkle, Installer XPC, `Autoupdate`, and `Updater.app`, plus the six non-empty project license texts),
 - `AppDelegate` inactive-only activation before termination alerts and `AppTerminationGuard` draft/write protection,
 - Sparkle 2.10.1 (revision `ab7d71291238df6e0492143b120c9b696a35f603`) `UserDefaults` keys and calling-process sandbox-dependent `NSCachesDirectory` layout.

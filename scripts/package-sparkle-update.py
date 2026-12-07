@@ -27,6 +27,26 @@ def https_url(value):
     return value
 
 
+def normalize_ed25519_public_key(value):
+    if not isinstance(value, str):
+        raise ValueError("Expected a 32-byte Base64 Ed25519 public key.")
+    normalized = value.strip()
+    try:
+        decoded = base64.b64decode(normalized, validate=True)
+    except ValueError as error:
+        raise ValueError("Expected a 32-byte Base64 Ed25519 public key.") from error
+    if len(decoded) != 32 or base64.b64encode(decoded).decode("ascii") != normalized:
+        raise ValueError("Expected a 32-byte Base64 Ed25519 public key.")
+    return normalized
+
+
+def ed25519_public_key(value):
+    try:
+        return normalize_ed25519_public_key(value)
+    except ValueError as error:
+        raise argparse.ArgumentTypeError(str(error)) from error
+
+
 def read_plist(path):
     with path.open("rb") as file:
         return plistlib.load(file)
@@ -172,6 +192,9 @@ def validate_update_settings(info):
 
 def package(args):
     stdin_key = sys.stdin.buffer.read() if getattr(args, "key_file", None) == "-" else None
+    expected_public_key = getattr(args, "expected_public_key", None)
+    if expected_public_key is not None:
+        expected_public_key = normalize_ed25519_public_key(expected_public_key)
     run("bash", ROOT / "scripts/validate-macos-artifact.sh", args.app)
     info = read_plist(args.app / "Contents/Info.plist")
     validate_update_settings(info)
@@ -195,8 +218,14 @@ def package(args):
         sign_update, public_key = update_signer(
             tools, args.keychain_account, args.key_file, work_dir, stdin_key=stdin_key
         )
-        if len(base64.b64decode(public_key, validate=True)) != 32:
-            raise ValueError("Sparkle did not return a valid Ed25519 public key.")
+        try:
+            public_key = normalize_ed25519_public_key(public_key)
+        except ValueError as error:
+            raise ValueError("Sparkle did not return a valid Ed25519 public key.") from error
+        if expected_public_key is not None and public_key != expected_public_key:
+            raise ValueError(
+                "The signing key's Ed25519 public key does not match --expected-public-key."
+            )
         info["SUFeedURL"] = args.appcast_url
         info["SUPublicEDKey"] = public_key
         write_plist(app / "Contents/Info.plist", info)
@@ -232,6 +261,11 @@ def main():
     key = parser.add_mutually_exclusive_group(required=True)
     key.add_argument("--keychain-account", help="Sparkle account created with generate_keys")
     key.add_argument("--key-file", help="Sparkle private-key export path, or '-' to read it from stdin")
+    parser.add_argument(
+        "--expected-public-key",
+        type=ed25519_public_key,
+        help="Expected 32-byte Base64 Ed25519 SUPublicEDKey that the signing key must match",
+    )
     parser.add_argument("--release-notes", type=Path, help="Optional HTML release notes to embed in the appcast")
     parser.add_argument("--sparkle-tools", type=Path, default=DEFAULT_TOOLS, help="Sparkle distribution bin directory")
     args = parser.parse_args()

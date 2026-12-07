@@ -188,6 +188,7 @@ if "-p" in sys.argv[1:]:
                     str(app),
                     str(output_dir),
                     "--key-file", "-",
+                    "--expected-public-key", derived_public,
                     "--sparkle-tools", str(tools),
                     "--appcast-url", "https://example.test/appcast.xml",
                     "--download-url", "https://example.test/AudioMator.3610.zip",
@@ -217,6 +218,92 @@ if "-p" in sys.argv[1:]:
             self.assertEqual(packaged_info["SUFeedURL"], "https://example.test/appcast.xml")
             self.assertTrue((output_dir / "AudioMator.3610.zip").is_file())
             self.assertTrue((output_dir / "appcast.xml").is_file())
+
+            wrong_public = base64.b64encode(bytes(range(200, 232))).decode("ascii")
+            rejected_output = root / "rejected-output"
+            (logs / "sign-calls.txt").unlink()
+            mismatch = subprocess.run(
+                [
+                    sys.executable,
+                    str(ROOT / "scripts/package-sparkle-update.py"),
+                    str(app),
+                    str(rejected_output),
+                    "--key-file", "-",
+                    "--expected-public-key", wrong_public,
+                    "--sparkle-tools", str(tools),
+                    "--appcast-url", "https://example.test/appcast.xml",
+                    "--download-url", "https://example.test/AudioMator.3610.zip",
+                ],
+                input=exported_seed,
+                env=os.environ | {"PATH": f"{fake_bin}:{os.environ['PATH']}"},
+                capture_output=True,
+                check=False,
+            )
+            self.assertNotEqual(mismatch.returncode, 0)
+            self.assertIn("does not match --expected-public-key", mismatch.stderr.decode())
+            self.assertFalse(rejected_output.exists())
+            self.assertFalse((logs / "sign-calls.txt").exists())
+
+    def test_expected_public_key_validation_rejects_malformed_and_mismatched_keys(self):
+        normalize = PACKAGER["normalize_ed25519_public_key"]
+        valid = base64.b64encode(bytes(range(32))).decode("ascii")
+        self.assertEqual(normalize(f"  {valid}\n"), valid)
+        for bad in ("", "not-base64!", base64.b64encode(b"short").decode("ascii"), valid[:-1] + "B"):
+            with self.subTest(bad=bad):
+                with self.assertRaisesRegex(ValueError, "32-byte Base64 Ed25519 public key"):
+                    normalize(bad)
+
+        package = PACKAGER["package"]
+        info = plistlib.loads((ROOT / "Config/Info.plist").read_bytes())
+        info.update(
+            CFBundleExecutable="AudioMator",
+            CFBundleIdentifier="com.LloydME.AudioMator",
+            CFBundleShortVersionString="3.0.3",
+            CFBundleVersion="3612",
+            LSMinimumSystemVersion="15.0",
+        )
+        other_public = base64.b64encode(bytes(range(32, 64))).decode("ascii")
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            app = root / "AudioMator.app"
+            executable = app / "Contents/MacOS/AudioMator"
+            dwarf = root / "AudioMator.app.dSYM/Contents/Resources/DWARF/AudioMator"
+            for binary in (executable, dwarf):
+                binary.parent.mkdir(parents=True)
+                binary.write_bytes(b"fake-mach-o")
+            output_dir = root / "out"
+            sign_app = Mock()
+            sign_update = Mock()
+            with patch.dict(package.__globals__, {
+                "run": Mock(),
+                "read_plist": Mock(return_value=dict(info)),
+                "write_plist": Mock(),
+                "binary_uuids": Mock(return_value={("UUID-1", "arm64"), ("UUID-2", "x86_64")}),
+                "update_signer": Mock(return_value=(sign_update, valid)),
+                "sign_app": sign_app,
+            }), patch.object(Path, "stat", return_value=SimpleNamespace(st_size=128)):
+                args = SimpleNamespace(
+                    app=app,
+                    output=output_dir,
+                    appcast_url="https://example.test/appcast.xml",
+                    download_url="https://example.test/AudioMator.3612.zip",
+                    keychain_account="AudioMator-test",
+                    key_file=None,
+                    expected_public_key=other_public,
+                    release_notes=None,
+                    sparkle_tools=root / "tools",
+                )
+                with self.assertRaisesRegex(ValueError, "does not match --expected-public-key"):
+                    package(args)
+            sign_app.assert_not_called()
+            sign_update.assert_not_called()
+            self.assertFalse(output_dir.exists())
+
+    def test_release_workflow_pins_expected_sparkle_public_key(self):
+        workflow = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
+        self.assertIn("SPARKLE_PUBLIC_KEY: ${{ vars.SPARKLE_PUBLIC_KEY }}", workflow)
+        self.assertIn('--expected-public-key "$SPARKLE_PUBLIC_KEY"', workflow)
+        self.assertEqual(workflow.count("secrets.SPARKLE_PRIVATE_KEY"), 1)
 
     def test_expiration_setting_requires_integer_zero(self):
         info = plistlib.loads((ROOT / "Config/Info.plist").read_bytes())

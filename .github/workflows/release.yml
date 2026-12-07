@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Expected tag from the Xcode version and build (for example V3.0.3B3610)'
+        description: 'Expected tag from the Xcode version and build (for example V3.0.3B3612)'
         required: true
         type: string
       upload_dsym:
@@ -41,6 +41,29 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.tag }}
         run: bash scripts/check-release-tag.sh "$RELEASE_TAG"
+
+      - name: Check expected Sparkle public key before building
+        env:
+          SPARKLE_PUBLIC_KEY: ${{ vars.SPARKLE_PUBLIC_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "$SPARKLE_PUBLIC_KEY" ]]; then
+            echo "Set the release environment variable SPARKLE_PUBLIC_KEY to the expected production SUPublicEDKey." >&2
+            exit 1
+          fi
+          python3 - "$SPARKLE_PUBLIC_KEY" <<'PY'
+          import base64
+          import sys
+
+          key = sys.argv[1].strip()
+          try:
+              decoded = base64.b64decode(key, validate=True)
+          except ValueError:
+              sys.exit("SPARKLE_PUBLIC_KEY must be a valid 32-byte Base64 Ed25519 public key.")
+          if len(decoded) != 32 or base64.b64encode(decoded).decode("ascii") != key:
+              sys.exit("SPARKLE_PUBLIC_KEY must be a valid 32-byte Base64 Ed25519 public key.")
+          PY
 
       - name: Verify toolchain
         run: |
@@ -95,6 +118,7 @@ jobs:
       - name: Strip, sign and package the Sparkle update
         env:
           SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+          SPARKLE_PUBLIC_KEY: ${{ vars.SPARKLE_PUBLIC_KEY }}
           RELEASE_TAG: ${{ inputs.tag }}
           RELEASE_BUILD: ${{ steps.version.outputs.build }}
           PACKAGE_DIR: ${{ steps.staging.outputs.package_dir }}
@@ -105,12 +129,17 @@ jobs:
             echo "Set the release environment secret SPARKLE_PRIVATE_KEY." >&2
             exit 1
           fi
+          if [[ -z "$SPARKLE_PUBLIC_KEY" ]]; then
+            echo "Set the release environment variable SPARKLE_PUBLIC_KEY to the expected production SUPublicEDKey." >&2
+            exit 1
+          fi
           releases="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases"
           printf '%s\n' "$SPARKLE_PRIVATE_KEY" | env -u SPARKLE_PRIVATE_KEY \
             python3 scripts/package-sparkle-update.py \
               .deriveddata-codex/Build/Products/Release/AudioMator.app \
               "$PACKAGE_DIR" \
               --key-file - \
+              --expected-public-key "$SPARKLE_PUBLIC_KEY" \
               --appcast-url "$releases/latest/download/appcast.xml" \
               --download-url "$releases/download/$RELEASE_TAG/AudioMator.$RELEASE_BUILD.zip"
 

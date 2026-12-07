@@ -6,6 +6,44 @@ import Foundation
 /// rename transaction cannot overlap metadata writes to either the source or
 /// destination path. Reservations are acquired atomically to avoid deadlocks.
 actor FileMutationCoordinator {
+    // The lock protects the termination gate so AppKit termination checks can
+    // reserve an idle coordinator synchronously without hopping onto DispatchQueue.main.
+    private nonisolated final class TerminationGate: @unchecked Sendable {
+        private let lock = NSLock()
+        private var activeOperations = 0
+        private var isTerminating = false
+
+        func beginOperation() -> Bool {
+            lock.withLock {
+                guard !isTerminating else { return false }
+                activeOperations += 1
+                return true
+            }
+        }
+
+        func endOperation() {
+            lock.withLock {
+                activeOperations -= 1
+            }
+        }
+
+        func beginTerminationIfIdle() -> Bool {
+            lock.withLock {
+                guard !isTerminating, activeOperations == 0 else {
+                    return false
+                }
+                isTerminating = true
+                return true
+            }
+        }
+
+        func cancelTermination() {
+            lock.withLock {
+                isTerminating = false
+            }
+        }
+    }
+
     private struct Waiter {
         let id: UUID
         let keys: Set<String>
@@ -16,33 +54,27 @@ actor FileMutationCoordinator {
     private var waiters: [Waiter] = []
     private var pendingWaiterIDs: Set<UUID> = []
     private var cancelledWaiterIDs: Set<UUID> = []
-    private var activeOperations = 0
-    private var isTerminating = false
+    private let terminationGate = TerminationGate()
 
     var queuedMutationCount: Int {
         pendingWaiterIDs.count
     }
 
-    /// Reserves the idle coordinator so a new write cannot race an approved quit.
-    func beginTerminationIfIdle() -> Bool {
-        guard !isTerminating, activeOperations == 0 else {
-            return false
-        }
-        isTerminating = true
-        return true
+    /// Reserves the idle coordinator synchronously so a new write cannot race an approved quit.
+    nonisolated func beginTerminationIfIdle() -> Bool {
+        terminationGate.beginTerminationIfIdle()
     }
 
-    func cancelTermination() {
-        isTerminating = false
+    nonisolated func cancelTermination() {
+        terminationGate.cancelTermination()
     }
 
     func withExclusiveAccess<Value: Sendable>(
         to urls: [URL],
         perform operation: @Sendable () async throws -> Value
     ) async throws -> Value {
-        guard !isTerminating else { throw CancellationError() }
-        activeOperations += 1
-        defer { activeOperations -= 1 }
+        guard terminationGate.beginOperation() else { throw CancellationError() }
+        defer { terminationGate.endOperation() }
         let keys = Self.reservationKeys(for: urls)
         try await acquire(keys)
         defer { release(keys) }

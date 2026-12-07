@@ -5,13 +5,13 @@ import XCTest
 
 nonisolated final class AppTerminationGuardTests: XCTestCase {
     @MainActor
-    func testBusyModelCancelsWithoutAskingToDiscard() async {
+    func testBusyModelCancelsWithoutAskingToDiscard() {
         let mutations = FileMutationCoordinator()
         let guardForQuit = AppTerminationGuard(
             mutations: mutations, isBusy: { true }, hasUnsavedChanges: { true }
         )
         var noticeShown = false
-        let allowed = await guardForQuit.permitsTermination(
+        let allowed = guardForQuit.permitsTermination(
             confirmDiscard: {
                 XCTFail("Busy quit must preserve the draft")
                 return true
@@ -28,7 +28,7 @@ nonisolated final class AppTerminationGuardTests: XCTestCase {
         let guardForQuit = AppTerminationGuard(
             mutations: mutations, isBusy: { false }, hasUnsavedChanges: { true }
         )
-        let allowed = await guardForQuit.permitsTermination(
+        let allowed = guardForQuit.permitsTermination(
             confirmDiscard: { false }, showBusyNotice: { XCTFail("Unexpected busy notice") }
         )
         XCTAssertFalse(allowed)
@@ -42,7 +42,7 @@ nonisolated final class AppTerminationGuardTests: XCTestCase {
         let guardForQuit = AppTerminationGuard(
             mutations: mutations, isBusy: { false }, hasUnsavedChanges: { true }
         )
-        let allowed = await guardForQuit.permitsTermination(
+        let allowed = guardForQuit.permitsTermination(
             confirmDiscard: { true }, showBusyNotice: { XCTFail("Unexpected busy notice") }
         )
         XCTAssertTrue(allowed)
@@ -70,7 +70,7 @@ nonisolated final class AppTerminationGuardTests: XCTestCase {
             mutations: mutations, isBusy: { false }, hasUnsavedChanges: { false }
         )
         var noticeShown = false
-        let allowed = await guardForQuit.permitsTermination(
+        let allowed = guardForQuit.permitsTermination(
             confirmDiscard: {
                 XCTFail("Clean quit needs no confirmation")
                 return true
@@ -84,7 +84,7 @@ nonisolated final class AppTerminationGuardTests: XCTestCase {
     }
 
     @MainActor
-    func testTerminationAlertRequestsActivationOnlyWhenInactive() async {
+    func testTerminationAlertRequestsActivationOnlyWhenInactive() {
         var activationCount = 0
         AppDelegate.activateForTerminationAlertIfNeeded(isActive: true) {
             activationCount += 1
@@ -100,7 +100,7 @@ nonisolated final class AppTerminationGuardTests: XCTestCase {
         let guardForQuit = AppTerminationGuard(
             mutations: mutations, isBusy: { false }, hasUnsavedChanges: { false }
         )
-        let allowed = await guardForQuit.permitsTermination(
+        let allowed = guardForQuit.permitsTermination(
             confirmDiscard: {
                 XCTFail("Clean quit must not prompt or activate")
                 return true
@@ -110,6 +110,77 @@ nonisolated final class AppTerminationGuardTests: XCTestCase {
             }
         )
         XCTAssertTrue(allowed)
+    }
+
+    @MainActor
+    func testMainQueueTerminationRepliesSynchronouslyWithoutTerminateLater() async {
+        let mutations = FileMutationCoordinator()
+        let delegate = AppDelegate()
+        delegate.bypassesTerminationGuard = false
+        delegate.terminationGuard = AppTerminationGuard(
+            mutations: mutations,
+            isBusy: { false },
+            hasUnsavedChanges: { false }
+        )
+
+        let reply: NSApplication.TerminateReply = await withCheckedContinuation { continuation in
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    continuation.resume(returning: delegate.applicationShouldTerminate(NSApplication.shared))
+                }
+            }
+        }
+
+        XCTAssertEqual(reply, .terminateNow)
+        do {
+            _ = try await mutations.withExclusiveAccess(to: []) { 1 }
+            XCTFail("A new write was admitted after synchronous quit approval")
+        } catch {
+            XCTAssertTrue(error is CancellationError)
+        }
+    }
+
+    @MainActor
+    func testMainQueueReentrantAndCancelledTerminationReplySynchronously() async throws {
+        let mutations = FileMutationCoordinator()
+        let delegate = AppDelegate()
+        delegate.bypassesTerminationGuard = false
+        delegate.terminationGuard = AppTerminationGuard(
+            mutations: mutations,
+            isBusy: { false },
+            hasUnsavedChanges: { true }
+        )
+
+        let result: (NSApplication.TerminateReply, NSApplication.TerminateReply) = await withCheckedContinuation { continuation in
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    var nestedReply: NSApplication.TerminateReply = .terminateLater
+                    let outerReply = delegate.resolveTermination(
+                        confirmDiscard: {
+                            nestedReply = delegate.resolveTermination(
+                                confirmDiscard: {
+                                    XCTFail("Reentrant quit must not prompt again")
+                                    return true
+                                },
+                                showBusyNotice: {
+                                    XCTFail("Reentrant quit must not show busy notice")
+                                }
+                            )
+                            return false
+                        },
+                        showBusyNotice: {
+                            XCTFail("Unexpected busy notice")
+                        }
+                    )
+                    continuation.resume(returning: (outerReply, nestedReply))
+                }
+            }
+        }
+
+        XCTAssertEqual(result.0, .terminateCancel)
+        XCTAssertEqual(result.1, .terminateCancel)
+        let value = try await mutations.withExclusiveAccess(to: []) { 7 }
+        XCTAssertEqual(value, 7)
     }
 
     @MainActor

@@ -153,7 +153,7 @@ Metadata batches commit file by file, so partial success is a valid outcome. Bat
 - Waiters are granted in a way that avoids starvation: a later waiter is granted only if it conflicts with neither active work nor an older blocked waiter.
 - Cancellation while waiting removes the waiter and throws `CancellationError`; the mutation must not run later.
 - Cancellation after acquisition is checked before irreversible work starts.
-- Termination coordination: `AppTerminationGuard` calls `beginTerminationIfIdle()` during quit or Sparkle restart requests, succeeding only when no operation is active (`activeOperations == 0`). Once terminating, new `withExclusiveAccess` calls throw `CancellationError`; declining a dirty-quit confirmation or observing busy state calls `cancelTermination()` to restore write availability.
+- Termination coordination: `AppTerminationGuard` calls the synchronous, lock-backed `beginTerminationIfIdle()` during quit or Sparkle restart requests, succeeding only when no operation is active (`activeOperations == 0`). Once terminating, new `withExclusiveAccess` calls throw `CancellationError`; declining a dirty-quit confirmation or observing busy state calls `cancelTermination()` synchronously to restore write availability.
 
 Operations that use the coordinator include semantic metadata writes, raw metadata writes, erase-all, track renumbering, rename transactions, explicit rename-journal restores/acknowledgements, and selected file reloads.
 

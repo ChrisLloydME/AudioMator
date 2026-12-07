@@ -3,6 +3,7 @@ import AppKit
 class AppDelegate: NSObject, NSApplicationDelegate {
     private let hasLaunchedKey = "hasLaunchedBefore"
     var terminationGuard: AppTerminationGuard?
+    var bypassesTerminationGuard = AudioMatorTestHost.isEnabled
     private var isConfirmingTermination = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -20,19 +21,26 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard !AudioMatorTestHost.isEnabled, let terminationGuard else { return .terminateNow }
-        guard !isConfirmingTermination else { return .terminateLater }
-        isConfirmingTermination = true
+        resolveTermination(
+            confirmDiscard: { self.confirmDiscardOnQuit(in: sender) },
+            showBusyNotice: { self.showBusyOnQuit(in: sender) }
+        )
+    }
 
-        Task { @MainActor in
-            let permitsTermination = await terminationGuard.permitsTermination(
-                confirmDiscard: { self.confirmDiscardOnQuit(in: sender) },
-                showBusyNotice: { self.showBusyOnQuit(in: sender) }
-            )
-            isConfirmingTermination = false
-            sender.reply(toApplicationShouldTerminate: permitsTermination)
-        }
-        return .terminateLater
+    func resolveTermination(
+        confirmDiscard: () -> Bool,
+        showBusyNotice: () -> Void
+    ) -> NSApplication.TerminateReply {
+        guard !bypassesTerminationGuard, let terminationGuard else { return .terminateNow }
+        guard !isConfirmingTermination else { return .terminateCancel }
+        isConfirmingTermination = true
+        defer { isConfirmingTermination = false }
+
+        let permitsTermination = terminationGuard.permitsTermination(
+            confirmDiscard: confirmDiscard,
+            showBusyNotice: showBusyNotice
+        )
+        return permitsTermination ? .terminateNow : .terminateCancel
     }
 
     static func activateForTerminationAlertIfNeeded(

@@ -9,24 +9,19 @@ struct AppTerminationGuard {
     func permitsTermination(
         confirmDiscard: () -> Bool,
         showBusyNotice: () -> Void
-    ) async -> Bool {
-        guard !isBusy(), await mutations.beginTerminationIfIdle() else {
+    ) -> Bool {
+        guard !isBusy(), mutations.beginTerminationIfIdle() else {
             showBusyNotice()
             return false
         }
 
-        // The actor hop and the confirmation run loop can allow model work to start.
-        guard !isBusy() else {
-            await mutations.cancelTermination()
-            showBusyNotice()
-            return false
-        }
         if hasUnsavedChanges(), !confirmDiscard() {
-            await mutations.cancelTermination()
+            mutations.cancelTermination()
             return false
         }
+        // The modal confirmation run loop can allow model work to start.
         guard !isBusy() else {
-            await mutations.cancelTermination()
+            mutations.cancelTermination()
             showBusyNotice()
             return false
         }

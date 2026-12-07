@@ -3,23 +3,26 @@ import SwiftUI
 import AppKit
 
 struct MacWelcomeSplashView: View {
+    let pages: [WelcomeSplashPage]
     let onQuit: () -> Void
     let onContinue: () -> Void
     let onAuthorizeFileAccess: () -> FileAccessAuthorizationOutcome
     @ObservedObject var updateController: SparkleUpdateController
 
-    @State private var currentPage: WelcomeSplashPage = .welcome
+    @State private var currentPageIndex: Int = 0
     @State private var fileAccessGrantPath: String?
     @State private var fileAccessErrorMessage: String?
     @State private var automaticUpdatesSelection: WelcomeAutomaticUpdatesSelection
 
     init(
+        pages: [WelcomeSplashPage] = WelcomeSplashPage.allCases,
         onQuit: @escaping () -> Void,
         onContinue: @escaping () -> Void,
         initialFileAccessGrantPath: String?,
         onAuthorizeFileAccess: @escaping () -> FileAccessAuthorizationOutcome,
         updateController: SparkleUpdateController
     ) {
+        self.pages = pages.isEmpty ? WelcomeSplashPage.allCases : pages
         self.onQuit = onQuit
         self.onContinue = onContinue
         self.onAuthorizeFileAccess = onAuthorizeFileAccess
@@ -28,6 +31,22 @@ struct MacWelcomeSplashView: View {
         _automaticUpdatesSelection = State(
             initialValue: WelcomeAutomaticUpdatesSelection(updateController: updateController)
         )
+    }
+
+    private var currentPage: WelcomeSplashPage {
+        pages[min(max(currentPageIndex, 0), pages.count - 1)]
+    }
+
+    private var hasPreviousPage: Bool {
+        currentPageIndex > 0
+    }
+
+    private var hasNextPage: Bool {
+        currentPageIndex + 1 < pages.count
+    }
+
+    private var isFullOnboardingFlow: Bool {
+        pages.first == .welcome
     }
 
     var body: some View {
@@ -51,6 +70,9 @@ struct MacWelcomeSplashView: View {
         .audiomatorSafeAreaBar(edge: .bottom, spacing: 0) {
             MacWelcomeSplashButtonBar(
                 currentPage: currentPage,
+                hasPreviousPage: hasPreviousPage,
+                hasNextPage: hasNextPage,
+                isFullOnboardingFlow: isFullOnboardingFlow,
                 onQuit: onQuit,
                 onBack: retreat,
                 onSkip: advance,
@@ -75,18 +97,20 @@ struct MacWelcomeSplashView: View {
     }
 
     private func advance() {
-        guard let nextPage = currentPage.next else {
-            automaticUpdatesSelection.apply(to: updateController)
-            onContinue()
+        if hasNextPage {
+            currentPageIndex += 1
             return
         }
 
-        currentPage = nextPage
+        if pages.contains(.softwareUpdates) {
+            automaticUpdatesSelection.apply(to: updateController)
+        }
+        onContinue()
     }
 
     private func retreat() {
-        guard let previousPage = currentPage.previous else { return }
-        currentPage = previousPage
+        guard hasPreviousPage else { return }
+        currentPageIndex -= 1
     }
 
     private func continueFromCurrentPage() {
@@ -444,6 +468,9 @@ private struct MacWelcomeSplashRow: View {
 
 private struct MacWelcomeSplashButtonBar: View {
     let currentPage: WelcomeSplashPage
+    let hasPreviousPage: Bool
+    let hasNextPage: Bool
+    let isFullOnboardingFlow: Bool
     let onQuit: () -> Void
     let onBack: () -> Void
     let onSkip: () -> Void
@@ -452,12 +479,12 @@ private struct MacWelcomeSplashButtonBar: View {
 
     var body: some View {
         HStack {
-            if currentPage == .welcome {
-                Button("Quit", action: onQuit)
+            if hasPreviousPage {
+                Button("Back", action: onBack)
                     .buttonStyle(MacWelcomeGlassButtonStyle())
                     .keyboardShortcut(.cancelAction)
             } else {
-                Button("Back", action: onBack)
+                Button("Quit", action: onQuit)
                     .buttonStyle(MacWelcomeGlassButtonStyle())
                     .keyboardShortcut(.cancelAction)
             }
@@ -476,8 +503,8 @@ private struct MacWelcomeSplashButtonBar: View {
     }
 
     private var primaryButtonTitle: LocalizedStringKey {
-        if currentPage.next == nil {
-            return "Get Started"
+        if !hasNextPage {
+            return isFullOnboardingFlow ? "Get Started" : "Continue"
         }
 
         if currentPage == .fileAccess, !hasFileAccessGrant {

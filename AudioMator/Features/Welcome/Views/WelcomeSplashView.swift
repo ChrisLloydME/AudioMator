@@ -1,14 +1,32 @@
 import SwiftUI
 
 struct WelcomeSplashView: View {
+    let pages: [WelcomeSplashPage]
     let onQuit: () -> Void
     let onContinue: () -> Void
     let initialFileAccessGrantPath: String?
     let onAuthorizeFileAccess: () -> FileAccessAuthorizationOutcome
     let updateController: SparkleUpdateController
 
+    init(
+        pages: [WelcomeSplashPage] = WelcomeSplashPage.allCases,
+        onQuit: @escaping () -> Void,
+        onContinue: @escaping () -> Void,
+        initialFileAccessGrantPath: String?,
+        onAuthorizeFileAccess: @escaping () -> FileAccessAuthorizationOutcome,
+        updateController: SparkleUpdateController
+    ) {
+        self.pages = pages
+        self.onQuit = onQuit
+        self.onContinue = onContinue
+        self.initialFileAccessGrantPath = initialFileAccessGrantPath
+        self.onAuthorizeFileAccess = onAuthorizeFileAccess
+        self.updateController = updateController
+    }
+
     var body: some View {
         MacWelcomeSplashView(
+            pages: pages,
             onQuit: onQuit,
             onContinue: onContinue,
             initialFileAccessGrantPath: initialFileAccessGrantPath,

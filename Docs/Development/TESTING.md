@@ -4,14 +4,14 @@ AudioMator has two test targets and no UI automation suite. This document descri
 
 The required metadata coverage and unified release gate are specified in [Metadata test strategy](METADATA_TEST_STRATEGY.md). Use `bash scripts/validate-release.sh` for release acceptance; individual successful suites are not full Mapping conformance.
 
-The current source declares **1,140 app-hosted tests across 121 `XCTestCase` classes**, **130 SwiftPM core tests across 8 classes**, and **41 policy, packaging, and crash-recovery tests** under `scripts/tests`.
+The current source declares **1,141 app-hosted tests across 121 `XCTestCase` classes**, **130 SwiftPM core tests across 8 classes**, and **41 policy, packaging, and crash-recovery tests** under `scripts/tests`.
 
 ## Test Targets
 
 | Target | Kind | Root | Framework | Test functions | XCTestCase classes |
 | --- | --- | --- | --- | ---: | ---: |
 | `AudioMatorCoreLogicTests` | SwiftPM test target | `Tests/AudioMatorCoreLogicTests` | XCTest | 130 | 8 |
-| `AudioMatorTests` | App-hosted Xcode unit-test bundle | `AudioMatorTests` | XCTest | 1,140 | 121 |
+| `AudioMatorTests` | App-hosted Xcode unit-test bundle | `AudioMatorTests` | XCTest | 1,141 | 121 |
 
 - There is no Swift Testing (`import Testing`, `@Test`) usage.
 - There are 129 `XCTestCase` classes across both targets (121 app-hosted and 8 core). Every app-hosted class is declared `nonisolated` and opts into `@MainActor` where it uses app models. See the isolation convention below.
@@ -94,11 +94,11 @@ A file in this target must stay Foundation-only and deterministic. It may use a 
 | `Integration/Network` | 8 | 123 | mocked HTTP faults, MusicBrainz response-shape validation/cache admission/numeric decoding, iTunes storefront and language scoping, LRCLIB reviewed binding/session cancellation, artwork storefront selection, search/download fault separation, retry/cancel and attempt identity, page traversal, search restart |
 | `Integration/TagLib` | 14 | 165 | real TagLib reads/writes on temporary fixture copies, date state matrices, provider save journeys, staged-artwork save/readback, MP4 cover diagnostics, MP4 native/storage editor persistence and preflight |
 | `Performance` | 5 | 22 | batch concurrency, publication bounds, IO stages, online workbench work bounds, progressive Quick Import counters (decode excluded/included) |
-| `Unit/Core` | 21 | 101 | tag numbers, formatters, fuzzy matching, MuseAmp, provider helpers, network and license disclosure registries, issue log, markdown, update configuration, welcome automatic-update onboarding, and quit protection |
+| `Unit/Core` | 21 | 102 | tag numbers, formatters, fuzzy matching, MuseAmp, provider helpers, network and license disclosure registries, issue log, markdown, update configuration, welcome automatic-update onboarding, and quit protection |
 | `Unit/Presentation` | 18 | 109 | artwork preview cache, inspector scroll routing/offset preservation/inline double-click handoff/Escape paired-number revert/draft scope survival/quick-edit mixed-value protection, unified editor row names and mapping-table parity, status text, list selection (including track-list Command-A scoping), comparison builders, folder selection, field guide and embedded genre lookup, macOS 15 SF Symbol compatibility fallbacks |
 | `Root` | 2 | 16 | source-policy checks for write-plan routing and sensitive logging |
 | `TestSupport` | 8 | 0 | shared test factories, Metadata Editor helpers, Quick Import counting/synthetic adapters, and the ID3v2.3 fixture builder (no test functions) |
-| **Total** | **129** | **1,140** | |
+| **Total** | **129** | **1,141** | |
 
 Notable coverage:
 

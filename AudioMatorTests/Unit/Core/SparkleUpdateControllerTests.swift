@@ -175,6 +175,47 @@ nonisolated final class SparkleUpdateControllerTests: XCTestCase {
     }
 
     @MainActor
+    func testWelcomeSplashLaunchPagesSeparateFirstInstallAndUpgrades() {
+        // First-time install (or Settings reset) walks through the full Welcome flow.
+        XCTAssertEqual(
+            WelcomeSplashProgress.pagesToPresentOnLaunch(hasCompleted: false, completedVersion: 0),
+            WelcomeSplashPage.allCases
+        )
+        XCTAssertEqual(
+            WelcomeSplashProgress.pagesToPresentOnLaunch(hasCompleted: false, completedVersion: 3),
+            WelcomeSplashPage.allCases
+        )
+
+        // Upgrading from v3 shows only the new Automatic Software Updates page.
+        XCTAssertEqual(
+            WelcomeSplashProgress.pagesToPresentOnLaunch(hasCompleted: true, completedVersion: 3),
+            [.softwareUpdates]
+        )
+
+        // Upgrading from v2 shows the newly added File Access and Automatic Software Updates pages.
+        XCTAssertEqual(
+            WelcomeSplashProgress.pagesToPresentOnLaunch(hasCompleted: true, completedVersion: 2),
+            [.fileAccess, .softwareUpdates]
+        )
+
+        // Pre-versioned v0/v1 completions still present the full updated Welcome flow.
+        XCTAssertEqual(
+            WelcomeSplashProgress.pagesToPresentOnLaunch(hasCompleted: true, completedVersion: 1),
+            WelcomeSplashPage.allCases
+        )
+        XCTAssertEqual(
+            WelcomeSplashProgress.pagesToPresentOnLaunch(hasCompleted: true, completedVersion: 0),
+            WelcomeSplashPage.allCases
+        )
+
+        // Already on current version presents nothing on launch.
+        XCTAssertEqual(
+            WelcomeSplashProgress.pagesToPresentOnLaunch(hasCompleted: true, completedVersion: 4),
+            []
+        )
+    }
+
+    @MainActor
     func testWelcomeAutomaticUpdatesSelectionStagesAndAppliesPreferences() {
         // Default unconfigured controller: apply is a safe no-op.
         let unconfigured = SparkleUpdateController(driver: nil)

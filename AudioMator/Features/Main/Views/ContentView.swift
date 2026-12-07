@@ -26,6 +26,7 @@ struct ContentView: View {
     @AppStorage("suppressesUnsavedInspectorDiscardWarning", store: AudioMatorTestHost.preferences) private var suppressesUnsavedInspectorDiscardWarning: Bool = false
     @State private var isInspectorVisible: Bool = true
     @State private var isWelcomeSplashPresented: Bool = false
+    @State private var welcomeSplashPages: [WelcomeSplashPage] = WelcomeSplashPage.allCases
     @State private var pendingQuitAfterWelcomeDismiss: Bool = false
 
     // Full metadata dump (user-facing feature)
@@ -70,6 +71,7 @@ struct ContentView: View {
             }
             .sheet(isPresented: $isWelcomeSplashPresented, onDismiss: handleWelcomeSplashDismissed) {
                 WelcomeSplashView(
+                    pages: welcomeSplashPages,
                     onQuit: quitApplication,
                     onContinue: dismissWelcomeSplash,
                     initialFileAccessGrantPath: viewModel.primaryFileAccessGrantPath,
@@ -90,7 +92,10 @@ struct ContentView: View {
                 Task { await viewModel.refreshSelectedFilesAfterActivation() }
             }
             .task {
-                guard shouldPresentWelcomeSplashOnLaunch, !isWelcomeSplashPresented else { return }
+                let pages = welcomeSplashPagesForLaunch
+                guard !pages.isEmpty, !isWelcomeSplashPresented else { return }
+                pendingQuitAfterWelcomeDismiss = false
+                welcomeSplashPages = pages
                 isWelcomeSplashPresented = true
             }
             .onChange(of: viewModel.activeSidebarSelection) { _, resolvedSelection in
@@ -101,6 +106,7 @@ struct ContentView: View {
             .onReceive(NotificationCenter.default.publisher(for: .showWelcomeSplash)) { _ in
                 guard !isWelcomeSplashPresented else { return }
                 pendingQuitAfterWelcomeDismiss = false
+                welcomeSplashPages = WelcomeSplashPage.allCases
                 isWelcomeSplashPresented = true
             }
             .onReceive(NotificationCenter.default.publisher(for: .requestRefreshWatchedFolders)) { _ in
@@ -274,8 +280,8 @@ struct ContentView: View {
         isWelcomeSplashPresented = false
     }
 
-    private var shouldPresentWelcomeSplashOnLaunch: Bool {
-        WelcomeSplashProgress.shouldPresent(
+    private var welcomeSplashPagesForLaunch: [WelcomeSplashPage] {
+        WelcomeSplashProgress.pagesToPresentOnLaunch(
             hasCompleted: hasCompletedWelcomeSplash,
             completedVersion: completedWelcomeSplashVersion
         )

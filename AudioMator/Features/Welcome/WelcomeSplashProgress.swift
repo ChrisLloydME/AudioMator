@@ -6,7 +6,32 @@ enum WelcomeSplashProgress {
     static let currentVersion = 4
 
     static func shouldPresent(hasCompleted: Bool, completedVersion: Int) -> Bool {
-        !hasCompleted || completedVersion < currentVersion
+        !pagesToPresentOnLaunch(
+            hasCompleted: hasCompleted,
+            completedVersion: completedVersion
+        ).isEmpty
+    }
+
+    static func pagesToPresentOnLaunch(
+        hasCompleted: Bool,
+        completedVersion: Int
+    ) -> [WelcomeSplashPage] {
+        guard hasCompleted else {
+            return WelcomeSplashPage.allCases
+        }
+
+        guard completedVersion < currentVersion else {
+            return []
+        }
+
+        switch completedVersion {
+        case 3:
+            return [.softwareUpdates]
+        case 2:
+            return [.fileAccess, .softwareUpdates]
+        default:
+            return WelcomeSplashPage.allCases
+        }
     }
 }
 

@@ -17,7 +17,7 @@ Both source roots (`AudioMator/`, `AudioMatorTests/`) use Xcode's file-system sy
 | --- | --- | --- |
 | `PRODUCT_BUNDLE_IDENTIFIER` | `com.TheLloydME.AudioMator.Beta` | `com.LloydME.AudioMator` |
 | `MARKETING_VERSION` | `3.0.3` | `3.0.3` |
-| `CURRENT_PROJECT_VERSION` | `3610` | `3610` |
+| `CURRENT_PROJECT_VERSION` | `3612` | `3612` |
 | `MACOSX_DEPLOYMENT_TARGET` | `15.0` | `15.0` |
 | `SDKROOT` / `SUPPORTED_PLATFORMS` | `macosx` | `macosx` |
 | `SWIFT_VERSION` | `5.0` | `5.0` |
@@ -221,7 +221,7 @@ All app preferences use `UserDefaults.standard` except when running as the test 
 | `SUSkippedVersion`, `SUSkippedMajorVersion`, `SUSkippedMajorSubreleaseVersion` | Sparkle 2.10.1 skipped-update identifiers, written only if the user skips an update and cleared when reset |
 | `SUUpdateGroupIdentifier` | Sparkle 2.10.1 phased-rollout group ID, written only if an appcast item uses phased rollouts |
 
-Verified against pinned Sparkle 2.10.1 (`ab7d71291238df6e0492143b120c9b696a35f603`) on 2026-12-07: `Config/Info.plist` sets `SUEnableAutomaticChecks = false`, `SUAutomaticallyUpdate = false`, and `SUSignedFeedFailureExpirationInterval = 0`, and omits `SUAllowsAutomaticUpdates` so `allowsAutomaticUpdates` tracks `automaticallyChecksForUpdates`. AudioMator exposes only `automaticallyChecksForUpdates` and `automaticallyDownloadsUpdates` on the Welcome screen's Automatic Software Updates page and in **Settings → General → Updates** and does not enable system profiling or feed overrides; Sparkle therefore writes `SUEnableAutomaticChecks` and `SUAutomaticallyUpdate` only when the user changes those settings, and does not write `SUInitialFailedFeedSigningValidationDate` (clearing it on a verified signed feed) or profiling/feed-override defaults keys in normal operation.
+Verified against pinned Sparkle 2.10.1 (`ab7d71291238df6e0492143b120c9b696a35f603`) on 2026-12-07: `Config/Info.plist` sets `SUEnableAutomaticChecks = false`, `SUAutomaticallyUpdate = false`, and `SUSignedFeedFailureExpirationInterval = 0`, and omits `SUAllowsAutomaticUpdates` so `allowsAutomaticUpdates` tracks `automaticallyChecksForUpdates`. AudioMator exposes only `automaticallyChecksForUpdates` and `automaticallyDownloadsUpdates` on the Welcome screen's Automatic Software Updates page and in **Settings → General → Updates** and does not enable system profiling or feed overrides; Sparkle therefore writes `SUEnableAutomaticChecks` and `SUAutomaticallyUpdate` only when the user changes those settings, and does not write `SUInitialFailedFeedSigningValidationDate` (clearing it on a verified signed feed) or profiling/feed-override defaults keys in normal operation. Disabling `automaticallyDownloadsUpdates` updates Sparkle's future download preference only; by Sparkle 2.10.1 design (`SPUUpdaterDelegate.h` / `SPUAutomaticUpdateDriver`), if an update has already finished preparing for install-on-quit, Sparkle's installer handoff still attempts to install it when the app terminates.
 
 ### Files
 

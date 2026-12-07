@@ -98,7 +98,7 @@ AudioMator's current artwork implementation is written in Swift in this reposito
 - Releases: <https://github.com/ChrisLloydME/AudioMator/releases>
 - Role: published release metadata, standalone release notes (via the GitHub API), and hosted signed Sparkle appcast and update ZIP archives for packaged releases.
 
-AudioMator release tags use the form `V<version>B<build>`, for example `V3.0.3B3610` for the current project values.
+AudioMator release tags use the form `V<version>B<build>`, for example `V3.0.3B3612` for the current project values.
 
 ## Local-First Behavior
 

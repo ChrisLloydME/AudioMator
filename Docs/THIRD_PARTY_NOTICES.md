@@ -147,7 +147,7 @@ No MuseAmp source code is copied into AudioMator. The acknowledgement and licens
 
 ### Service Notice
 
-GitHub Releases is a web service, not third-party source code bundled into AudioMator. Standalone release notes read the published release list from `api.github.com`. Packaged releases use Sparkle to fetch the signed `appcast.xml` and `AudioMator.<build>.zip` from GitHub Releases on user request (or on Sparkle's schedule when automatic updates are enabled in Settings → General), and verify both Ed25519 signatures before extraction. AudioMator release tags use the form `V<version>B<build>`, for example `V3.0.3B3610` for the current project values.
+GitHub Releases is a web service, not third-party source code bundled into AudioMator. Standalone release notes read the published release list from `api.github.com`. Packaged releases use Sparkle to fetch the signed `appcast.xml` and `AudioMator.<build>.zip` from GitHub Releases on user request (or on Sparkle's schedule when automatic updates are enabled in Settings → General), and verify both Ed25519 signatures before extraction. AudioMator release tags use the form `V<version>B<build>`, for example `V3.0.3B3612` for the current project values.
 
 ## Bundled License Resources
 

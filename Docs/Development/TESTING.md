@@ -4,14 +4,14 @@ AudioMator has two test targets and no UI automation suite. This document descri
 
 The required metadata coverage and unified release gate are specified in [Metadata test strategy](METADATA_TEST_STRATEGY.md). Use `bash scripts/validate-release.sh` for release acceptance; individual successful suites are not full Mapping conformance.
 
-The current source declares **1,144 app-hosted tests across 121 `XCTestCase` classes**, **130 SwiftPM core tests across 8 classes**, and **44 policy, packaging, and crash-recovery tests** under `scripts/tests`.
+The current source declares **1,145 app-hosted tests across 121 `XCTestCase` classes**, **130 SwiftPM core tests across 8 classes**, and **44 policy, packaging, and crash-recovery tests** under `scripts/tests`.
 
 ## Test Targets
 
 | Target | Kind | Root | Framework | Test functions | XCTestCase classes |
 | --- | --- | --- | --- | ---: | ---: |
 | `AudioMatorCoreLogicTests` | SwiftPM test target | `Tests/AudioMatorCoreLogicTests` | XCTest | 130 | 8 |
-| `AudioMatorTests` | App-hosted Xcode unit-test bundle | `AudioMatorTests` | XCTest | 1,144 | 121 |
+| `AudioMatorTests` | App-hosted Xcode unit-test bundle | `AudioMatorTests` | XCTest | 1,145 | 121 |
 
 - There is no Swift Testing (`import Testing`, `@Test`) usage.
 - There are 129 `XCTestCase` classes across both targets (121 app-hosted and 8 core). Every app-hosted class is declared `nonisolated` and opts into `@MainActor` where it uses app models. See the isolation convention below.
@@ -86,7 +86,7 @@ A file in this target must stay Foundation-only and deterministic. It may use a 
 
 | Directory | Files | Tests | Validates |
 | --- | ---: | ---: | --- |
-| `Application/MetadataEditing` | 26 | 299 | pipeline contract, batch summaries, reload workflow, revision conflicts, view-model orchestration, conflict strategies, editor store, text pipeline, renumber execution |
+| `Application/MetadataEditing` | 26 | 300 | pipeline contract, batch summaries, reload workflow, revision conflicts, view-model orchestration, conflict strategies, editor store, text pipeline, renumber execution |
 | `Application/MetadataExchange` | 6 | 112 | fixture parsing, profile v2, planner import/export/matching/limits, field transfer |
 | `Application/Rename` | 10 | 81 | durable rename journal and exclusive-move service, journal fault/cleanup/failure controls, startup recovery bootstrap and path blocks, transaction rollback, template parsing, filename extraction, refresh safety |
 | `Application/WatchedFolders` | 7 | 60 | hierarchical subfolder browsing, scoping, untagged FLAC batch-edit isolation and fallback when a subfolder disappears during browsing or a pending Inspector discard confirmation; identity-aware descriptor reconciliation (same-key rebinding, terminal events, stale-callback suppression), cap omission, permission loss, cancelled scan, removal/reappearance, ViewModel follow-up-scan single-fire, monitor plan/cap, bookmark persistence/corruption, security-scope balancing |
@@ -98,9 +98,11 @@ A file in this target must stay Foundation-only and deterministic. It may use a 
 | `Unit/Presentation` | 18 | 109 | artwork preview cache, inspector scroll routing/offset preservation/inline double-click handoff/Escape paired-number revert/draft scope survival/quick-edit mixed-value protection, unified editor row names and mapping-table parity, status text, list selection (including track-list Command-A scoping), comparison builders, folder selection, field guide and embedded genre lookup, macOS 15 SF Symbol compatibility fallbacks |
 | `Root` | 2 | 16 | source-policy checks for write-plan routing and sensitive logging |
 | `TestSupport` | 8 | 0 | shared test factories, Metadata Editor helpers, Quick Import counting/synthetic adapters, and the ID3v2.3 fixture builder (no test functions) |
-| **Total** | **129** | **1,144** | |
+| **Total** | **129** | **1,145** | |
 
 Notable coverage:
+
+- File revision coverage checks that fingerprint capture rejects a final symbolic link and accepts a regular file reached through a parent directory alias.
 
 - `InspectorInteractionTests` hosts the 820 × 540 Text Transform sheet in Find & Replace mode and checks that the Preview fits its 780-point row width and provides at least 120 points of visible height.
 - Core date picker tests verify partial dates, UTC conversion, fractional-second round trips, fall-back occurrence toggling, spring-forward choices with distinct UTC previews, and the finer-precision fallback when truncation would cross a DST transition. The app-hosted date picker suite verifies exact FLAC readback from Metadata Editor Add Field and from freeform dates written via CSV, text, and filename plans. Viewport logic tests cover narrow-window bounds separately from manual sheet presentation.

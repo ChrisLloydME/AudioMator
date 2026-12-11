@@ -24,14 +24,24 @@ struct AudioFileFingerprint: Equatable, Hashable, Sendable {
     }
 
     nonisolated static func capture(at url: URL) throws -> AudioFileFingerprint {
-        let normalizedURL = url.standardizedFileURL.resolvingSymlinksInPath()
-        let attributes = try FileManager.default.attributesOfItem(atPath: normalizedURL.path)
-        let size = (attributes[.size] as? NSNumber)?.uint64Value ?? 0
-        let modificationDate = attributes[.modificationDate] as? Date ?? .distantPast
+        guard url.isFileURL, !url.path.isEmpty else {
+            throw AudioFileFingerprintValidationError.unavailable(fileName: url.lastPathComponent)
+        }
+        // Inspect the actual directory entry. Resolving the final component
+        // first would give a replacement symlink the target's fingerprint.
+        let standardizedURL = url.standardizedFileURL
+        let attributes = try FileManager.default.attributesOfItem(atPath: standardizedURL.path)
+        guard attributes[.type] as? FileAttributeType == .typeRegular,
+              let size = attributes[.size] as? NSNumber,
+              let modificationDate = attributes[.modificationDate] as? Date else {
+            throw AudioFileFingerprintValidationError.unavailable(fileName: url.lastPathComponent)
+        }
+        let normalizedURL = standardizedURL.deletingLastPathComponent().resolvingSymlinksInPath()
+            .appendingPathComponent(standardizedURL.lastPathComponent)
 
         return AudioFileFingerprint(
             normalizedPath: normalizedURL.path.precomposedStringWithCanonicalMapping,
-            fileSize: size,
+            fileSize: size.uint64Value,
             contentModificationDate: modificationDate,
             fileSystemNumber: (attributes[.systemNumber] as? NSNumber)?.uint64Value,
             fileNumber: (attributes[.systemFileNumber] as? NSNumber)?.uint64Value

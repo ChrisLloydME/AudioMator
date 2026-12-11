@@ -1009,7 +1009,7 @@ extension AudioViewModel {
                         return AudioFileLoadOutcome(
                             input: input,
                             file: nil,
-                            failureReason: (error as NSError).localizedDescription
+                            failureReason: audioFileLoadFailureReason(error, input: input)
                         )
                     }
                 }
@@ -1091,7 +1091,7 @@ extension AudioViewModel {
                         return AudioFileLoadOutcome(
                             input: input,
                             file: nil,
-                            failureReason: (error as NSError).localizedDescription
+                            failureReason: audioFileLoadFailureReason(error, input: input)
                         )
                     }
                 }
@@ -1121,7 +1121,8 @@ extension AudioViewModel {
         } catch is CancellationError {
             throw CancellationError()
         } catch {
-            guard retryTransientFailures, !Task.isCancelled else { throw error }
+            guard retryTransientFailures, !Task.isCancelled,
+                  !(error is AudioFileFingerprintValidationError) else { throw error }
 
             // A newly selected security-scoped or file-provider URL can be
             // briefly unavailable while macOS grants access or materializes its
@@ -1130,6 +1131,16 @@ extension AudioViewModel {
             try await Task.sleep(for: .milliseconds(200))
             return try await metadataPipeline.loadAudioFile(at: url, id: id)
         }
+    }
+
+    nonisolated private static func audioFileLoadFailureReason(
+        _ error: any Error,
+        input: AudioFileLoadInput
+    ) -> String {
+        if input.expected != nil, error is AudioFileFingerprintValidationError {
+            return changedWhileReadingMessage
+        }
+        return (error as NSError).localizedDescription
     }
 
     /// Verifies that a full read observed the exact selected entry. The captured

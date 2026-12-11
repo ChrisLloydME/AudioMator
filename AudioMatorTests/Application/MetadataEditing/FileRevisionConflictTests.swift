@@ -5,6 +5,28 @@ import XCTest
 
 nonisolated final class FileRevisionConflictTests: XCTestCase {
     @MainActor
+    func testFingerprintRejectsFinalSymlinksAndNonregularEntries() throws {
+        let url = try fixtureCopy()
+        let directory = url.deletingLastPathComponent()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let fingerprint = try AudioFileFingerprint.capture(at: url)
+
+        let parentAlias = directory.appendingPathComponent("parent-alias")
+        try FileManager.default.createSymbolicLink(at: parentAlias, withDestinationURL: directory)
+        XCTAssertEqual(
+            try AudioFileFingerprint.capture(at: parentAlias.appendingPathComponent(url.lastPathComponent)),
+            fingerprint
+        )
+
+        let moved = directory.appendingPathComponent("moved.flac")
+        try FileManager.default.moveItem(at: url, to: moved)
+        try FileManager.default.createSymbolicLink(at: url, withDestinationURL: moved)
+        XCTAssertThrowsError(try AudioFileFingerprint.capture(at: url))
+        XCTAssertThrowsError(try validateExpectedFileFingerprint(fingerprint, at: url))
+        XCTAssertThrowsError(try AudioFileFingerprint.capture(at: directory))
+    }
+
+    @MainActor
     func testPermissionOnlyChangeRejectsOldVersionDespiteIdenticalContents() throws {
         let url = try fixtureCopy()
         defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }

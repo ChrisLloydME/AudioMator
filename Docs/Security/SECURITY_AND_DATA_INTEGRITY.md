@@ -121,7 +121,7 @@ The in-app disclosure registry includes API lookups, artwork downloads, embedded
 
 - Container parsing is delegated to TagLib through `TagLibAudioMetadata`. The app does not implement a defensive parser of its own.
 - Audio loads have no app-level file-size or complexity limit. Large or adversarial files are bounded only by the platform and the dependency.
-- The app reads a fingerprint and a full snapshot before editing; unreadable or changed files fail closed.
+- The app reads a fingerprint and a full snapshot before editing. Fingerprint capture requires a regular file with size and modification evidence and rejects a final-component symlink before capturing a snapshot. Unreadable or changed files fail closed.
 - Integration tests use only small, valid committed fixtures. There is no fuzzing, malformed-file corpus, or memory-safety testing in this repository.
 - The external package's robustness is not verified here.
 

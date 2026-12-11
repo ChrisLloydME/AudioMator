@@ -9,7 +9,7 @@ AudioMator must decide whether a file on disk is still the file a draft was crea
 | App fingerprint | `AudioFileFingerprint.capture` | normalized path, file size, content modification date, device number, inode |
 | Package version | `TagLibMetadataManager.fileVersion` | opaque `MetadataFileVersion` owned by `TagLibAudioMetadata` |
 
-Neither guard is a content hash. The fingerprint detects common replacements and edits; the package version adds the dependency's own transaction check. AudioMator does not inspect the package version's internal fields.
+Fingerprint capture requires a regular file with size and modification evidence. It resolves symbolic links in the parent directory for path comparison and rejects a final-component symbolic link. Neither guard is a content hash. The fingerprint detects common replacements and edits; the package version adds the dependency's own transaction check. AudioMator does not inspect the package version's internal fields.
 
 Consequences, verified by app-hosted tests:
 

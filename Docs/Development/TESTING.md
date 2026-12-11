@@ -4,14 +4,14 @@ AudioMator has two test targets and no UI automation suite. This document descri
 
 The required metadata coverage and unified release gate are specified in [Metadata test strategy](METADATA_TEST_STRATEGY.md). Use `bash scripts/validate-release.sh` for release acceptance; individual successful suites are not full Mapping conformance.
 
-The current source declares **1,147 app-hosted tests across 121 `XCTestCase` classes**, **130 SwiftPM core tests across 8 classes**, and **44 policy, packaging, and crash-recovery tests** under `scripts/tests`.
+The current source declares **1,148 app-hosted tests across 121 `XCTestCase` classes**, **130 SwiftPM core tests across 8 classes**, and **44 policy, packaging, and crash-recovery tests** under `scripts/tests`.
 
 ## Test Targets
 
 | Target | Kind | Root | Framework | Test functions | XCTestCase classes |
 | --- | --- | --- | --- | ---: | ---: |
 | `AudioMatorCoreLogicTests` | SwiftPM test target | `Tests/AudioMatorCoreLogicTests` | XCTest | 130 | 8 |
-| `AudioMatorTests` | App-hosted Xcode unit-test bundle | `AudioMatorTests` | XCTest | 1,147 | 121 |
+| `AudioMatorTests` | App-hosted Xcode unit-test bundle | `AudioMatorTests` | XCTest | 1,148 | 121 |
 
 - There is no Swift Testing (`import Testing`, `@Test`) usage.
 - There are 129 `XCTestCase` classes across both targets (121 app-hosted and 8 core). Every app-hosted class is declared `nonisolated` and opts into `@MainActor` where it uses app models. See the isolation convention below.
@@ -92,13 +92,13 @@ A file in this target must stay Foundation-only and deterministic. It may use a 
 | `Application/WatchedFolders` | 7 | 60 | hierarchical subfolder browsing, scoping, untagged FLAC batch-edit isolation and fallback when a subfolder disappears during browsing or a pending Inspector discard confirmation; identity-aware descriptor reconciliation (same-key rebinding, terminal events, stale-callback suppression), cap omission, permission loss, cancelled scan, removal/reappearance, ViewModel follow-up-scan single-fire, monitor plan/cap, bookmark persistence/corruption, security-scope balancing |
 | `Concurrency` | 4 | 52 | reservation ordering/cancellation/starvation, quick-import cancellation and progressive index/lease budgets, 200-track presentation stress |
 | `Integration/Network` | 8 | 123 | mocked HTTP faults, MusicBrainz response-shape validation/cache admission/numeric decoding, iTunes storefront and language scoping, LRCLIB reviewed binding/session cancellation, artwork storefront selection, search/download fault separation, retry/cancel and attempt identity, page traversal, search restart |
-| `Integration/TagLib` | 14 | 166 | real TagLib reads/writes on temporary fixture copies, date state matrices, provider save journeys, staged-artwork save/readback, MP4 cover diagnostics, MP4 native/storage editor persistence and preflight |
+| `Integration/TagLib` | 14 | 167 | real TagLib reads/writes on temporary fixture copies, date state matrices, provider save journeys, staged-artwork save/readback, MP4 cover diagnostics, MP4 native/storage editor persistence and preflight |
 | `Performance` | 5 | 22 | batch concurrency, publication bounds, IO stages, online workbench work bounds, progressive Quick Import counters (decode excluded/included) |
 | `Unit/Core` | 21 | 105 | tag numbers, formatters, fuzzy matching, MuseAmp, provider helpers, network and license disclosure registries, issue log, markdown, update configuration, welcome automatic-update onboarding, and synchronous/main-queue quit protection |
 | `Unit/Presentation` | 18 | 110 | artwork preview cache, inspector scroll routing/offset preservation/inline double-click handoff/Escape paired-number revert/draft scope survival/quick-edit mixed-value protection, unified editor row names and mapping-table parity, status text, list selection (including track-list Command-A scoping), comparison builders, folder selection, field guide and embedded genre lookup, macOS 15 SF Symbol compatibility fallbacks |
 | `Root` | 2 | 16 | source-policy checks for write-plan routing and sensitive logging |
 | `TestSupport` | 8 | 0 | shared test factories, Metadata Editor helpers, Quick Import counting/synthetic adapters, and the ID3v2.3 fixture builder (no test functions) |
-| **Total** | **129** | **1,147** | |
+| **Total** | **129** | **1,148** | |
 
 Notable coverage:
 
@@ -112,6 +112,7 @@ Notable coverage:
 - Xcode Canvas previews in `MetadataDatePickerPanel.swift` use sample data to show the expanded calendar, grouped date and time rows with an in-group UTC preview, the searchable time-zone dropdown, a narrow window, and a daylight saving choice. Inspect the sheet and the shared AppKit dropdown from the picker and Metadata Editor during manual UI acceptance.
 
 - `LicenseDisclosureTests` verifies that every acknowledged component (including Sparkle 2.10.1) has a non-empty bundled license text and that the TagLib dual-license paths, Sparkle external notices, and copyright markers are present.
+- `TagLibReadWriteIntegrationTests.testRawMetadataDumpDoesNotRepeatPropertiesAfterBareLyricTimestamp` checks that a standalone timestamp stays inside the lyrics value and that the properties after it appear only once while the native ID3v2 section remains visible.
 - `TagLibReadWriteIntegrationTests.testMP4RawMetadataDumpReportsEmbeddedCoverSize` checks that the MP4 ItemMap reports the cover count and exact byte size of each JPEG or PNG payload. It checks preservation of the dump line and artwork bytes through unrelated semantic and raw writes and omission on both the untouched fixture and after removal.
 - Real TagLib writes use temporary copies of the six committed audio fixtures. Rename tests verify that a replacement changed in place and a superseded confirmation both keep the file protected. Reviewed-write tests also invalidate a later target during the first folder request and verify that no request is made for the blocked target’s folder.
 - Metadata Editor MP4 persistence uses temporary M4A copies to test iTunes import followed by native edit and removal, all 15 native MP4 editor atoms (including boolean `hdvd` and multi-value `©con`/`©dir`), one save with raw text, Add Field against an existing legacy alias and co-editing/deleting legacy freeforms, mixed-format MP4+FLAC routing and atomic invalid-value rejection, canonical MP4 PropertyMap routing for aliased non-15 suggestions, separation of storage-backed `©grp`/`F(GROUPING)` and `©day`/`F(DATE)` rows across all four presence states and mixed-case freeforms, paired-total Add Field rejection, format-scoped edit/delete/utility behavior, shared text fill and same-format batch-fill protection against competing aliases, raw row scoping with byte-for-byte M4A preservation, independent native numbering totals and clear, numeric preflight (`Int16.max` for pairs, `Int32.max` for TV numbers), Inspector legacy numbering cleanup, semantic-promotion verification blocking untouched freeform alias deletion (`F(CONTENTGROUP)`, `F(TITLE)`, `F(LABEL)`, mixed-case `F(Media)`), explicit whitespace preservation rejection, Delete Field preflight against incompatible combinations, retained MP4 drafts across reload success and reload failure, and byte-for-byte rejection of a changed MP4 revision under both priority policies.

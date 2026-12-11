@@ -542,6 +542,29 @@ nonisolated final class TagLibReadWriteIntegrationTests: XCTestCase {
     }
 
     @MainActor
+    func testRawMetadataDumpDoesNotRepeatPropertiesAfterBareLyricTimestamp() throws {
+        let workingURL = try makeWritableCopy(of: bundledAudioFixtureURL(named: "testAudioFile.mp3"))
+        defer { removeTemporaryFixtureDirectory(containing: workingURL) }
+
+        let lyrics = "[00:01.00] first line\n[00:02.00]\n[00:03.00] last line"
+        let title = "Multiline dump regression"
+        _ = try TagLibMetadataManager.applyMetadataPatch(
+            MetadataPatch(fields: [.lyrics: .text(lyrics), .title: .text(title)]),
+            to: workingURL
+        )
+
+        let pipeline = TagLibAudioMetadataPipeline()
+        let bridgeText = try XCTUnwrap(TagLibMetadataManager.bestEffortRawMetadataText(from: workingURL))
+        let dumpText = try XCTUnwrap(pipeline.rawMetadataDumpText(for: workingURL))
+        XCTAssertEqual(try pipeline.rawMetadataValueMap(for: workingURL)["LYRICS"], [lyrics])
+        XCTAssertEqual(bridgeText.components(separatedBy: "TITLE = \(title)").count, 2)
+        XCTAssertEqual(dumpText.components(separatedBy: "TITLE = \(title)").count, 2)
+        XCTAssertTrue(dumpText.contains("LYRICS = \(lyrics)"))
+        XCTAssertTrue(dumpText.contains("[ID3v2 Frames]"))
+        XCTAssertEqual(dumpText.components(separatedBy: "[00:02.00]").count, 3)
+    }
+
+    @MainActor
     func testMP4RawMetadataDumpReportsEmbeddedCoverSize() async throws {
         let workingURL = try makeWritableCopy(of: bundledAudioFixtureURL(named: "testAudioFile.m4a"))
         defer { removeTemporaryFixtureDirectory(containing: workingURL) }

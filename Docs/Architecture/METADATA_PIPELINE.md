@@ -102,6 +102,7 @@ do not write from a live editor model:
 - Missing tags become empty strings, zero numbers, or `nil` artwork/advisory.
 - Malformed or unreadable sources throw; import reports a per-file failure and keeps successfully loaded siblings.
 - Metadata Editor includes the native MP4 fields exposed by `MetadataSnapshot.editableMP4Fields`. The raw metadata dump can show other native structures.
+- The dump rebuilds TagLib Properties from ordered raw values and preserves the native sections from the bridge dump. It recognizes the bridge’s named section headers after a blank separator, so bracketed lyrics timestamps stay within their value.
 - Legacy ID3v1 values are preserved in the raw dump and explained with compatibility notes; the modern TagLib property value is treated as authoritative.
 
 ## Representation

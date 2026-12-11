@@ -598,20 +598,22 @@ private enum MetadataPipelineSupport {
         guard let rawText else { return nil }
 
         let lines = rawText.components(separatedBy: .newlines)
-        guard let propertyHeaderIndex = lines.firstIndex(where: { line in
-            line.trimmingCharacters(in: .whitespacesAndNewlines) == "[TagLib Properties]"
-        }) else {
+        guard let propertyHeaderIndex = lines.firstIndex(of: "[TagLib Properties]") else {
             return nil
         }
 
-        let sectionStartIndex = lines[(propertyHeaderIndex + 1)...].firstIndex(where: { line in
-            let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
-            return trimmed.hasPrefix("[") && trimmed.hasSuffix("]")
-        })
-
+        // Bridge property values can contain multiple lines, including bare
+        // LRC timestamps that look like bracketed headings.
+        let sectionStartIndex = lines.indices.dropFirst(propertyHeaderIndex + 1).first { index in
+            lines[index - 1].isEmpty && bridgeNativeSectionHeaders.contains(lines[index])
+        }
         guard let sectionStartIndex else { return nil }
         return Array(lines[sectionStartIndex...])
     }
+
+    nonisolated private static let bridgeNativeSectionHeaders: Set<String> = [
+        "[ID3v2 Frames]", "[ID3v1 Tag]", "[APE Items]", "[MP4 ItemMap]", "[Xiph Comment]", "[RIFF INFO]"
+    ]
 
     nonisolated static func rawMetadataDumpTextWithCompatibilityNotes(_ rawText: String) -> String {
         let notes = legacyTagCompatibilityNotes(for: rawText)
@@ -708,8 +710,8 @@ private enum MetadataPipelineSupport {
             let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty else { continue }
 
-            if trimmed.hasPrefix("["), trimmed.hasSuffix("]") {
-                currentSection = String(trimmed.dropFirst().dropLast())
+            if line == "[TagLib Properties]" || bridgeNativeSectionHeaders.contains(line) {
+                currentSection = String(line.dropFirst().dropLast())
                 if let currentSection {
                     sections[currentSection, default: [:]] = [:]
                 }

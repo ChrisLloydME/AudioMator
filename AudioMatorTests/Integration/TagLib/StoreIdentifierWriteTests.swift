@@ -74,7 +74,7 @@ nonisolated final class StoreIdentifierWriteTests: XCTestCase {
             (aiffURL, "not-a-number"),
             (aiffURL, "-1"),
             (aiffURL, "99999999999999999999999999"),
-            (m4aURL, "4294967296"),
+            (m4aURL, "2147483648"),
         ]
         for (url, invalid) in cases {
             let file = try await pipeline.loadAudioFile(at: url, id: UUID())

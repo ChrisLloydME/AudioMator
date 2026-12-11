@@ -31,7 +31,7 @@ TagLib is linked as a separate dynamic framework inside the app. Releases must k
 
 - Project: <https://github.com/ChrisLloydME/TagLibAudioMetadata>
 - Role: Swift Package Manager dependency that exposes the TagLib-backed metadata manager used by AudioMator.
-- Version: exact published `0.8.4`, revision `ff49c1f89afa7cac13b6b6017d3b1744e060992a`; [release source](https://github.com/ChrisLloydME/TagLibAudioMetadata/tree/0.8.4).
+- Version: exact published `0.8.5`, revision `4abb29d4ba73db6abb14079e5a1382b4bdeb9b76`; [release source](https://github.com/ChrisLloydME/TagLibAudioMetadata/tree/0.8.5).
 - License: MIT License.
 - Copyright: Copyright (c) 2026 Christopher Lloyd.
 - Bundle resource: `TagLibAudioMetadata-MIT.txt`.

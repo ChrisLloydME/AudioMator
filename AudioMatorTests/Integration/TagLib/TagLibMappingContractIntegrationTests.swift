@@ -322,9 +322,23 @@ nonisolated final class TagLibMappingContractIntegrationTests: XCTestCase {
             0
         )
 
-        // Unknown native code 4 is readable/preserved, not coerced to Clean.
+        // A legacy freeform cannot override a present native zero.
         _ = try TagLibMetadataManager.applyRawMetadataPatch(
             RawMetadataPatch(valuesToSet: ["ITUNESADVISORY": ["4"]]),
+            to: url
+        )
+        file = try await pipeline.loadAudioFile(at: url, id: UUID())
+        XCTAssertEqual(file.contentAdvisory, .notExplicit)
+        XCTAssertNil(file.advisoryRawValue)
+
+        // Seed an unknown code on the actual native atom so the preservation
+        // and removal assertions exercise the value the Inspector reads.
+        _ = try TagLibMetadataManager.applyMetadataPatch(
+            MetadataPatch(explicitAdvisory: .unspecified),
+            to: url
+        )
+        _ = try TagLibMetadataManager.writeStructuredMetadataWithVerification(
+            .init(mp4Atoms: [.init(key: "rtng", type: "uint", value: "4")]),
             to: url
         )
         file = try await pipeline.loadAudioFile(at: url, id: UUID())

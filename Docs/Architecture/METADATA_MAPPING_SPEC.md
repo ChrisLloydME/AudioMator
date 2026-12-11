@@ -1,18 +1,18 @@
 # Metadata Mapping Specification
 
-Contract ID: `AM-TLAM-MAPPING-2.2`. Decision date: 2026-11-09. Status: **accepted and implemented by published TagLibAudioMetadata 0.8.4**. The package adds a native MP4 editor API under the same contract. See [Metadata Pipeline](METADATA_PIPELINE.md) for its use in AudioMator. Current capability restrictions and fixture limits are in [Dependency Limitations](../Reference/DEPENDENCY_LIMITATIONS.md). This specification remains the shared normative contract. It is not a claim that every format, tag version, or layout is writable; unsupported operations must fail safely rather than be inferred from this document. A normal failing legacy test must not be hidden to claim conformance.
+Contract ID: `AM-TLAM-MAPPING-2.2`. Decision date: 2026-11-09. Status: **accepted and implemented by published TagLibAudioMetadata 0.8.5**. The package provides its native MP4 editor API under the same contract. See [Metadata Pipeline](METADATA_PIPELINE.md) for its use in AudioMator. Current capability restrictions and fixture limits are in [Dependency Limitations](../Reference/DEPENDENCY_LIMITATIONS.md). This specification remains the shared normative contract. It is not a claim that every format, tag version, or layout is writable; unsupported operations must fail safely rather than be inferred from this document. A normal failing legacy test must not be hidden to claim conformance.
 
 AudioMator and TagLibAudioMetadata maintain one shared contract, not independently editable policies. Any normative change must update both copies, increment the contract version, and state migration and test implications. The package owns native mapping/verification; AudioMator owns edit intent and presentation. Neither repository may silently override the other layer's semantics.
 
 ## Reading entry point: one cross-layer table
 
-For the current UI name → AudioMator property → package enum case → semantic/engine key → per-format native location, use the **[complete cross-layer mapping table](../Reference/METADATA_FIELD_MAPPING_TABLE.md#complete-cross-layer-table)**. It accounts for all 100 package cases in published 0.8.4, including MP4-exclusive and Matroska registrations, plus app-only display values. It distinguishes default/optional Inspector rows, raw-editor suggestions, registered locations and withheld writes. This specification explains the policy; the reference table makes the current identities directly comparable in one place. Neither document makes the package registry a UI catalog.
+For the current UI name → AudioMator property → package enum case → semantic/engine key → per-format native location, use the **[complete cross-layer mapping table](../Reference/METADATA_FIELD_MAPPING_TABLE.md#complete-cross-layer-table)**. It accounts for all 100 package cases in published 0.8.5, including MP4-exclusive and Matroska registrations, plus app-only display values. It distinguishes default/optional Inspector rows, raw-editor suggestions, registered locations and withheld writes. This specification explains the policy; the reference table makes the current identities directly comparable in one place. Neither document makes the package registry a UI catalog.
 
 ## 1. Sources, scope, and precedence
 
 This document defines the package's metadata interoperability profile. The explicit per-format matrix and divergence decisions are normative. The [TagLib PropertyMap mapping](https://taglib.org/api/p_propertymapping.html), reviewed on 2026-11-09, supplies supplementary engine vocabulary and native mapping context. External application defaults and user-configurable mappings do not override this contract. Cross-tool testing is an interoperability oracle, not a second automatic mapping policy.
 
-The current engine baseline is TagLib 2.3.1, distributed by package 0.8.4 as the checksum-pinned revision 2 asset. The upstream revision hash used for this contract was recorded from the package release, not re-derived in this repository. The online TagLib PropertyMap table can describe newer behavior; it does not upgrade the engine or establish write support. In particular, newer documented mappings must be implemented or capability-gated before advertising them.
+The current engine baseline is TagLib 2.3.1, distributed by package 0.8.5 as the checksum-pinned revision 3 asset. The upstream revision hash used for this contract was recorded from the package release, not re-derived in this repository. The online TagLib PropertyMap table can describe newer behavior; it does not upgrade the engine or establish write support. In particular, newer documented mappings must be implemented or capability-gated before advertising them.
 
 Resolve a mapping in this order:
 
@@ -303,7 +303,7 @@ This table defines all 26 MP4-exclusive entries in this profile. Entries already
 | TVSHOWSORT | sosn | Semantic SHOWSORT; show sorting text |
 | WORK | ©wrk | Existing WORK; independent of CONTENTGROUP/GROUPING |
 
-Native integer atoms require exact width, signedness and lossless readback from the selected codec before activation. Preserve IDs as lossless values throughout serialization; never pass them through floating point. For tves/tvsn the planned codec is an unsigned 32-bit integer; validate range before staging. For rtng/pgap/hdvd/stik/shwm the semantic constraints above restrict values even when the underlying codec can hold more. An unknown existing enum or a differently typed RATE is preserved as unknown native data until explicitly replaced; do not coerce it to zero.
+Native integer atoms require exact width, signedness and lossless readback from the selected codec before activation. Preserve IDs as lossless values throughout serialization; never pass them through floating point. For `atID`, `geID`, `cmID`, `sfID`, `tves`, and `tvsn`, the codec uses signed 32-bit atoms and accepts `0...Int32.max`. For rtng/pgap/hdvd/stik/shwm the semantic constraints above restrict values even when the underlying codec can hold more. An unknown existing enum or a differently typed RATE is preserved as unknown native data until explicitly replaced; do not coerce it to zero.
 
 The ITUNESMEDIATYPE vocabulary includes Normal, Audiobook, Bookmark, Music Video, Movie, TV Show, Booklet, Ringtone, Podcast and iTunes U. Registry entries must explicitly bind each supported label to a verified native code; this specification does not invent numeric codes from list order. Retain unknown codes in snapshots. Display and edit the store enum independently of the container's physical media description.
 
@@ -425,7 +425,7 @@ The app never writes containers directly, falls back to an unverified raw write,
 
 ## 11. Adoption obligations
 
-The application pins published `TagLibAudioMetadata` 0.8.4, which implements this contract. Earlier adoption evidence is recorded in [Published 0.8.1 Debug adoption](../Engineering/TAGLIB_081_DEBUG_ADOPTION_2026-11-17.md). These obligations constrain any future contract revision or package adoption:
+The application pins published `TagLibAudioMetadata` 0.8.5, which implements this contract. Earlier adoption evidence is recorded in [Published 0.8.1 Debug adoption](../Engineering/TAGLIB_081_DEBUG_ADOPTION_2026-11-17.md). These obligations constrain any future contract revision or package adoption:
 
 1. Add target conformance tests alongside existing tests with explicit intent; update obsolete assertions only when implementation changes. Inventory standalone total aliases and formatted-pair private atoms; neither may be bulk-deleted or migrated during scanning.
 2. Change the package registry, full-fidelity snapshot and patch planner together. Keep semantic keys separate from the engine PropertyMap dialect. Publish the mapping contract version separately from the package version. Do not silently reinterpret a public enum on a patch release.
@@ -450,7 +450,7 @@ The following are contract requirements. The application-side release gate and c
 
 ## 13. Historical 0.6.0 baseline (context for the contract decisions)
 
-> Historical record, not current behavior: this section describes the package 0.6.0 baseline that motivated contract 2.2, so the divergence decisions above can be read in context. Published 0.8.1 implemented the contract, and the current 0.8.4 pin retains it. Current capability restrictions are in [Dependency Limitations](../Reference/DEPENDENCY_LIMITATIONS.md).
+> Historical record, not current behavior: this section describes the package 0.6.0 baseline that motivated contract 2.2, so the divergence decisions above can be read in context. Published 0.8.1 implemented the contract, and the current 0.8.5 pin retains it. Current capability restrictions are in [Dependency Limitations](../Reference/DEPENDENCY_LIMITATIONS.md).
 
 At the inspected package 0.6.0 revision, `.date` is labeled Recording Date and rejected for typed MP4 writes; `.releaseDate` maps to ©day; Basic year is a four-character projection. At that baseline, AudioMator mapped Year directly to `.date` and could discard the rest of DATE when that field was edited. Its then-current Inspector allowed unsupported MP4 Year intent. These are known differences from the target, not reasons to amend the target back to current behavior.
 

@@ -8,8 +8,8 @@ nonisolated final class TagLibUpgradeContractTests: XCTestCase {
     func testExactDependencyPinMatchesProjectAndCurrentDisclosures() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let version = "0.8.4"
-        let revision = "ff49c1f89afa7cac13b6b6017d3b1744e060992a"
+        let version = "0.8.5"
+        let revision = "4abb29d4ba73db6abb14079e5a1382b4bdeb9b76"
         let project = try String(contentsOf: root.appendingPathComponent("AudioMator.xcodeproj/project.pbxproj"), encoding: .utf8)
         XCTAssertTrue(project.contains("kind = exactVersion;\n\t\t\t\tversion = \(version);"))
         XCTAssertTrue(project.contains("repositoryURL = \"https://github.com/ChrisLloydME/TagLibAudioMetadata.git\";"))
@@ -134,6 +134,27 @@ nonisolated final class TagLibUpgradeContractTests: XCTestCase {
             XCTAssertEqual(saved.discTotal, 3, ext)
             XCTAssertEqual(saved.title, file.title, ext)
         }
+    }
+
+    @MainActor
+    func testLongFilenameCanSaveWithAnExactVersion() async throws {
+        let original = try fixture()
+        let url = original.deletingLastPathComponent()
+            .appendingPathComponent(String(repeating: "a", count: 240) + ".flac")
+        try FileManager.default.moveItem(at: original, to: url)
+
+        let pipeline = TagLibAudioMetadataPipeline()
+        let file = try await pipeline.loadAudioFile(at: url, id: UUID())
+        var edit = SingleFileEditModel(from: file)
+        edit.title = "Versioned edit at a long filename"
+        _ = try pipeline.writeMetadata(
+            MetadataEditPayload(edit, comparedTo: file),
+            to: url,
+            expectedVersion: XCTUnwrap(file.metadataFileVersion)
+        )
+        let reloaded = try await pipeline.loadAudioFile(at: url, id: file.id)
+        XCTAssertEqual(reloaded.title, edit.title)
+        XCTAssertEqual(reloaded.artist, file.artist)
     }
 
     private func fixture(extension ext: String = "flac") throws -> URL {

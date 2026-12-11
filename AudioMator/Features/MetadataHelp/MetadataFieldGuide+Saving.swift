@@ -72,18 +72,9 @@ extension MetadataFieldGuide.Entry {
 
         let kinds = schema.acceptedPatchValueKinds
         if kinds == [.integer], let constraint = schema.integerConstraint {
-            let maximum: Int
-            switch (family, key) {
-            case (.mp4, .bpm), (.mp4, .movementNumber), (.mp4, .movementCount):
-                maximum = Int(Int16.max)
-            case (.mp4, .tvEpisode), (.mp4, .tvSeason):
-                // Matches MetadataEditorDraftKey.MP4RawRule.rawTVNumberMaximum (Int32.max).
-                maximum = min(constraint.maximum, Int(Int32.max))
-            case (.mp4, .itunesArtistID), (.mp4, .itunesGenreID):
-                maximum = Int(UInt32.max)
-            default:
-                maximum = constraint.maximum
-            }
+            let maximum = family == .mp4
+                ? MetadataEditorDraftKey.mp4IntegerMaximum(for: key) ?? constraint.maximum
+                : constraint.maximum
             return String(localized: "Edit in Metadata Editor: enter a whole number from \(constraint.minimum.formatted()) to \(maximum.formatted()).")
         }
         if kinds == [.boolean] {

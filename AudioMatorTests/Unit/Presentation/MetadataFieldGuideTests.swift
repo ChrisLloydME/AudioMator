@@ -139,7 +139,10 @@ nonisolated final class MetadataFieldGuideTests: XCTestCase {
 
         let artistID = try entry(.itunesArtistID)
         let albumID = try entry(.itunesAlbumID)
-        XCTAssertTrue(try XCTUnwrap(artistID.savingNote(for: .mp4)).contains(UInt32.max.formatted()))
+        for field in [MetadataFieldKey.itunesArtistID, .itunesGenreID, .itunesComposerID, .itunesCountryID] {
+            let note = try XCTUnwrap(try entry(field).savingNote(for: .mp4))
+            XCTAssertTrue(note.contains(Int32.max.formatted()), field.rawValue)
+        }
         XCTAssertTrue(try XCTUnwrap(artistID.savingNote(for: .vorbisComment)).contains(Int.max.formatted()))
         XCTAssertEqual(albumID.savingNote(for: .mp4), albumID.savingNote(for: .vorbisComment))
 

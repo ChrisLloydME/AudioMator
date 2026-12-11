@@ -365,6 +365,17 @@ nonisolated enum MetadataEditorDraftKey {
             if storage.isMixedCaseFreeform {
                 return .rejected(.mixedCaseCollidingFreeformUnavailable(atomKey: storage.atomKey))
             }
+            // TagLibAudioMetadata 0.8.5 verifies semantic Grouping removal
+            // against the display value, which falls back to a retained
+            // mixed-case freeform after the canonical atom is removed.
+            if storage == .canonicalGrouping, afterValues == nil,
+               submitted.contains(where: { key, values in
+                   guard let sibling = MP4StorageKey(draftKey: key),
+                         sibling.field == .grouping, sibling.isMixedCaseFreeform else { return false }
+                   return values.contains { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+               }) {
+                return .rejected(.mixedCaseCollidingFreeformUnavailable(atomKey: storage.atomKey))
+            }
             if let conflictingAtom = conflictingFreeformAtomForSemanticStorageWrite(
                 storage,
                 reviewedMP4Atoms: reviewedMP4Atoms
@@ -664,7 +675,23 @@ nonisolated enum MetadataEditorDraftKey {
         guard let patchValue = patchValue(for: field, values: values) else {
             return .failure(.invalidSemanticValue(field))
         }
+        if case .integer(let value) = patchValue,
+           let maximum = mp4IntegerMaximum(for: field),
+           !(0...maximum).contains(value) {
+            return .failure(.invalidSemanticValue(field))
+        }
         return .success(patchValue)
+    }
+
+    static func mp4IntegerMaximum(for field: MetadataFieldKey) -> Int? {
+        switch field {
+        case .bpm, .movementNumber, .movementCount:
+            return Int(Int16.max)
+        case .itunesArtistID, .itunesGenreID, .itunesComposerID, .itunesCountryID, .tvEpisode, .tvSeason:
+            return Int(Int32.max)
+        default:
+            return nil
+        }
     }
 
     enum MP4RawRule: Equatable {
@@ -674,12 +701,6 @@ nonisolated enum MetadataEditorDraftKey {
         /// whereas semantic `applyMetadataPatch` supports up to UInt16.max
         /// (65,535).
         static let rawNumberPairMaximum = Int(Int16.max)
-
-        /// Workaround for TagLibAudioMetadata 0.8.4 `applyRawMetadataPatch` /
-        /// upstream TagLib 2.3.1 MP4 PropertyMap projection: raw PropertyMap
-        /// writes for `tves`/`tvsn` fail verification above Int32.max
-        /// (2,147,483,647).
-        static let rawTVNumberMaximum = Int(Int32.max)
 
         case numberPair
         case integer(maximum: Int)
@@ -714,7 +735,7 @@ nonisolated enum MetadataEditorDraftKey {
         switch key {
         case "TRACKNUMBER", "DISCNUMBER": return .numberPair
         case "BPM", "MOVEMENTNUMBER", "MOVEMENTCOUNT": return .integer(maximum: Int(Int16.max))
-        case "TVEPISODE", "TVSEASON": return .integer(maximum: MP4RawRule.rawTVNumberMaximum)
+        case "TVEPISODE", "TVSEASON": return .integer(maximum: Int(Int32.max))
         case "COMPILATION", "GAPLESSPLAYBACK", "PODCAST", "SHOWWORKMOVEMENT": return .integer(maximum: 1)
         default: return legacyMP4NumberField(for: key).map(MP4RawRule.legacyNumbering)
         }

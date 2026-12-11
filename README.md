@@ -164,7 +164,7 @@ scripts/               Build and validation helpers
 
 ## Dependencies
 
-- [`TagLibAudioMetadata`](https://github.com/ChrisLloydME/TagLibAudioMetadata) 0.8.4 — TagLib-backed container metadata operations, verification, and atomic commit. Licensed under the MIT License.
+- [`TagLibAudioMetadata`](https://github.com/ChrisLloydME/TagLibAudioMetadata) 0.8.5 — TagLib-backed container metadata operations, verification, and atomic commit. Licensed under the MIT License.
 - TagLib 2.3.1 — used through that package and bundled as a dynamic framework; not vendored in this repository. Licensed under LGPL-2.1 or MPL-1.1.
 - utf8-cpp (utfcpp) — UTF-8 conversion library bundled with TagLib. Licensed under the Boost Software License 1.0.
 - [`Sparkle`](https://github.com/sparkle-project/Sparkle/tree/2.10.1) 2.10.1 — software update framework bundled as a dynamic framework (manual by default, with opt-in automatic checks and downloads). Licensed under the MIT License with upstream external notices (BSD 2-Clause, MIT, zlib).

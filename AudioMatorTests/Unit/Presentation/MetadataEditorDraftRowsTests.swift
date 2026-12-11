@@ -4,6 +4,38 @@ import TagLibAudioMetadata
 
 nonisolated final class MetadataEditorDraftRowsTests: XCTestCase {
     @MainActor
+    func testMP4EditorRejectsOutOfRangeNativeIDsBeforeStaging() {
+        let fields: [String: MetadataFieldKey] = [
+            "atID": .itunesArtistID, "geID": .itunesGenreID,
+            "cmID": .itunesComposerID, "sfID": .itunesCountryID
+        ]
+        for (atom, field) in fields {
+            let key = MetadataEditorDraftKey.native(atom)
+            let valid = MetadataEditorDraftKey.planMP4Write(
+                original: [:], submitted: [key: ["2147483647"]],
+                mp4EditorFieldKeys: [key: field], reviewedMP4Atoms: [],
+                requiresInspectorForPair: { _ in false }
+            )
+            guard case .mp4Editor(let native, _) = valid else {
+                XCTFail("Expected a valid plan for \(atom)")
+                continue
+            }
+            XCTAssertEqual(native[field], .integer(Int(Int32.max)))
+
+            let invalid = MetadataEditorDraftKey.planMP4Write(
+                original: [:], submitted: [key: ["2147483648"]],
+                mp4EditorFieldKeys: [key: field], reviewedMP4Atoms: [],
+                requiresInspectorForPair: { _ in false }
+            )
+            guard case .rejected(let reason) = invalid else {
+                XCTFail("Expected a rejected plan for \(atom)")
+                continue
+            }
+            XCTAssertEqual(reason, .invalidSemanticValue(field))
+        }
+    }
+
+    @MainActor
     func testMakeRowsSortsKeysAndMarksMixedValues() {
         let first = AudioFileTestFactory.make(id: UUID(), url: URL(fileURLWithPath: "/tmp/01.flac"))
         let second = AudioFileTestFactory.make(id: UUID(), url: URL(fileURLWithPath: "/tmp/02.flac"))

@@ -159,7 +159,7 @@ Recommended user practice: keep backups, test unfamiliar formats on copies, and 
 
 ## Dependency and Supply-Chain Risk
 
-- `TagLibAudioMetadata` (0.8.4) and `Sparkle` (2.10.1) are pinned to exact versions and revisions in `Package.resolved`.
+- `TagLibAudioMetadata` (0.8.5) and `Sparkle` (2.10.1) are pinned to exact versions and revisions in `Package.resolved`.
 - `TagLibAudioMetadata` brings TagLib 2.3.1 (LGPL-2.1/MPL-1.1) and utf8-cpp (Boost 1.0); `Sparkle` brings its MIT license and upstream external notices; see [Third-Party Notices](../THIRD_PARTY_NOTICES.md). The app bundle includes the corresponding license texts.
 - External package sources are not vendored and were not audited for this documentation.
 - No SCA, SBOM, dependency signature verification, or automated vulnerability scanning is configured.

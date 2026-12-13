@@ -285,6 +285,7 @@ per-category counts.
 Automated tests and builds are the Agent verification boundary. Interactive acceptance remains the maintainer's responsibility. When manual verification is required, use temporary fixture copies and check:
 
 - import, single and batch edit, save, reload,
+- [Metadata Editor](../Product/USER_GUIDE.md#editing-raw-metadata-metadata-editor) table header corners on macOS 15 when resizing the window and scrolling, with appearance and interaction compared against the previous build on macOS 26 and 27,
 - rename and renumber previews and failure reporting,
 - text/CSV import and export, including profile v2 and `<remove>` handling,
 - online metadata apply and cancellation,

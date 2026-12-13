@@ -1261,11 +1261,11 @@ struct MetadataEditorWindowView: View {
             )
             .disabled(store.isApplying)
             .background(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                RoundedRectangle(cornerRadius: MetadataEditorTable.cornerRadius, style: .continuous)
                     .fill(Color(nsColor: .controlBackgroundColor))
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                RoundedRectangle(cornerRadius: MetadataEditorTable.cornerRadius, style: .continuous)
                     .stroke(Color(nsColor: .separatorColor).opacity(0.55), lineWidth: 1)
             )
             .frame(maxWidth: .infinity, maxHeight: .infinity)

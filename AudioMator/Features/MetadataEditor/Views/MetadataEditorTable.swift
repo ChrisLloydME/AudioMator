@@ -3,6 +3,8 @@ import AppKit
 
 
 struct MetadataEditorTable: NSViewRepresentable {
+    static let cornerRadius: CGFloat = 12
+
     let rows: [MetadataEditorRow]
     @Binding var selectedRowIDs: Set<MetadataEditorRow.ID>
     let onEditField: () -> Void
@@ -19,6 +21,17 @@ struct MetadataEditorTable: NSViewRepresentable {
     func updateNSView(_ nsView: NSScrollView, context: Context) {
         context.coordinator.parent = self
         context.coordinator.update(scrollView: nsView)
+    }
+}
+
+private final class RoundedMetadataEditorScrollView: NSScrollView {
+    override func makeBackingLayer() -> CALayer {
+        let layer = super.makeBackingLayer()
+        layer.cornerRadius = MetadataEditorTable.cornerRadius
+        layer.cornerCurve = .continuous
+        // Clip the entire scroll view so the native table header is included.
+        layer.masksToBounds = true
+        return layer
     }
 }
 
@@ -48,7 +61,13 @@ extension MetadataEditorTable {
         }
 
         func makeScrollView() -> NSScrollView {
-            let scrollView = NSScrollView()
+            let scrollView: NSScrollView
+            if #available(macOS 26.0, *) {
+                scrollView = NSScrollView()
+            } else {
+                scrollView = RoundedMetadataEditorScrollView()
+                scrollView.wantsLayer = true
+            }
             scrollView.drawsBackground = false
             scrollView.borderType = .noBorder
             scrollView.hasVerticalScroller = true

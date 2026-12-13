@@ -108,7 +108,7 @@ Artwork is applied to the Inspector draft that was active when you chose the ima
 
 The Metadata Editor shows TagLib PropertyMap fields as ordered value lists and supports editing 15 additional native fields in MP4-family files, including iTunes Store IDs and Explicit. PropertyMap values retain duplicates, blank entries, whitespace and embedded line breaks.
 
-- Open it from the toolbar or from **Metadata Editor…** in the Edit menu.
+- Open it from the toolbar or from **Metadata Editor…** in the Edit menu. On macOS 15, the **Field** and **Value** header background is clipped to the table’s rounded top corners.
 - **Add Field…** and **Edit Selected…** open a full-width text editor for one value at a time. If the field has multiple values, the **Value** pop-up above the editor selects which one to edit. **Add Value** appends a blank entry and selects it. **Remove Value** removes the selected entry when there are multiple values. To remove the last value and its key, use **Delete Field** in the main Metadata Editor. A blank entry is a real value.
 - When files matched by the row disagree, or the field is missing from some of those files, the editor starts with no values. Enter the replacement list to apply to the matched files.
 - **Utilities…** previews the ordered values per file and field, transforms each value independently, and applies exactly the values it showed. **Find & Replace** places its inputs side by side to leave room for the preview. The column headers stay visible as you scroll, and each row grows to fit its taller value column. If the draft changes, review the updated preview before applying again.

@@ -221,6 +221,7 @@ final class iTunesBrowserStore: ObservableObject {
         errorMessage = nil
         isSearching = false
         albumDetailsByKey = [:]
+        client.clearSessionDetailCache()
         resetNavigation()
     }
 

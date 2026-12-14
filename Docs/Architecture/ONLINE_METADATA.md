@@ -104,9 +104,9 @@ The client limits release-detail fan-out to the first three candidates and bound
 
 Search parameters: `term`, `country`, `media=music`, `entity`, `limit` (clamped 1…200). Lookup parameters: `id` (album or track) or `upc`, `country`, optional `entity=song`, `limit=200`. The metadata browser adds one language query item (`lang` or `l`, depending on the selected language) to searches and lookups when a user chooses a storefront alternative. It omits the item for the storefront default.
 
-No custom `User-Agent` is set. Request timeout: 15 seconds. There is no retry, rate limiter, or HTTP response cache; the browser store keeps an in-memory remote-detail cache keyed by storefront, language and collection ID.
+No custom `User-Agent` is set. Request timeout: 15 seconds. There is no retry, rate limiter, or HTTP response cache; both `iTunesClient` and `iTunesBrowserStore` maintain a session-scoped in-memory album-detail cache keyed by storefront, language, and collection ID (cleared on session replacement or window close) so prefetched album details are reused on click and across repeat searches without extra network calls.
 
-A multi-file album search can make up to roughly 18 sequential album-detail requests plus representative track searches. Cancellation is checked between requests.
+A multi-file album search keeps the complete discovered candidate album list visible while bounding network traffic to a total budget of 12 requests (primary/secondary album search, up to 3 representative track queries—or up to 5 when album search returns no candidates—and eager album-detail enrichment for at most the top 6 evidence-prioritized candidates). Remaining candidates stay in the result list and lazily fetch album details on demand when selected. A 20-second soft timeout (earlier than the store's 30-second outer timeout) stops additional enrichment or secondary queries and returns the usable partial results collected so far instead of discarding discovered candidates. Cancellation is checked between requests.
 
 ### Data sent
 

@@ -39,23 +39,82 @@ nonisolated final class OnlineMetadataWorkbenchPerformanceTests: XCTestCase {
     @MainActor
     func testPlanGenerationUsesWarmMedianSamplesAcrossScenarioMatrix() {
         var report: [String] = []
+        let warmupCount = 3
+        let sampleCount = 11
+        let expectedIterations = warmupCount + sampleCount
 
         for trackCount in OnlineMetadataWorkbenchPerformanceScenarioFactory.supportedTrackCounts {
             let scenario = OnlineMetadataWorkbenchPerformanceScenarioFactory.make(trackCount: trackCount)
-            let musicBrainzStore = makeMusicBrainzStore(
-                scenario: scenario,
-                client: SuspendedWorkbenchMusicBrainzClient()
+
+            var activeMusicBrainzStore: MusicBrainzTaggingWorkbenchStore?
+            var musicBrainzProbes: [MusicBrainzTaggingWorkbenchStore.PerformanceProbe] = []
+            musicBrainzProbes.reserveCapacity(expectedIterations)
+            let musicBrainzMedian = medianMilliseconds(
+                warmupCount: warmupCount,
+                sampleCount: sampleCount,
+                prepare: {
+                    activeMusicBrainzStore?.cancelPendingRecordingLoads()
+                    let probe = MusicBrainzTaggingWorkbenchStore.PerformanceProbe()
+                    let store = makeMusicBrainzStore(
+                        scenario: scenario,
+                        client: SuspendedWorkbenchMusicBrainzClient(),
+                        performanceProbe: probe
+                    )
+                    store.cancelPendingRecordingLoads()
+                    musicBrainzProbes.append(probe)
+                    activeMusicBrainzStore = store
+                },
+                measure: {
+                    if let store = activeMusicBrainzStore {
+                        consume(store.plan.changeCount)
+                    }
+                }
             )
-            musicBrainzStore.cancelPendingRecordingLoads()
-            let iTunesStore = makeiTunesStore(scenario: scenario)
+            activeMusicBrainzStore?.cancelPendingRecordingLoads()
 
-            let musicBrainzMedian = medianMilliseconds(warmupCount: 3, sampleCount: 11) {
-                consume(musicBrainzStore.plan.changeCount)
-            }
-            let iTunesMedian = medianMilliseconds(warmupCount: 3, sampleCount: 11) {
-                consume(iTunesStore.plan.changeCount)
-            }
+            var activeiTunesStore: iTunesTaggingWorkbenchStore?
+            var iTunesProbes: [iTunesTaggingWorkbenchStore.PerformanceProbe] = []
+            iTunesProbes.reserveCapacity(expectedIterations)
+            let iTunesMedian = medianMilliseconds(
+                warmupCount: warmupCount,
+                sampleCount: sampleCount,
+                prepare: {
+                    let probe = iTunesTaggingWorkbenchStore.PerformanceProbe()
+                    iTunesProbes.append(probe)
+                    activeiTunesStore = makeiTunesStore(
+                        scenario: scenario,
+                        performanceProbe: probe
+                    )
+                },
+                measure: {
+                    if let store = activeiTunesStore {
+                        consume(store.plan.changeCount)
+                    }
+                }
+            )
 
+            XCTAssertEqual(musicBrainzProbes.count, expectedIterations)
+            XCTAssertEqual(
+                musicBrainzProbes.reduce(0) { $0 + $1.planBuildCount },
+                expectedIterations,
+                "Each MusicBrainz sample must build a fresh uncached plan"
+            )
+            XCTAssertEqual(
+                musicBrainzProbes.reduce(0) { $0 + $1.planRowBuildCount },
+                expectedIterations * trackCount,
+                "Each MusicBrainz sample must generate all \(trackCount) rows"
+            )
+            XCTAssertEqual(iTunesProbes.count, expectedIterations)
+            XCTAssertEqual(
+                iTunesProbes.reduce(0) { $0 + $1.planBuildCount },
+                expectedIterations,
+                "Each iTunes sample must build a fresh uncached plan"
+            )
+            XCTAssertEqual(
+                iTunesProbes.reduce(0) { $0 + $1.planRowBuildCount },
+                expectedIterations * trackCount,
+                "Each iTunes sample must generate all \(trackCount) rows"
+            )
             XCTAssertGreaterThan(musicBrainzMedian, 0)
             XCTAssertGreaterThan(iTunesMedian, 0)
             report.append(measurementLine("musicbrainz.plan", trackCount: trackCount, milliseconds: musicBrainzMedian))

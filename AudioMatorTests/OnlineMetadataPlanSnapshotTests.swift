@@ -426,6 +426,115 @@ nonisolated final class OnlineMetadataPlanSnapshotTests: XCTestCase {
         XCTAssertEqual(entry.values[.releaseDate], "2006-10-26")
         XCTAssertEqual(entry.values[.musicBrainzTrackID], "recording-id")
         XCTAssertNil(entry.values[.trackNumber])
+        XCTAssertNil(entry.values[.trackTotal])
+        XCTAssertNil(entry.values[.discNumber])
+        XCTAssertNil(entry.values[.discTotal])
+    }
+
+    @MainActor
+    func testMusicBrainzRecordingOnlyWorkbenchNeverFabricatesDiscOrTrackTotalsAndSurvivesPerReleaseFailure() async throws {
+        let fileID = UUID()
+        let fingerprint = syntheticFingerprint(path: "/tmp/disc2-recording.flac")
+        let file = AudioFileTestFactory.make(
+            id: fileID,
+            url: URL(fileURLWithPath: fingerprint.normalizedPath),
+            title: "Wrong Local Title",
+            track: 3,
+            trackTotal: 10,
+            disc: 2,
+            discTotal: 2,
+            fileFingerprint: fingerprint
+        )
+        let input = makeMusicBrainzInput(id: fileID.uuidString)
+        let failingRelease = MusicBrainzRecordingResult.Release(
+            id: "broken-release",
+            title: "Broken Release",
+            date: "2020",
+            country: "US",
+            status: "Official"
+        )
+        let healthyRelease = MusicBrainzRecordingResult.Release(
+            id: "healthy-release",
+            title: "Healthy Release",
+            date: "2021",
+            country: "US",
+            status: "Official"
+        )
+        let recording = MusicBrainzRecordingDetail(
+            id: "recording-uuid",
+            title: "Remote Recording",
+            artistCredit: "Artist",
+            disambiguation: "",
+            firstReleaseDate: "2020-05-01",
+            durationMilliseconds: 200_000,
+            annotation: "",
+            isrcs: [],
+            genres: [],
+            tags: [],
+            rating: nil,
+            releases: [failingRelease, healthyRelease],
+            relationshipGroups: []
+        )
+
+        // 1) Failure on the first release falls through to the second release.
+        let recoveredStoreRaw = try await MusicBrainzRecordingWorkbenchPreparation.prepare(
+            for: recording,
+            selectedFile: input,
+            loadedFiles: [file],
+            browserStore: MusicBrainzBrowserStore()
+        ) { summary in
+            if summary.id == "broken-release" {
+                throw MusicBrainzClientError.requestFailed(statusCode: 503)
+            }
+            return makeMusicBrainzRelease(
+                id: "healthy-release",
+                title: "Healthy Release",
+                trackID: "release-track-uuid",
+                trackNumber: "4",
+                recordingID: "recording-uuid"
+            )
+        }
+        let recoveredStore = try XCTUnwrap(recoveredStoreRaw)
+        XCTAssertFalse(recoveredStore.isRecordingOnly)
+        XCTAssertEqual(recoveredStore.release.id, "healthy-release")
+        XCTAssertEqual(recoveredStore.plan.writeEntries.first?.values[.trackNumber], "4")
+
+        // 2) Failure on all releases falls back to recording-only without inventing Disc 1 or Total Tracks 1.
+        let fallbackStoreRaw = try await MusicBrainzRecordingWorkbenchPreparation.prepare(
+            for: recording,
+            selectedFile: input,
+            loadedFiles: [file],
+            browserStore: MusicBrainzBrowserStore()
+        ) { _ in
+            throw MusicBrainzClientError.requestFailed(statusCode: 404)
+        }
+        let fallbackStore = try XCTUnwrap(fallbackStoreRaw)
+        XCTAssertTrue(fallbackStore.isRecordingOnly)
+        fallbackStore.setFieldSelected(true, for: .trackTotal)
+        fallbackStore.setFieldSelected(true, for: .discNumber)
+        fallbackStore.setFieldSelected(true, for: .discTotal)
+        let entry = try XCTUnwrap(fallbackStore.plan.writeEntries.first)
+        XCTAssertEqual(entry.values[.title], "Remote Recording")
+        XCTAssertEqual(entry.values[.musicBrainzTrackID], "recording-uuid")
+        XCTAssertNil(entry.values[.trackNumber])
+        XCTAssertNil(entry.values[.trackTotal])
+        XCTAssertNil(entry.values[.discNumber])
+        XCTAssertNil(entry.values[.discTotal])
+
+        // 3) Cancellation still propagates immediately instead of falling back.
+        do {
+            _ = try await MusicBrainzRecordingWorkbenchPreparation.prepare(
+                for: recording,
+                selectedFile: input,
+                loadedFiles: [file],
+                browserStore: MusicBrainzBrowserStore()
+            ) { _ in
+                throw CancellationError()
+            }
+            XCTFail("Expected CancellationError to propagate")
+        } catch is CancellationError {
+            // Expected
+        }
     }
 
     @MainActor

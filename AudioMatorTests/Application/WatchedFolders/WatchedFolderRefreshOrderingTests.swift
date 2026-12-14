@@ -437,6 +437,178 @@ nonisolated final class WatchedFolderRefreshOrderingTests: XCTestCase {
         }
         return condition()
     }
+
+    @MainActor
+    func testInitialScanPublishesHealthySiblingDespiteUnreadableChildSubtree() async throws {
+        let applicationSupport = try XCTUnwrap(
+            FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+        )
+        let rootURL = applicationSupport
+            .appendingPathComponent("AudioMatorPartialInitial-\(UUID().uuidString)", isDirectory: true)
+        let healthyDir = rootURL.appendingPathComponent("Healthy", isDirectory: true)
+        let lockedDir = rootURL.appendingPathComponent("Locked", isDirectory: true)
+        try FileManager.default.createDirectory(at: healthyDir, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: lockedDir, withIntermediateDirectories: true)
+        defer {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: lockedDir.path)
+            try? FileManager.default.removeItem(at: rootURL)
+        }
+
+        let healthyFileURL = healthyDir.appendingPathComponent("trackA.mp3")
+        let lockedFileURL = lockedDir.appendingPathComponent("trackB.mp3")
+        try Data("healthy".utf8).write(to: healthyFileURL)
+        try Data("locked".utf8).write(to: lockedFileURL)
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: lockedDir.path)
+
+        let suiteName = "AudioMatorPartialInitial.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let folderStore = WatchedFolderStore(userDefaults: defaults)
+        let folder = try folderStore.makeFolder(from: rootURL)
+        folderStore.saveFolders([folder])
+
+        let pipeline = CountingWatchedFolderPipeline()
+        let logURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AudioMatorPartialInitial-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: logURL) }
+        let viewModel = AudioViewModel(
+            watchedFolderStore: folderStore,
+            fileAccessGrantStore: FileAccessGrantStore(userDefaults: defaults),
+            metadataPipeline: pipeline,
+            saveIssueLogStore: SaveIssueLogStore(fileURL: logURL),
+            conflictPolicyDefaults: defaults
+        )
+        viewModel.setSidebarSelection(.watchedFolder(folder.id))
+
+        let didPublish = try await waitUntil {
+            viewModel.files.map { $0.url.lastPathComponent } == ["trackA.mp3"]
+                && (viewModel.directoryMonitoringStatuses[folder.id]?.scanFailureCount ?? 0) == 1
+        }
+        XCTAssertTrue(
+            didPublish,
+            "files=\(viewModel.files.map { $0.url.lastPathComponent }) status=\(String(describing: viewModel.directoryMonitoringStatuses[folder.id]))"
+        )
+    }
+
+    @MainActor
+    func testRepeatRefreshRetainsOnlyUnreadableSubtreeWhileUpdatingHealthySiblings() async throws {
+        let applicationSupport = try XCTUnwrap(
+            FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+        )
+        let rootURL = applicationSupport
+            .appendingPathComponent("AudioMatorPartialRefresh-\(UUID().uuidString)", isDirectory: true)
+        let healthyDir = rootURL.appendingPathComponent("Healthy", isDirectory: true)
+        let lockedDir = rootURL.appendingPathComponent("Locked", isDirectory: true)
+        try FileManager.default.createDirectory(at: healthyDir, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: lockedDir, withIntermediateDirectories: true)
+        defer {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: lockedDir.path)
+            try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: rootURL.path)
+            try? FileManager.default.removeItem(at: rootURL)
+        }
+
+        let removedURL = healthyDir.appendingPathComponent("old.mp3")
+        let retainedURL = lockedDir.appendingPathComponent("locked.mp3")
+        try Data("old".utf8).write(to: removedURL)
+        try Data("locked".utf8).write(to: retainedURL)
+
+        let suiteName = "AudioMatorPartialRefresh.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let folderStore = WatchedFolderStore(userDefaults: defaults)
+        let folder = try folderStore.makeFolder(from: rootURL)
+        folderStore.saveFolders([folder])
+
+        let pipeline = CountingWatchedFolderPipeline()
+        let logURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AudioMatorPartialRefresh-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: logURL) }
+        let viewModel = AudioViewModel(
+            watchedFolderStore: folderStore,
+            fileAccessGrantStore: FileAccessGrantStore(userDefaults: defaults),
+            metadataPipeline: pipeline,
+            saveIssueLogStore: SaveIssueLogStore(fileURL: logURL),
+            conflictPolicyDefaults: defaults
+        )
+        viewModel.setSidebarSelection(.watchedFolder(folder.id))
+
+        let didInitialLoad = try await waitUntil {
+            Set(viewModel.files.map { $0.url.lastPathComponent }) == ["locked.mp3", "old.mp3"]
+        }
+        XCTAssertTrue(didInitialLoad)
+
+        // Lock one child subtree while modifying healthy sibling (delete old, add new).
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: lockedDir.path)
+        try FileManager.default.removeItem(at: removedURL)
+        let addedURL = healthyDir.appendingPathComponent("new.mp3")
+        try Data("new".utf8).write(to: addedURL)
+
+        viewModel.scheduleWatchedFolderRescan(for: folder.id, debounceMilliseconds: 0)
+        let didPartialRefresh = try await waitUntil {
+            Set(viewModel.files.map { $0.url.lastPathComponent }) == ["locked.mp3", "new.mp3"]
+                && (viewModel.directoryMonitoringStatuses[folder.id]?.scanFailureCount ?? 0) == 1
+        }
+        XCTAssertTrue(
+            didPartialRefresh,
+            "files=\(viewModel.files.map { $0.url.lastPathComponent }) status=\(String(describing: viewModel.directoryMonitoringStatuses[folder.id]))"
+        )
+
+        // Locking the root itself must retain all prior rows.
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: lockedDir.path)
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: rootURL.path)
+        viewModel.scheduleWatchedFolderRescan(for: folder.id, debounceMilliseconds: 0)
+        let didRootFail = try await waitUntil {
+            (viewModel.directoryMonitoringStatuses[folder.id]?.scanFailureCount ?? 0) >= 1
+        }
+        XCTAssertTrue(didRootFail)
+        XCTAssertEqual(Set(viewModel.files.map { $0.url.lastPathComponent }), ["locked.mp3", "new.mp3"])
+    }
+
+    func testFolderScanErrorClassificationDistinguishesRootChildAndTransientENOENT() {
+        let rootURL = URL(fileURLWithPath: "/tmp/watched-root", isDirectory: true)
+        let childFileURL = rootURL.appendingPathComponent("disappeared.flac")
+        let childDirURL = rootURL.appendingPathComponent("Locked", isDirectory: true)
+
+        let cocoaENOENT = CocoaError(.fileReadNoSuchFile)
+        let posixENOENT = POSIXError(.ENOENT)
+        let wrappedENOENT = NSError(
+            domain: NSCocoaErrorDomain,
+            code: NSFileReadUnknownError,
+            userInfo: [NSUnderlyingErrorKey: NSError(domain: NSPOSIXErrorDomain, code: Int(ENOENT))]
+        )
+        let permissionError = CocoaError(.fileReadNoPermission)
+
+        XCTAssertTrue(AudioViewModel.isTransientNotFoundError(cocoaENOENT))
+        XCTAssertTrue(AudioViewModel.isTransientNotFoundError(posixENOENT))
+        XCTAssertTrue(AudioViewModel.isTransientNotFoundError(wrappedENOENT))
+        XCTAssertFalse(AudioViewModel.isTransientNotFoundError(permissionError))
+
+        // Child transient ENOENT is a benign disappearance, not a scan failure.
+        XCTAssertEqual(
+            AudioViewModel.classifyFolderScanError(cocoaENOENT, at: childFileURL, rootURL: rootURL),
+            .benignDisappearance
+        )
+        XCTAssertEqual(
+            AudioViewModel.classifyFolderScanError(wrappedENOENT, at: childDirURL, rootURL: rootURL),
+            .benignDisappearance
+        )
+
+        // Child permission error scopes retention to that failed subtree.
+        XCTAssertEqual(
+            AudioViewModel.classifyFolderScanError(permissionError, at: childDirURL, rootURL: rootURL),
+            .subtreeFailure(childDirURL.standardizedFileURL)
+        )
+
+        // Any error at the watched root itself is a root-level failure.
+        XCTAssertEqual(
+            AudioViewModel.classifyFolderScanError(cocoaENOENT, at: rootURL, rootURL: rootURL),
+            .rootFailure
+        )
+        XCTAssertEqual(
+            AudioViewModel.classifyFolderScanError(permissionError, at: rootURL, rootURL: rootURL),
+            .rootFailure
+        )
+    }
 }
 
 private nonisolated final class CountingWatchedFolderPipeline: AudioMetadataPipeline, @unchecked Sendable {

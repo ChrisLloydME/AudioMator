@@ -1764,11 +1764,12 @@ final class AudioViewModel: ObservableObject, LRCLIBLyricsWriting {
             return
         }
 
-        if snapshot.scanFailureCount > 0 {
-            watchedFolderScanFailureCounts[id] = snapshot.scanFailureCount
-            // Keep the previous file list where appropriate, but do not count
-            // inaccessible or pre-replacement descriptors as active: the
-            // identity-aware reconciliation closes those that no longer match.
+        if snapshot.rootScanFailed {
+            watchedFolderScanFailureCounts[id] = max(1, snapshot.scanFailureCount)
+            // Keep the previous file list when the watched root itself is
+            // inaccessible, but do not count inaccessible or pre-replacement
+            // descriptors as active: the identity-aware reconciliation closes
+            // those that no longer match.
             await reconcileDirectoryMonitors(
                 for: id,
                 directories: snapshot.directoryURLs + directoryMonitorBindingURLs(for: id),
@@ -1779,7 +1780,7 @@ final class AudioViewModel: ObservableObject, LRCLIBLyricsWriting {
             return
         }
 
-        watchedFolderScanFailureCounts[id] = 0
+        watchedFolderScanFailureCounts[id] = snapshot.scanFailureCount
 
         // One path key per scanned URL for the stable ID entries; the shared
         // keyed loader below performs no path work of its own.
@@ -1831,9 +1832,11 @@ final class AudioViewModel: ObservableObject, LRCLIBLyricsWriting {
             }
         }
 
-        let previousIDs = Set((watchedFolderFiles[id] ?? []).map(\.id))
+        let previousFiles = watchedFolderFiles[id] ?? []
+        let previousIDs = Set(previousFiles.map(\.id))
         var newlyAcceptedFiles: [AudioFile] = []
-        let refreshedList: [AudioFile] = entries.compactMap { entry in
+        let refreshedKeys = Set(entries.map(\.key))
+        var refreshedList: [AudioFile] = entries.compactMap { entry in
             if failedKeys.contains(entry.key), let previous = previousFilesByKey[entry.key] {
                 // A failed read is not a newer observation of metadata. Keep an
                 // accepted pending commit rather than invalidating it with a fallback.
@@ -1847,9 +1850,37 @@ final class AudioViewModel: ObservableObject, LRCLIBLyricsWriting {
             return loadedFile(withID: file.id)
                 ?? previousFilesByKey[entry.key]
         }
+
+        if !snapshot.failedSubtreeURLs.isEmpty {
+            let retainedFailedSubtreeFiles: [AudioFile] = previousFiles.compactMap { previous in
+                let key = Self.urlKey(for: previous.url)
+                guard !refreshedKeys.contains(key) else { return nil }
+                guard snapshot.failedSubtreeURLs.contains(where: { Self.isSameOrDescendant(previous.url, of: $0) }) else {
+                    return nil
+                }
+                return loadedFile(withID: previous.id) ?? previous
+            }
+            if !retainedFailedSubtreeFiles.isEmpty {
+                refreshedList.append(contentsOf: retainedFailedSubtreeFiles)
+                refreshedList.sort(by: Self.compareAudioFiles)
+            }
+        }
+
+        let resolvedHierarchy: WatchedFolderHierarchy
+        if snapshot.failedSubtreeURLs.isEmpty {
+            resolvedHierarchy = snapshot.hierarchy
+        } else {
+            resolvedHierarchy = WatchedFolderHierarchy.build(
+                rootFolderID: id,
+                rootURL: folder.url,
+                directoryURLs: snapshot.hierarchyDirectoryURLs,
+                audioFileURLs: refreshedList.map(\.url)
+            )
+        }
+
         setWatchedFolderFiles(refreshedList, for: id)
-        if watchedFolderHierarchies[id] != snapshot.hierarchy {
-            watchedFolderHierarchies[id] = snapshot.hierarchy
+        if watchedFolderHierarchies[id] != resolvedHierarchy {
+            watchedFolderHierarchies[id] = resolvedHierarchy
         }
         if !newlyAcceptedFiles.isEmpty {
             syncAcceptedObservationsToOtherSources(
@@ -1865,11 +1896,14 @@ final class AudioViewModel: ObservableObject, LRCLIBLyricsWriting {
         watchedFolderMetadataReadFailureCounts[id] = loadResult.outcomes.filter {
             $0.failureReason != nil
         }.count
+        let directoriesToMonitor = snapshot.scanFailureCount > 0
+            ? snapshot.directoryURLs + directoryMonitorBindingURLs(for: id)
+            : snapshot.directoryURLs
         await reconcileDirectoryMonitors(
             for: id,
-            directories: snapshot.directoryURLs,
+            directories: directoriesToMonitor,
             scanToken: scanToken,
-            allowsFollowUpScan: true
+            allowsFollowUpScan: snapshot.scanFailureCount == 0
         )
         rebuildVisibleFiles()
     }
@@ -2422,6 +2456,41 @@ final class AudioViewModel: ObservableObject, LRCLIBLyricsWriting {
         watchedFolderStore.saveFolders(watchedFolders)
     }
 
+    nonisolated enum FolderScanErrorDisposition: Equatable {
+        case rootFailure
+        case benignDisappearance
+        case subtreeFailure(URL)
+    }
+
+    nonisolated static func isTransientNotFoundError(_ error: Error) -> Bool {
+        let nsError = error as NSError
+        if nsError.domain == NSCocoaErrorDomain,
+           nsError.code == NSFileReadNoSuchFileError || nsError.code == NSFileNoSuchFileError {
+            return true
+        }
+        if nsError.domain == NSPOSIXErrorDomain, nsError.code == Int(ENOENT) {
+            return true
+        }
+        if let underlying = nsError.userInfo[NSUnderlyingErrorKey] as? Error {
+            return isTransientNotFoundError(underlying)
+        }
+        return false
+    }
+
+    nonisolated static func classifyFolderScanError(
+        _ error: Error,
+        at failingURL: URL,
+        rootURL: URL
+    ) -> FolderScanErrorDisposition {
+        if urlKey(for: failingURL) == urlKey(for: rootURL) {
+            return .rootFailure
+        }
+        if isTransientNotFoundError(error) {
+            return .benignDisappearance
+        }
+        return .subtreeFailure(failingURL.standardizedFileURL)
+    }
+
     nonisolated private static func scanFolderSnapshot(
         for folderURL: URL,
         folderID: UUID
@@ -2430,8 +2499,29 @@ final class AudioViewModel: ObservableObject, LRCLIBLyricsWriting {
         var directoryURLs: [URL] = [folderURL.standardizedFileURL]
         var hierarchyDirectoryURLs: [URL] = [folderURL.standardizedFileURL]
         var scanFailureCount = 0
+        var rootScanFailed = false
+        var failedSubtreeURLs: [URL] = []
+        var seenFailedSubtreeKeys = Set<String>()
         var seenAudioKeys = Set<String>()
         var seenDirectoryKeys = Set([urlKey(for: folderURL)])
+
+        func recordError(_ error: Error, at url: URL) -> Bool {
+            switch classifyFolderScanError(error, at: url, rootURL: folderURL) {
+            case .rootFailure:
+                rootScanFailed = true
+                scanFailureCount += 1
+                return false
+            case .benignDisappearance:
+                return true
+            case .subtreeFailure(let failedURL):
+                scanFailureCount += 1
+                let failedKey = urlKey(for: failedURL)
+                if seenFailedSubtreeKeys.insert(failedKey).inserted {
+                    failedSubtreeURLs.append(failedURL)
+                }
+                return true
+            }
+        }
 
         let resourceKeys: Set<URLResourceKey> = [.isDirectoryKey, .isPackageKey, .isRegularFileKey]
         let options: FileManager.DirectoryEnumerationOptions = [.skipsHiddenFiles, .skipsPackageDescendants]
@@ -2440,21 +2530,23 @@ final class AudioViewModel: ObservableObject, LRCLIBLyricsWriting {
             at: folderURL,
             includingPropertiesForKeys: Array(resourceKeys),
             options: options,
-            errorHandler: { _, _ in
-                scanFailureCount += 1
-                return true
+            errorHandler: { failingURL, error in
+                recordError(error, at: failingURL)
             }
         ) else {
             return FolderScanSnapshot(
                 audioURLs: audioURLs,
                 directoryURLs: directoryURLs,
+                hierarchyDirectoryURLs: hierarchyDirectoryURLs,
                 hierarchy: WatchedFolderHierarchy.build(
                     rootFolderID: folderID,
                     rootURL: folderURL,
                     directoryURLs: hierarchyDirectoryURLs,
                     audioFileURLs: audioURLs
                 ),
-                scanFailureCount: 1
+                scanFailureCount: 1,
+                rootScanFailed: true,
+                failedSubtreeURLs: []
             )
         }
 
@@ -2464,7 +2556,9 @@ final class AudioViewModel: ObservableObject, LRCLIBLyricsWriting {
             do {
                 values = try url.resourceValues(forKeys: resourceKeys)
             } catch {
-                scanFailureCount += 1
+                if !recordError(error, at: url) {
+                    break
+                }
                 continue
             }
 
@@ -2490,6 +2584,7 @@ final class AudioViewModel: ObservableObject, LRCLIBLyricsWriting {
 
         audioURLs.sort(by: compareURLs)
         directoryURLs.sort(by: compareURLs)
+        failedSubtreeURLs.sort(by: compareURLs)
 
         let hierarchy = WatchedFolderHierarchy.build(
             rootFolderID: folderID,
@@ -2501,8 +2596,11 @@ final class AudioViewModel: ObservableObject, LRCLIBLyricsWriting {
         return FolderScanSnapshot(
             audioURLs: audioURLs,
             directoryURLs: directoryURLs,
+            hierarchyDirectoryURLs: hierarchyDirectoryURLs,
             hierarchy: hierarchy,
-            scanFailureCount: scanFailureCount
+            scanFailureCount: scanFailureCount,
+            rootScanFailed: rootScanFailed,
+            failedSubtreeURLs: failedSubtreeURLs
         )
     }
 
@@ -2561,8 +2659,11 @@ final class AudioViewModel: ObservableObject, LRCLIBLyricsWriting {
 private struct FolderScanSnapshot {
     let audioURLs: [URL]
     let directoryURLs: [URL]
+    let hierarchyDirectoryURLs: [URL]
     let hierarchy: WatchedFolderHierarchy
     let scanFailureCount: Int
+    let rootScanFailed: Bool
+    let failedSubtreeURLs: [URL]
 }
 
 // MARK: – F1 move publication and bounded readback

@@ -314,10 +314,18 @@ final class AudioViewModel: ObservableObject, LRCLIBLyricsWriting {
             bookmarkPersistenceWarnings.append(
                 String(localized: "Your watched folder list couldn’t be loaded. The saved list has been kept and won’t be overwritten.")
             )
+        } else if !watchedFolderStore.unresolvedDisplayNames.isEmpty {
+            bookmarkPersistenceWarnings.append(
+                Self.unresolvedWatchedFoldersWarningMessage(for: watchedFolderStore.unresolvedDisplayNames)
+            )
         }
         if fileAccessGrantStore.loadState == .corrupt {
             bookmarkPersistenceWarnings.append(
                 String(localized: "Your saved folder permissions couldn’t be loaded. The saved records have been kept and won’t be overwritten.")
+            )
+        } else if !fileAccessGrantStore.unresolvedDisplayNames.isEmpty {
+            bookmarkPersistenceWarnings.append(
+                Self.unresolvedFileAccessGrantsWarningMessage(for: fileAccessGrantStore.unresolvedDisplayNames)
             )
         }
 
@@ -1150,6 +1158,22 @@ final class AudioViewModel: ObservableObject, LRCLIBLyricsWriting {
             return String(localized: "Access to “\(firstName)” couldn’t be saved for future use.")
         }
         return String(localized: "Access to \(displayNames.count) selected folders couldn’t be saved for future use.")
+    }
+
+    nonisolated static func unresolvedWatchedFoldersWarningMessage(for displayNames: [String]) -> String {
+        guard let firstName = displayNames.first else { return "" }
+        if displayNames.count == 1 {
+            return String(localized: "Saved access to watched folder “\(firstName)” couldn’t be restored. Add or reauthorize it in Settings → File Access.")
+        }
+        return String(localized: "Saved access to \(displayNames.count) watched folders couldn’t be restored. Add or reauthorize them in Settings → File Access.")
+    }
+
+    nonisolated static func unresolvedFileAccessGrantsWarningMessage(for displayNames: [String]) -> String {
+        guard let firstName = displayNames.first else { return "" }
+        if displayNames.count == 1 {
+            return String(localized: "Saved permission for “\(firstName)” couldn’t be restored. Reauthorize it in Settings → File Access.")
+        }
+        return String(localized: "Saved permissions for \(displayNames.count) folders couldn’t be restored. Reauthorize them in Settings → File Access.")
     }
 
     func removeWatchedFolder(id: UUID) {

@@ -7,12 +7,20 @@ final class WatchedFolderStore {
     private var persistence: BookmarkCollectionPersistence<WatchedFolderRecord>
 
     var loadState: BookmarkCollectionLoadState { persistence.loadState }
+    var unresolvedRecordCount: Int { persistence.unresolvedRecordCount }
+    var unresolvedDisplayNames: [String] { persistence.unresolvedDisplayNames }
 
-    init(userDefaults: UserDefaults = .standard) {
+    init(
+        userDefaults: UserDefaults = .standard,
+        securityScopePolicy: BookmarkSecurityScopePolicy = .runtimeDefault,
+        bookmarkCoder: BookmarkCoder = .live
+    ) {
         persistence = BookmarkCollectionPersistence(
             userDefaults: userDefaults,
             storageKey: "watchedFolderRecords",
             corruptBackupKey: "watchedFolderRecords.corruptBackup",
+            securityScopePolicy: securityScopePolicy,
+            bookmarkCoder: bookmarkCoder,
             recordDisplayName: { $0.displayName },
             recordBookmarkData: { $0.bookmarkData },
             makeRecord: { WatchedFolderRecord(id: $0, displayName: $1, bookmarkData: $2) }

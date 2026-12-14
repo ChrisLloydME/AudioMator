@@ -94,18 +94,18 @@ The Xcode project's development region and only known region are `en-US`. The `L
 | --- | --- | --- |
 | `com.apple.security.app-sandbox` | `true` | Sandboxed app |
 | `com.apple.security.files.user-selected.read-write` | `true` | Read/write files the user selects or authorizes |
+| `com.apple.security.files.bookmarks.app-scope` | `true` | Persist and resolve app-scoped security bookmarks across launches |
 | `com.apple.security.network.client` | `true` | Outgoing network for explicit online features |
 | `com.apple.security.temporary-exception.mach-lookup.global-name` | Bundle identifier with `-spks` and `-spki` suffixes | Access to Sparkle's installer services |
 
-The [ad-hoc packager](../Development/RELEASE.md#sparkle-release-package) adds `com.apple.security.cs.disable-library-validation` to the signed release app so that it can load frameworks without a Team ID.
+The [ad-hoc packager](../Development/RELEASE.md#sparkle-release-package) preserves `Config/AudioMator.entitlements` and adds `com.apple.security.cs.disable-library-validation` to the signed release app so that it can load frameworks without a Team ID.
 
 Not present:
 
 - incoming network connections,
-- `com.apple.security.files.bookmarks.app-scope`,
 - Keychain or other capability entitlements.
 
-The missing `bookmarks.app-scope` entitlement is a documented risk for cross-launch security-scoped bookmark restoration; see [Security and Data Integrity](../Security/SECURITY_AND_DATA_INTEGRITY.md).
+Production sandbox builds require app-scoped security bookmarks and fail explicitly when creation or resolution fails; see [Security and Data Integrity](../Security/SECURITY_AND_DATA_INTEGRITY.md).
 
 ## Swift Package
 

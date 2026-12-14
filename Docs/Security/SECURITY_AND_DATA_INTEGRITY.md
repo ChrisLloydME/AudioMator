@@ -20,6 +20,7 @@ There is no server component, account system, or telemetry. External web pages c
 
 - App Sandbox,
 - user-selected file read/write,
+- app-scoped security bookmarks (`com.apple.security.files.bookmarks.app-scope`),
 - outgoing network client,
 - Mach lookup for the two Sparkle installer services named for the app's bundle ID.
 
@@ -27,8 +28,7 @@ The app does not request:
 
 - incoming network connections,
 - camera/microphone/contacts/etc.,
-- Keychain access,
-- app-scoped bookmark entitlement.
+- Keychain access.
 
 Both Debug and Release builds enable App Sandbox and Hardened Runtime. Debug and Release use different bundle identifiers, so their sandbox containers are separate.
 
@@ -36,15 +36,16 @@ The application in the ad-hoc release ZIP uses the Library Validation exception 
 
 ### Security-scoped file access
 
-- Watched folders and authorized save folders are stored as security-scoped bookmark data in `UserDefaults`.
+- Watched folders and authorized save folders are stored as app-scoped security bookmark data (`[.withSecurityScope]`) in `UserDefaults`.
+- Production builds enforce `.securityScopedOnly` in `BookmarkCollectionPersistence`: they do not silently fall back to unscoped bookmarks on creation or resolution failure. Failed bookmark creation rejects adding the folder/grant and surfaces an error; failed resolution retains the stored record and surfaces a re-authorization warning in Settings → File Access. Automated tests running under `AudioMatorTestHost` (or injecting `.allowUnscopedFallbackForTesting`) keep a non-interactive fallback so test suites never block on folder-authorization prompts.
 - The app starts access when a folder is restored or added, and stops it when the folder is removed or the view model is deinitialized.
 - Quick Import keeps security scope for loaded files and their parent directories until the files are removed.
 - A mutation outside authorized roots computes the missing parent directories, asks the user to authorize the exact directory, and persists a grant.
 - `SecurityScopedResourceAccess.withAccess` starts and stops a one-shot scope only if starting succeeded.
 
-### Known entitlement risk
+### Unverified on-device bookmark migration
 
-The app persists `.withSecurityScope` bookmark data but does **not** include `com.apple.security.files.bookmarks.app-scope`. Apple documents that entitlement for app-scoped security bookmarks that must resolve across launches. Whether restoration works without it was not verified on a clean signed sandboxed launch. Treat cross-launch folder restoration as requiring validation.
+Cross-launch restoration with `com.apple.security.files.bookmarks.app-scope` and upgrade migration from builds `3.0.2` / `3610` (which lacked that entitlement and could have stored unscoped bookmarks that now require explicit re-authorization) remain on-device release acceptance checks; see [Release Engineering](../Development/RELEASE.md#staged-update-checks).
 
 ### Corruption handling
 
@@ -182,7 +183,7 @@ Recommended user practice: keep backups, test unfamiliar formats on copies, and 
 
 ### Recommended, not implemented
 
-1. Add `com.apple.security.files.bookmarks.app-scope` and verify cross-launch restoration on a signed sandboxed build.
+1. Verify cross-launch app-scoped bookmark restoration and `3.0.2`/`3610` upgrade migration on a signed sandboxed build.
 2. Consider a host policy for artwork downloads and WebKit subresources; page navigation is already restricted.
 3. Keep network disclosures aligned with provider queries, fallback data, and embedded browsing behavior.
 4. Add a privacy manifest if required by distribution policy.

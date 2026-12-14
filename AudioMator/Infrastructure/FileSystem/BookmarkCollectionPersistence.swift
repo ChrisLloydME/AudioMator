@@ -11,11 +11,75 @@ struct ResolvedBookmark {
     let bookmarkData: Data
 }
 
+/// Policy controlling whether bookmark creation and resolution require
+/// security-scoped bookmarks.
+///
+/// Production builds use `.securityScopedOnly` so missing or broken app-scoped
+/// bookmarks fail explicitly and prompt the user to re-authorize instead of
+/// silently degrading to unscoped bookmarks. Automated tests running under
+/// `AudioMatorTestHost` (or injecting `.allowUnscopedFallbackForTesting`) keep
+/// an unscoped fallback so non-interactive tests never hang or require manual
+/// folder-authorization prompts.
+enum BookmarkSecurityScopePolicy: Equatable {
+    case securityScopedOnly
+    case allowUnscopedFallbackForTesting
+
+    static var runtimeDefault: BookmarkSecurityScopePolicy {
+        AudioMatorTestHost.isEnabled ? .allowUnscopedFallbackForTesting : .securityScopedOnly
+    }
+}
+
+/// Low-level bookmark encoding and decoding hooks used by
+/// `BookmarkCollectionPersistence`.
+struct BookmarkCoder {
+    let createScopedBookmarkData: (URL) throws -> Data
+    let createUnscopedBookmarkData: (URL) throws -> Data
+    let resolveScopedBookmarkData: (Data) throws -> (url: URL, isStale: Bool)
+    let resolveUnscopedBookmarkData: (Data) throws -> (url: URL, isStale: Bool)
+
+    static let live = BookmarkCoder(
+        createScopedBookmarkData: { url in
+            try url.bookmarkData(
+                options: [.withSecurityScope],
+                includingResourceValuesForKeys: nil,
+                relativeTo: nil
+            )
+        },
+        createUnscopedBookmarkData: { url in
+            try url.bookmarkData(
+                options: [],
+                includingResourceValuesForKeys: nil,
+                relativeTo: nil
+            )
+        },
+        resolveScopedBookmarkData: { data in
+            var isStale = false
+            let url = try URL(
+                resolvingBookmarkData: data,
+                options: [.withSecurityScope, .withoutUI],
+                relativeTo: nil,
+                bookmarkDataIsStale: &isStale
+            )
+            return (url, isStale)
+        },
+        resolveUnscopedBookmarkData: { data in
+            var isStale = false
+            let url = try URL(
+                resolvingBookmarkData: data,
+                options: [.withoutUI],
+                relativeTo: nil,
+                bookmarkDataIsStale: &isStale
+            )
+            return (url, isStale)
+        }
+    )
+}
+
 /// Shared persistence for a collection of security-scoped bookmark records.
 ///
 /// This owns the behavior common to `WatchedFolderStore` and
 /// `FileAccessGrantStore`: decoding and encoding the stored record array,
-/// scoped-then-unscoped bookmark resolution and creation, stale-bookmark
+/// policy-governed bookmark resolution and creation, stale-bookmark
 /// refresh, empty-display-name repair, corrupt-data quarantine with save
 /// refusal, and retention of unresolved records across saves.
 ///
@@ -26,6 +90,8 @@ struct BookmarkCollectionPersistence<Record: Codable & Identifiable> where Recor
     private let userDefaults: UserDefaults
     private let storageKey: String
     private let corruptBackupKey: String
+    private let securityScopePolicy: BookmarkSecurityScopePolicy
+    private let bookmarkCoder: BookmarkCoder
     private let recordDisplayName: (Record) -> String
     private let recordBookmarkData: (Record) -> Data
     private let makeRecord: (UUID, String, Data) -> Record
@@ -33,10 +99,23 @@ struct BookmarkCollectionPersistence<Record: Codable & Identifiable> where Recor
     private var unresolvedRecords: [Record] = []
     private(set) var loadState: BookmarkCollectionLoadState = .notLoaded
 
+    var unresolvedRecordCount: Int {
+        unresolvedRecords.count
+    }
+
+    var unresolvedDisplayNames: [String] {
+        unresolvedRecords.map { record in
+            let name = recordDisplayName(record).trimmingCharacters(in: .whitespacesAndNewlines)
+            return name.isEmpty ? String(localized: "Saved Folder") : name
+        }
+    }
+
     init(
         userDefaults: UserDefaults,
         storageKey: String,
         corruptBackupKey: String,
+        securityScopePolicy: BookmarkSecurityScopePolicy = .runtimeDefault,
+        bookmarkCoder: BookmarkCoder = .live,
         recordDisplayName: @escaping (Record) -> String,
         recordBookmarkData: @escaping (Record) -> Data,
         makeRecord: @escaping (UUID, String, Data) -> Record
@@ -44,6 +123,8 @@ struct BookmarkCollectionPersistence<Record: Codable & Identifiable> where Recor
         self.userDefaults = userDefaults
         self.storageKey = storageKey
         self.corruptBackupKey = corruptBackupKey
+        self.securityScopePolicy = securityScopePolicy
+        self.bookmarkCoder = bookmarkCoder
         self.recordDisplayName = recordDisplayName
         self.recordBookmarkData = recordBookmarkData
         self.makeRecord = makeRecord
@@ -66,10 +147,11 @@ struct BookmarkCollectionPersistence<Record: Codable & Identifiable> where Recor
             for record in records {
                 do {
                     let storedBookmarkData = recordBookmarkData(record)
-                    var isStale = false
-                    let url = try Self.resolveURL(from: storedBookmarkData, isStale: &isStale)
+                    let resolved = try resolveURL(from: storedBookmarkData)
+                    let url = resolved.url
+                    let isStale = resolved.isStale
                     let bookmarkData = isStale
-                        ? try Self.createBookmarkData(for: url)
+                        ? try createBookmarkData(for: url)
                         : storedBookmarkData
                     let storedDisplayName = recordDisplayName(record)
                     let displayName = storedDisplayName.isEmpty
@@ -117,7 +199,7 @@ struct BookmarkCollectionPersistence<Record: Codable & Identifiable> where Recor
     }
 
     func makeBookmarkData(for url: URL) throws -> Data {
-        try Self.createBookmarkData(for: url)
+        try createBookmarkData(for: url)
     }
 
     private mutating func saveRecords(_ records: [Record]) -> Bool {
@@ -154,37 +236,25 @@ struct BookmarkCollectionPersistence<Record: Codable & Identifiable> where Recor
         }
     }
 
-    private static func resolveURL(from bookmarkData: Data, isStale: inout Bool) throws -> URL {
+    private func resolveURL(from bookmarkData: Data) throws -> (url: URL, isStale: Bool) {
         do {
-            return try URL(
-                resolvingBookmarkData: bookmarkData,
-                options: [.withSecurityScope, .withoutUI],
-                relativeTo: nil,
-                bookmarkDataIsStale: &isStale
-            )
+            return try bookmarkCoder.resolveScopedBookmarkData(bookmarkData)
         } catch {
-            return try URL(
-                resolvingBookmarkData: bookmarkData,
-                options: [.withoutUI],
-                relativeTo: nil,
-                bookmarkDataIsStale: &isStale
-            )
+            guard securityScopePolicy == .allowUnscopedFallbackForTesting else {
+                throw error
+            }
+            return try bookmarkCoder.resolveUnscopedBookmarkData(bookmarkData)
         }
     }
 
-    private static func createBookmarkData(for url: URL) throws -> Data {
+    private func createBookmarkData(for url: URL) throws -> Data {
         do {
-            return try url.bookmarkData(
-                options: [.withSecurityScope],
-                includingResourceValuesForKeys: nil,
-                relativeTo: nil
-            )
+            return try bookmarkCoder.createScopedBookmarkData(url)
         } catch {
-            return try url.bookmarkData(
-                options: [],
-                includingResourceValuesForKeys: nil,
-                relativeTo: nil
-            )
+            guard securityScopePolicy == .allowUnscopedFallbackForTesting else {
+                throw error
+            }
+            return try bookmarkCoder.createUnscopedBookmarkData(url)
         }
     }
 }

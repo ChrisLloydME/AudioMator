@@ -305,6 +305,28 @@ if "-p" in sys.argv[1:]:
         self.assertIn('--expected-public-key "$SPARKLE_PUBLIC_KEY"', workflow)
         self.assertEqual(workflow.count("secrets.SPARKLE_PRIVATE_KEY"), 1)
 
+    def test_sign_app_preserves_app_scope_bookmark_entitlement(self):
+        sign_app = PACKAGER["sign_app"]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            app = root / "AudioMator.app"
+            (app / "Contents/Frameworks/Sparkle.framework/Versions/Current/XPCServices").mkdir(parents=True)
+            work_dir = root / "work"
+            work_dir.mkdir()
+
+            with patch.dict(sign_app.__globals__, {"run": Mock()}):
+                sign_app(app, work_dir, "com.LloydME.AudioMator")
+
+            signed_entitlements = plistlib.loads((work_dir / "AudioMator.entitlements").read_bytes())
+            self.assertIs(signed_entitlements.get("com.apple.security.app-sandbox"), True)
+            self.assertIs(signed_entitlements.get("com.apple.security.files.user-selected.read-write"), True)
+            self.assertIs(signed_entitlements.get("com.apple.security.files.bookmarks.app-scope"), True)
+            self.assertIs(signed_entitlements.get("com.apple.security.cs.disable-library-validation"), True)
+            self.assertEqual(
+                signed_entitlements.get("com.apple.security.temporary-exception.mach-lookup.global-name"),
+                ["com.LloydME.AudioMator-spks", "com.LloydME.AudioMator-spki"],
+            )
+
     def test_expiration_setting_requires_integer_zero(self):
         info = plistlib.loads((ROOT / "Config/Info.plist").read_bytes())
         info["CFBundleVersion"] = "3610"

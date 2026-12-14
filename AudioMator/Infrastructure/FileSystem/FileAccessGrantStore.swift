@@ -7,12 +7,20 @@ final class FileAccessGrantStore {
     private var persistence: BookmarkCollectionPersistence<FileAccessGrantRecord>
 
     var loadState: BookmarkCollectionLoadState { persistence.loadState }
+    var unresolvedRecordCount: Int { persistence.unresolvedRecordCount }
+    var unresolvedDisplayNames: [String] { persistence.unresolvedDisplayNames }
 
-    init(userDefaults: UserDefaults = .standard) {
+    init(
+        userDefaults: UserDefaults = .standard,
+        securityScopePolicy: BookmarkSecurityScopePolicy = .runtimeDefault,
+        bookmarkCoder: BookmarkCoder = .live
+    ) {
         persistence = BookmarkCollectionPersistence(
             userDefaults: userDefaults,
             storageKey: "fileAccessGrantRecords",
             corruptBackupKey: "fileAccessGrantRecords.corruptBackup",
+            securityScopePolicy: securityScopePolicy,
+            bookmarkCoder: bookmarkCoder,
             recordDisplayName: { $0.displayName },
             recordBookmarkData: { $0.bookmarkData },
             makeRecord: { FileAccessGrantRecord(id: $0, displayName: $1, bookmarkData: $2) }

@@ -160,6 +160,8 @@ Settings → Conflicts controls what happens when a file changes on disk while a
 
 Track number/total tracks, disc number/total discs, and artwork are handled as groups. Preview-based tools, online write plans, track renumbering, lyrics application, and Erase All Tags keep stricter revision requirements and are not affected by this setting.
 
+Automatic conflict merging applies only to formats that supply a verifiable audio-content continuity token (currently native FLAC and supported WAV/AIFF layouts). For formats without a continuity token (such as MP3, M4A, Ogg, Opus, or legacy-prefixed FLAC), AudioMator fails closed when a file changes on disk and requires **Reload from Disk** under every strategy.
+
 ### Reload from Disk
 
 Use **Reload from Disk** in the list context menu to reread selected files. If the Inspector has unsaved changes, AudioMator asks before discarding them.

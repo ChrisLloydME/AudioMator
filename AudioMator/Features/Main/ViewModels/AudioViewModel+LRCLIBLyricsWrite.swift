@@ -112,7 +112,16 @@ extension AudioViewModel {
         _ intent: LRCLIBLyricsAutoWriteIntent
     ) async -> LRCLIBLyricsAutoWriteOutcome {
         let entries = intent.entries
-        var summary = BatchMetadataOperationSummary(totalTargets: entries.count)
+        var summary = BatchMetadataOperationSummary(totalTargets: intent.totalQueuedCount)
+        summary.failureIssues.append(contentsOf: intent.searchFailures.map { failure in
+            BatchMetadataWriteIssue(fileName: failure.fileName, messages: [failure.message])
+        })
+        summary.skippedIssues.append(contentsOf: intent.unmatchedFileNames.map { fileName in
+            BatchMetadataWriteIssue(
+                fileName: fileName,
+                messages: [String(localized: "No high-confidence synced lyrics match was found on LRCLIB.")]
+            )
+        })
         var appliedEntries: [LRCLIBLyricsAppliedEntry] = []
         var succeededCount = 0
         var didCancel = false
@@ -134,11 +143,15 @@ extension AudioViewModel {
         }
 
         guard !entries.isEmpty else {
-            presentMetadataWriteHUD(
-                style: .warning,
-                title: String(localized: "No Synced Lyrics Available"),
-                subtitle: String(localized: "LRCLIB didn't find synced lyrics for these files. Try different search details or choose another result.")
-            )
+            if !intent.searchFailures.isEmpty {
+                presentBatchMetadataOperationSummary(summary)
+            } else {
+                presentMetadataWriteHUD(
+                    style: .warning,
+                    title: String(localized: "No Synced Lyrics Available"),
+                    subtitle: String(localized: "LRCLIB didn't find synced lyrics for these files. Try different search details or choose another result.")
+                )
+            }
             return outcome(cancelledBeforeAnyStart: false)
         }
 

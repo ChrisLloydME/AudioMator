@@ -81,15 +81,18 @@ nonisolated final class LRCLIBGatedClient: LRCLIBLyricsSearching, @unchecked Sen
     private let gate: LRCLIBTestGate
     private let perCallGates: [LRCLIBTestGate]
     private let candidatesByTrackName: [String: [LRCLIBLyricsCandidate]]
+    private let errorsByTrackName: [String: any Error]
 
     nonisolated init(
         gate: LRCLIBTestGate = LRCLIBTestGate(isOpen: true),
         perCallGates: [LRCLIBTestGate] = [],
-        candidatesByTrackName: [String: [LRCLIBLyricsCandidate]] = [:]
+        candidatesByTrackName: [String: [LRCLIBLyricsCandidate]] = [:],
+        errorsByTrackName: [String: any Error] = [:]
     ) {
         self.gate = gate
         self.perCallGates = perCallGates
         self.candidatesByTrackName = candidatesByTrackName
+        self.errorsByTrackName = errorsByTrackName
     }
 
     nonisolated var queryCount: Int {
@@ -114,6 +117,9 @@ nonisolated final class LRCLIBGatedClient: LRCLIBLyricsSearching, @unchecked Sen
         // The query value is Sendable, but its stored fields keep app default
         // MainActor isolation; read the fixture key through the owning actor.
         let trackName = await MainActor.run { query.trackName }
+        if let error = errorsByTrackName[trackName] {
+            throw error
+        }
         return Array((candidatesByTrackName[trackName] ?? []).prefix(max(1, limit)))
     }
 }

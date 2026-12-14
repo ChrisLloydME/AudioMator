@@ -704,6 +704,77 @@ nonisolated final class LRCLIBLyricsTests: XCTestCase {
     }
 
     @MainActor
+    func testAutoApplySummaryPreservesSearchFailuresUnmatchedAndWrittenFiles() async throws {
+        let directory = try LRCLIBLyricsTestSupport.makeTemporaryDirectory()
+        addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
+
+        let matched = try LRCLIBLyricsTestSupport.makeObservedFile(
+            named: "matched.mp3",
+            directory: directory,
+            title: "Matched Song",
+            artist: "Artist"
+        )
+        let failedSearch = try LRCLIBLyricsTestSupport.makeObservedFile(
+            named: "outage.mp3",
+            directory: directory,
+            title: "Outage Song",
+            artist: "Artist"
+        )
+        let unmatched = try LRCLIBLyricsTestSupport.makeObservedFile(
+            named: "unmatched.mp3",
+            directory: directory,
+            title: "Unmatched Song",
+            artist: "Artist"
+        )
+
+        let matchedCandidate = LRCLIBLyricsTestSupport.makeCandidate(
+            id: 501,
+            track: "Matched Song",
+            artist: "Artist",
+            syncedLyrics: "[00:01.00]Matched"
+        )
+
+        // 1) Pure outage must report failure, not "No Synced Lyrics Available".
+        let outageClient = LRCLIBGatedClient(
+            errorsByTrackName: ["Outage Song": LRCLIBClientError.requestFailed(statusCode: 503)]
+        )
+        let outageVM = AudioViewModelTestFactory.make(metadataPipeline: LRCLIBRecordingPipeline(reloadFile: nil))
+        outageVM.mergeQuickImportFiles([failedSearch])
+        let outageStore = LRCLIBLyricsBrowserStore(client: outageClient)
+        outageStore.seed(from: [failedSearch])
+        XCTAssertTrue(outageStore.startAutoApply(writer: outageVM))
+        try await LRCLIBLyricsTestSupport.waitForOperationToDrain(outageStore)
+        XCTAssertEqual(outageVM.metadataWriteHUD?.style, .failure)
+        XCTAssertNotEqual(outageVM.metadataWriteHUD?.title, "No Synced Lyrics Available")
+
+        // 2) Mixed queue preserves matched write, search failure, and unmatched file in one summary.
+        let mixedClient = LRCLIBGatedClient(
+            candidatesByTrackName: [
+                "Matched Song": [matchedCandidate],
+                "Unmatched Song": []
+            ],
+            errorsByTrackName: [
+                "Outage Song": LRCLIBClientError.requestFailed(statusCode: 503)
+            ]
+        )
+        let pipeline = LRCLIBRecordingPipeline(reloadFile: matched)
+        let mixedVM = AudioViewModelTestFactory.make(metadataPipeline: pipeline)
+        mixedVM.mergeQuickImportFiles([matched, failedSearch, unmatched])
+        let mixedStore = LRCLIBLyricsBrowserStore(client: mixedClient)
+        mixedStore.seed(from: [matched, failedSearch, unmatched])
+        XCTAssertTrue(mixedStore.startAutoApply(writer: mixedVM))
+        try await LRCLIBLyricsTestSupport.waitForOperationToDrain(mixedStore)
+
+        XCTAssertEqual(pipeline.rawWriteCount, 1)
+        XCTAssertEqual(mixedVM.metadataWriteHUD?.style, .warning)
+        XCTAssertEqual(mixedVM.metadataWriteHUD?.title, "Changes Saved to Some Files")
+        let subtitle = try XCTUnwrap(mixedVM.metadataWriteHUD?.subtitle)
+        XCTAssertTrue(subtitle.contains("1 of 3"), "Expected full 3-file queue denominator in \(subtitle)")
+        XCTAssertTrue(subtitle.contains("outage.mp3"), "Expected failed lookup file in \(subtitle)")
+        XCTAssertTrue(subtitle.contains("unmatched.mp3") || subtitle.contains("1 file was skipped"), "Expected unmatched file in \(subtitle)")
+    }
+
+    @MainActor
     func testBulkMixedSuccessStaleUnsupportedAccountsEveryEntryOnce() async throws {
         let directory = try LRCLIBLyricsTestSupport.makeTemporaryDirectory()
         addTeardownBlock { try? FileManager.default.removeItem(at: directory) }

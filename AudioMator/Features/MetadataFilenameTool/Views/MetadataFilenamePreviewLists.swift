@@ -95,61 +95,247 @@ struct FilenameMetadataPreviewList: View {
 private struct MetadataFilenameRenameComparisonAppKitList: NSViewRepresentable {
     let rows: [FileRenamePreviewRow]
 
+    final class Coordinator {
+        var lastRows: [FileRenamePreviewRow]?
+    }
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator()
+    }
+
     func makeNSView(context: Context) -> MetadataFilenamePreviewContainerView {
-        MetadataFilenamePreviewContainerView()
+        let view = MetadataFilenamePreviewContainerView(estimatedRowHeight: 46)
+        view.setPinnedHeader(
+            MetadataFilenameAppKitRowFactory.renameHeader(),
+            divider: MetadataFilenameAppKitRowFactory.divider()
+        )
+        return view
     }
 
     func updateNSView(_ nsView: MetadataFilenamePreviewContainerView, context: Context) {
-        var views: [NSView] = [MetadataFilenameAppKitRowFactory.renameHeader()]
-        for (index, row) in rows.enumerated() {
-            views.append(MetadataFilenameAppKitRowFactory.renameRow(row))
-            if index < rows.count - 1 {
-                views.append(MetadataFilenameAppKitRowFactory.divider())
+        if let lastRows = context.coordinator.lastRows,
+           Self.rowsEqual(lastRows, rows) {
+            return
+        }
+        context.coordinator.lastRows = rows
+        let capturedRows = rows
+        nsView.updateRows(
+            count: capturedRows.count,
+            makeRowView: { index in
+                MetadataFilenameAppKitRowFactory.renameRow(capturedRows[index])
+            },
+            makeDividerView: {
+                MetadataFilenameAppKitRowFactory.divider()
+            }
+        )
+    }
+
+    private static func rowsEqual(_ lhs: [FileRenamePreviewRow], _ rhs: [FileRenamePreviewRow]) -> Bool {
+        guard lhs.count == rhs.count else { return false }
+        for index in lhs.indices {
+            let left = lhs[index]
+            let right = rhs[index]
+            if left.id != right.id
+                || left.currentName != right.currentName
+                || left.previewName != right.previewName
+                || left.status != right.status {
+                return false
             }
         }
-        nsView.replaceArrangedSubviews(with: views)
+        return true
     }
 }
 
 private struct FilenameMetadataComparisonAppKitList: NSViewRepresentable {
     let rows: [FilenameMetadataPreviewRow]
 
+    final class Coordinator {
+        var lastRows: [FilenameMetadataPreviewRow]?
+    }
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator()
+    }
+
     func makeNSView(context: Context) -> MetadataFilenamePreviewContainerView {
-        MetadataFilenamePreviewContainerView()
+        MetadataFilenamePreviewContainerView(estimatedRowHeight: 112)
     }
 
     func updateNSView(_ nsView: MetadataFilenamePreviewContainerView, context: Context) {
-        var views: [NSView] = []
-        for (index, row) in rows.enumerated() {
-            views.append(MetadataFilenameAppKitRowFactory.metadataGroup(row))
-            if index < rows.count - 1 {
-                views.append(MetadataFilenameAppKitRowFactory.divider())
+        if let lastRows = context.coordinator.lastRows,
+           Self.rowsEqual(lastRows, rows) {
+            return
+        }
+        context.coordinator.lastRows = rows
+        let capturedRows = rows
+        nsView.updateRows(
+            count: capturedRows.count,
+            makeRowView: { index in
+                MetadataFilenameAppKitRowFactory.metadataGroup(capturedRows[index])
+            },
+            makeDividerView: {
+                MetadataFilenameAppKitRowFactory.divider()
+            }
+        )
+    }
+
+    private static func rowsEqual(_ lhs: [FilenameMetadataPreviewRow], _ rhs: [FilenameMetadataPreviewRow]) -> Bool {
+        guard lhs.count == rhs.count else { return false }
+        for index in lhs.indices {
+            let left = lhs[index]
+            let right = rhs[index]
+            if left.id != right.id
+                || left.currentName != right.currentName
+                || left.sourceBaseName != right.sourceBaseName
+                || left.status != right.status
+                || left.issueMessage != right.issueMessage
+                || left.changes.count != right.changes.count {
+                return false
+            }
+            for changeIndex in left.changes.indices {
+                let leftChange = left.changes[changeIndex]
+                let rightChange = right.changes[changeIndex]
+                if leftChange.field != rightChange.field
+                    || leftChange.currentValue != rightChange.currentValue
+                    || leftChange.extractedValue != rightChange.extractedValue
+                    || leftChange.status != rightChange.status
+                    || leftChange.willWrite != rightChange.willWrite {
+                    return false
+                }
             }
         }
-        nsView.replaceArrangedSubviews(with: views)
+        return true
     }
 }
 
-final class MetadataFilenamePreviewContainerView: NSView {
-    let stackView = NSStackView()
-    private var lastReportedHeight: CGFloat = 0
+private final class ConverterPreviewTableCellView: NSTableCellView {
+    private let contentContainer = NSView()
+    private let dividerContainer = NSView()
+    private var dividerBottomConstraint: NSLayoutConstraint?
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
-
-        stackView.orientation = .vertical
-        stackView.alignment = .leading
-        stackView.distribution = .fill
-        stackView.spacing = 0
-        stackView.setHuggingPriority(.required, for: .vertical)
-        stackView.translatesAutoresizingMaskIntoConstraints = false
-
-        addSubview(stackView)
+        translatesAutoresizingMaskIntoConstraints = false
+        contentContainer.translatesAutoresizingMaskIntoConstraints = false
+        dividerContainer.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(contentContainer)
+        addSubview(dividerContainer)
         NSLayoutConstraint.activate([
-            stackView.leadingAnchor.constraint(equalTo: leadingAnchor),
-            stackView.trailingAnchor.constraint(equalTo: trailingAnchor),
-            stackView.topAnchor.constraint(equalTo: topAnchor),
-            stackView.bottomAnchor.constraint(lessThanOrEqualTo: bottomAnchor)
+            contentContainer.leadingAnchor.constraint(equalTo: leadingAnchor),
+            contentContainer.trailingAnchor.constraint(equalTo: trailingAnchor),
+            contentContainer.topAnchor.constraint(equalTo: topAnchor),
+
+            dividerContainer.leadingAnchor.constraint(equalTo: leadingAnchor),
+            dividerContainer.trailingAnchor.constraint(equalTo: trailingAnchor),
+            dividerContainer.topAnchor.constraint(equalTo: contentContainer.bottomAnchor),
+            dividerContainer.bottomAnchor.constraint(equalTo: bottomAnchor)
+        ])
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    func configure(contentView: NSView, dividerView: NSView?) {
+        for subview in contentContainer.subviews {
+            subview.removeFromSuperview()
+        }
+        for subview in dividerContainer.subviews {
+            subview.removeFromSuperview()
+        }
+        dividerBottomConstraint = nil
+
+        contentView.translatesAutoresizingMaskIntoConstraints = false
+        contentContainer.addSubview(contentView)
+        NSLayoutConstraint.activate([
+            contentView.leadingAnchor.constraint(equalTo: contentContainer.leadingAnchor),
+            contentView.trailingAnchor.constraint(equalTo: contentContainer.trailingAnchor),
+            contentView.topAnchor.constraint(equalTo: contentContainer.topAnchor),
+            contentView.bottomAnchor.constraint(equalTo: contentContainer.bottomAnchor)
+        ])
+
+        if let dividerView {
+            dividerView.translatesAutoresizingMaskIntoConstraints = false
+            dividerContainer.addSubview(dividerView)
+            NSLayoutConstraint.activate([
+                dividerView.leadingAnchor.constraint(equalTo: dividerContainer.leadingAnchor),
+                dividerView.trailingAnchor.constraint(equalTo: dividerContainer.trailingAnchor),
+                dividerView.topAnchor.constraint(equalTo: dividerContainer.topAnchor),
+                dividerView.bottomAnchor.constraint(equalTo: dividerContainer.bottomAnchor)
+            ])
+        }
+    }
+}
+
+class ConverterVirtualizedPreviewTableContainerView: NSView, NSTableViewDataSource, NSTableViewDelegate {
+    static let maximumViewportHeight: CGFloat = 520
+    static let eagerMeasurementRowLimit = 24
+    private static let cellIdentifier = NSUserInterfaceItemIdentifier("ConverterPreviewRowCell")
+
+    let scrollView = NSScrollView()
+    let tableView = NSTableView()
+    private let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("PreviewRow"))
+    private let headerStackView = NSStackView()
+    private let estimatedRowHeight: CGFloat
+
+    private var rowCount = 0
+    private var makeRowView: (Int) -> NSView = { _ in NSView() }
+    private var makeDividerView: () -> NSView = { NSView() }
+    private var lastReportedHeight: CGFloat = 0
+    private var lastLayoutWidth: CGFloat = 0
+    private var hasPinnedHeader = false
+    /// Diagnostic count of row views constructed on demand by the table view.
+    private(set) var createdRowViewCount = 0
+
+    init(estimatedRowHeight: CGFloat = 64) {
+        self.estimatedRowHeight = estimatedRowHeight
+        super.init(frame: .zero)
+
+        headerStackView.orientation = .vertical
+        headerStackView.alignment = .leading
+        headerStackView.distribution = .fill
+        headerStackView.spacing = 0
+        headerStackView.setHuggingPriority(.required, for: .vertical)
+        headerStackView.translatesAutoresizingMaskIntoConstraints = false
+
+        column.resizingMask = .autoresizingMask
+        tableView.addTableColumn(column)
+        tableView.headerView = nil
+        tableView.backgroundColor = .clear
+        tableView.selectionHighlightStyle = .none
+        tableView.intercellSpacing = .zero
+        tableView.usesAlternatingRowBackgroundColors = false
+        tableView.focusRingType = .none
+        tableView.allowsMultipleSelection = false
+        tableView.allowsEmptySelection = true
+        tableView.style = .plain
+        tableView.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
+        tableView.usesAutomaticRowHeights = true
+        tableView.rowHeight = estimatedRowHeight
+        tableView.dataSource = self
+        tableView.delegate = self
+
+        scrollView.drawsBackground = false
+        scrollView.borderType = .noBorder
+        scrollView.hasVerticalScroller = false
+        scrollView.hasHorizontalScroller = false
+        scrollView.autohidesScrollers = true
+        scrollView.documentView = tableView
+        scrollView.translatesAutoresizingMaskIntoConstraints = false
+
+        addSubview(headerStackView)
+        addSubview(scrollView)
+
+        NSLayoutConstraint.activate([
+            headerStackView.leadingAnchor.constraint(equalTo: leadingAnchor),
+            headerStackView.trailingAnchor.constraint(equalTo: trailingAnchor),
+            headerStackView.topAnchor.constraint(equalTo: topAnchor),
+
+            scrollView.leadingAnchor.constraint(equalTo: leadingAnchor),
+            scrollView.trailingAnchor.constraint(equalTo: trailingAnchor),
+            scrollView.topAnchor.constraint(equalTo: headerStackView.bottomAnchor),
+            scrollView.bottomAnchor.constraint(equalTo: bottomAnchor)
         ])
 
         setContentCompressionResistancePriority(.required, for: .vertical)
@@ -160,34 +346,121 @@ final class MetadataFilenamePreviewContainerView: NSView {
         nil
     }
 
+    func setPinnedHeader(_ headerView: NSView, divider: NSView) {
+        for subview in headerStackView.arrangedSubviews {
+            headerStackView.removeArrangedSubview(subview)
+            subview.removeFromSuperview()
+        }
+        headerStackView.addArrangedSubview(headerView)
+        headerView.widthAnchor.constraint(equalTo: headerStackView.widthAnchor).isActive = true
+        headerStackView.addArrangedSubview(divider)
+        divider.widthAnchor.constraint(equalTo: headerStackView.widthAnchor).isActive = true
+        hasPinnedHeader = true
+        invalidateIntrinsicContentSize()
+    }
+
+    func updateRows(
+        count: Int,
+        makeRowView: @escaping (Int) -> NSView,
+        makeDividerView: @escaping () -> NSView
+    ) {
+        self.rowCount = count
+        self.makeRowView = makeRowView
+        self.makeDividerView = makeDividerView
+        self.createdRowViewCount = 0
+
+        if scrollView.contentSize.width > 1 {
+            column.width = scrollView.contentSize.width
+        }
+        tableView.reloadData()
+        if count > Self.eagerMeasurementRowLimit {
+            scrollView.hasVerticalScroller = true
+        }
+        lastReportedHeight = 0
+        invalidateIntrinsicContentSize()
+    }
+
+    private var pinnedHeaderHeight: CGFloat {
+        hasPinnedHeader ? ceil(headerStackView.fittingSize.height) : 0
+    }
+
+    private func desiredIntrinsicHeight() -> CGFloat {
+        let headerHeight = pinnedHeaderHeight
+        guard rowCount > 0 else {
+            scrollView.hasVerticalScroller = false
+            return headerHeight
+        }
+        if rowCount > Self.eagerMeasurementRowLimit {
+            scrollView.hasVerticalScroller = true
+            return Self.maximumViewportHeight
+        }
+        if tableView.numberOfRows == rowCount {
+            let contentHeight = ceil(tableView.rect(ofRow: rowCount - 1).maxY)
+            if contentHeight > 0 {
+                let total = headerHeight + contentHeight
+                scrollView.hasVerticalScroller = total > Self.maximumViewportHeight
+                return min(total, Self.maximumViewportHeight)
+            }
+        }
+        let estimatedTotal = headerHeight + CGFloat(rowCount) * estimatedRowHeight
+        scrollView.hasVerticalScroller = estimatedTotal > Self.maximumViewportHeight
+        return min(ceil(estimatedTotal), Self.maximumViewportHeight)
+    }
+
     override var intrinsicContentSize: NSSize {
-        NSSize(width: NSView.noIntrinsicMetric, height: ceil(stackView.fittingSize.height))
+        NSSize(width: NSView.noIntrinsicMetric, height: desiredIntrinsicHeight())
     }
 
     override func layout() {
         super.layout()
-        let measuredHeight = ceil(stackView.fittingSize.height)
+        let contentWidth = max(1, scrollView.contentSize.width)
+        if abs(contentWidth - lastLayoutWidth) > 0.5 {
+            lastLayoutWidth = contentWidth
+            column.width = contentWidth
+            if rowCount > 0 && rowCount <= Self.eagerMeasurementRowLimit {
+                tableView.noteHeightOfRows(withIndexesChanged: IndexSet(0..<rowCount))
+            } else if rowCount > Self.eagerMeasurementRowLimit {
+                let visible = tableView.rows(in: tableView.visibleRect)
+                if visible.length > 0 {
+                    tableView.noteHeightOfRows(
+                        withIndexesChanged: IndexSet(integersIn: visible.location..<(visible.location + visible.length))
+                    )
+                }
+            }
+        }
+        let measuredHeight = desiredIntrinsicHeight()
         if abs(measuredHeight - lastReportedHeight) > 0.5 {
             lastReportedHeight = measuredHeight
             invalidateIntrinsicContentSize()
         }
     }
 
-    func replaceArrangedSubviews(with views: [NSView]) {
-        for view in stackView.arrangedSubviews {
-            stackView.removeArrangedSubview(view)
-            view.removeFromSuperview()
-        }
+    // MARK: - NSTableViewDataSource
 
-        for view in views {
-            stackView.addArrangedSubview(view)
-            view.widthAnchor.constraint(equalTo: stackView.widthAnchor).isActive = true
-        }
+    func numberOfRows(in tableView: NSTableView) -> Int {
+        rowCount
+    }
 
-        lastReportedHeight = 0
-        invalidateIntrinsicContentSize()
+    // MARK: - NSTableViewDelegate
+
+    func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+        guard row >= 0, row < rowCount else { return nil }
+        createdRowViewCount += 1
+        let cell = (tableView.makeView(withIdentifier: Self.cellIdentifier, owner: nil) as? ConverterPreviewTableCellView)
+            ?? ConverterPreviewTableCellView()
+        cell.identifier = Self.cellIdentifier
+        let contentView = makeRowView(row)
+        let dividerView = row < rowCount - 1 ? makeDividerView() : nil
+        cell.configure(contentView: contentView, dividerView: dividerView)
+        return cell
+    }
+
+    func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool {
+        false
     }
 }
+
+final class MetadataFilenamePreviewContainerView: ConverterVirtualizedPreviewTableContainerView {}
 
 private enum MetadataFilenameAppKitRowFactory {
     static func renameHeader() -> NSView {

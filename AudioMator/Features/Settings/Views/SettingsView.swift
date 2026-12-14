@@ -635,9 +635,20 @@ private struct SaveIssueLogSettingsTab: View {
                     .disabled(store.entries.isEmpty)
 
                     Button("Clear Logs", role: .destructive) {
-                        store.clear()
+                        _ = store.clear()
                     }
                     .disabled(store.entries.isEmpty)
+                }
+
+                if let clearError = store.lastClearErrorMessage {
+                    HStack(alignment: .top, spacing: 8) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .foregroundStyle(.red)
+                        Text(clearError)
+                            .font(.callout)
+                            .foregroundStyle(.red)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
 
                 MacSettingsSection(title: nil) {

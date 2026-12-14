@@ -189,12 +189,12 @@ extension AudioViewModel {
 
         switch execution.outcome {
         case .committed(_, let moves, let diagnostics):
-            if diagnostics.contains(.journalCleanupDeferred) {
+            if diagnostics.contains(.journalCleanupDeferred) || diagnostics.contains(.directoryBarrierUnsupported) {
                 await refreshRenameJournalRecovery()
             }
             if diagnostics.contains(.directoryBarrierUnsupported) {
                 issueWarnings.append(
-                    String(localized: "This volume doesn’t support folder durability sync. The files were renamed, but the folder update may not survive a sudden power loss or disconnect.")
+                    String(localized: "This volume doesn’t support folder durability sync. The files were renamed, and the recovery record was kept in Settings > Folders > Rename Recovery until you acknowledge and remove it.")
                 )
             }
             let warnings = await readBackMovedFiles(execution.receipts)

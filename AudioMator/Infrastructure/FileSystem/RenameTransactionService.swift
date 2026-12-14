@@ -222,10 +222,19 @@ nonisolated struct RenameTransactionService: Sendable {
         for code in flushDiagnostics where !commitDiagnostics.contains(code) {
             commitDiagnostics.append(code)
         }
-        do {
-            try journal.removeManifest(operationID: prepared.operationID)
-        } catch {
-            commitDiagnostics.append(.journalCleanupDeferred)
+        if commitDiagnostics.contains(.directoryBarrierUnsupported) {
+            // Retain the committed recovery manifest until the user explicitly
+            // acknowledges and removes it in Rename Recovery, because directory
+            // fsync durability could not be verified on this volume.
+            if !commitDiagnostics.contains(.journalCleanupDeferred) {
+                commitDiagnostics.append(.journalCleanupDeferred)
+            }
+        } else {
+            do {
+                try journal.removeManifest(operationID: prepared.operationID)
+            } catch {
+                commitDiagnostics.append(.journalCleanupDeferred)
+            }
         }
 
         let moves = prepared.entries.compactMap { entry -> RenameExecutedMove? in

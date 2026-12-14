@@ -214,6 +214,48 @@ nonisolated final class FileRenameTemplateTests: XCTestCase {
         )
         XCTAssertEqual(viewModel.metadataWriteHUD?.style, MetadataWriteHUDStyle.warning)
         XCTAssertEqual(viewModel.metadataWriteHUD?.title, "Files Renamed with Warnings")
+
+        // The committed manifest must be retained for explicit user acknowledgement
+        // rather than deleted immediately when directory fsync is unsupported.
+        let retainedManifests = journal.loadManifests().manifests
+        XCTAssertEqual(retainedManifests.count, 1)
+        let retained = try XCTUnwrap(retainedManifests.first)
+        XCTAssertEqual(retained.phase, .committed)
+        XCTAssertTrue(retained.diagnostics.contains(RenameJournalDiagnosticCode.directoryBarrierUnsupported.rawValue))
+
+        XCTAssertEqual(viewModel.renameJournalRecovery.operations.count, 1)
+        let presentation = try XCTUnwrap(viewModel.renameJournalRecovery.operations.first)
+        XCTAssertFalse(presentation.isPrepared)
+        XCTAssertFalse(presentation.canRestore)
+        XCTAssertFalse(presentation.canAuthorizeAndRestore)
+        XCTAssertTrue(presentation.canAcknowledge)
+        XCTAssertTrue(presentation.phaseTitle.contains("Durability Unverified"))
+        XCTAssertTrue(presentation.statusTitle.contains("durability sync"))
+
+        // Simulated restart with the retained committed manifest: it must not install
+        // mutation blocks, must not trigger rollback, and must remain explicitly removable.
+        let destinationURL = directory.appendingPathComponent("renamed-barrier.mp3")
+        let restartedViewModel = AudioViewModelTestFactory.make(
+            metadataPipeline: pipeline,
+            renameFileSystem: unsupportedSyncFS,
+            renameJournalStore: journal
+        )
+        await restartedViewModel.refreshRenameJournalRecovery(presentStartupWarning: true)
+        XCTAssertFalse(restartedViewModel.isRenameJournalBlocked(url: destinationURL))
+        XCTAssertEqual(restartedViewModel.metadataWriteHUD?.title, "Saved Rename Record Needs Review")
+        XCTAssertEqual(restartedViewModel.renameJournalRecovery.operations.count, 1)
+        let restartedOp = try XCTUnwrap(restartedViewModel.renameJournalRecovery.operations.first)
+        XCTAssertFalse(restartedOp.isPrepared)
+        XCTAssertFalse(restartedOp.canRestore)
+        XCTAssertTrue(restartedOp.canAcknowledge)
+
+        let ackResult = await restartedViewModel.acknowledgeRenameJournalOperation(id: restartedOp.id)
+        guard case .success = ackResult else {
+            return XCTFail("Expected explicit acknowledgement to remove retained barrier record, got \(ackResult)")
+        }
+        XCTAssertTrue(journal.loadManifests().manifests.isEmpty)
+        XCTAssertTrue(restartedViewModel.renameJournalRecovery.operations.isEmpty)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: destinationURL.path))
     }
 }
 

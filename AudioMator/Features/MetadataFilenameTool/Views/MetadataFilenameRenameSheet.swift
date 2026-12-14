@@ -198,7 +198,7 @@ enum MetadataExchangeExternalTextFileLoader {
         guard let text = String(data: Data(data), encoding: encoding) else { return nil }
 
         for scalar in text.unicodeScalars {
-            if scalar.value == 0xFFFD || scalar.value == 0x7F {
+            if scalar.value == 0x7F {
                 return nil
             }
 
@@ -357,6 +357,7 @@ struct MetadataFilenameWindowView: View {
         guard
             let selectedConverterMode,
             store.isTargetResolutionComplete,
+            !store.isLoadingExternalFile(for: selectedConverterMode),
             !isApplying,
             viewModel.metadataSaveProgress == nil,
             !viewModel.hasUnsavedInspectorChanges

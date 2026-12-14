@@ -535,6 +535,58 @@ nonisolated final class MetadataFilenameConverterPlanTests: XCTestCase {
     }
 
     @MainActor
+    func testReplacementExternalDocumentInvalidatesReadyPlanDuringLoadAndOnFailure() async {
+        let fixture = ConverterTestFixture()
+        let worker = ConverterTestPlannerWorker()
+        let store = makeStore(worker: worker)
+        present(fixture, in: store)
+        store.selectMode(.csvToMetadata)
+        store.updateTemplate("{{fileName}},{{title}}", for: .csvToMetadata)
+        store.setFirstCSVRowIsHeader(false)
+        store.loadExternalTextFile(
+            from: fixture.directory.appendingPathComponent("first.csv"),
+            for: .csvToMetadata
+        ) { _ in
+            "Original Alpha.mp3,First Document Title"
+        }
+        for _ in 0..<40 where store.isLoadingExternalFile(for: .csvToMetadata) {
+            await Task.yield()
+        }
+        await settle(store)
+        XCTAssertNotNil(store.readyResult(for: .csvToMetadata))
+        XCTAssertTrue(store.displayImportPlan(for: .csvToMetadata).canApply)
+
+        // Start loading a replacement document that stalls and then fails.
+        let gate = ConverterTestLoaderGate()
+        store.loadExternalTextFile(
+            from: fixture.directory.appendingPathComponent("broken.csv"),
+            for: .csvToMetadata
+        ) { _ in
+            await gate.wait()
+            throw NSError(domain: "Test", code: 1, userInfo: [NSLocalizedDescriptionKey: "Corrupt replacement"])
+        }
+        await gate.waitForEntry()
+
+        // While the replacement load is in flight, the previous ready plan must be invalidated.
+        XCTAssertTrue(store.isLoadingExternalFile(for: .csvToMetadata))
+        XCTAssertNil(store.readyResult(for: .csvToMetadata))
+        XCTAssertNil(store.beginDispatch(for: .csvToMetadata))
+        XCTAssertFalse(store.displayImportPlan(for: .csvToMetadata).canApply)
+
+        gate.release()
+        for _ in 0..<40 where store.isLoadingExternalFile(for: .csvToMetadata) {
+            await Task.yield()
+        }
+        await settle(store)
+
+        // After load failure, the error is surfaced and the previous plan stays un-dispatchable.
+        XCTAssertEqual(store.externalFileError, "Corrupt replacement")
+        XCTAssertNil(store.readyResult(for: .csvToMetadata))
+        XCTAssertNil(store.beginDispatch(for: .csvToMetadata))
+        XCTAssertFalse(store.displayImportPlan(for: .csvToMetadata).canApply)
+    }
+
+    @MainActor
     func testFileRevisionChangeInvalidatesTheReadyPlanAndApply() async {
         let fixture = ConverterTestFixture()
         let worker = ConverterTestPlannerWorker()

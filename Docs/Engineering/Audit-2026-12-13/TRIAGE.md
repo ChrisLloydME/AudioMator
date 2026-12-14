@@ -74,7 +74,7 @@ Because upstream TagLib 2.3.1 cannot be patched or upgraded on this baseline and
 - **AM-071 (P2 — Closed, Won't Fix on TagLib 2.3.1; keep fail-closed write guard) — TrueAudio (`.tta`) with APEv2 opens blank and rejects ordinary saves.** Upstream TagLib 2.3.1's `TrueAudio::File` exposes only ID3v2 and ID3v1 (no `APETag()`). `TagLibAudioMetadata`'s existing guard (`TLMetadataCore.inc:426-449`) fails closed cleanly with zero stability risk and zero byte modification; ordinary ID3 `.tta` files and encoder-only APEv2 `.tta` files work normally. Keep the safety guard intact. *(Optional future workaround: if better UX is ever desired without touching TagLib 2.3.1, `TagLibAudioMetadata` could expose a per-file read-only capability flag for APEv2-bearing `.tta` files and AudioMator could show a read-only indicator before Save.)*
 - **AM-009 (P2 — Closed, Won't Fix on TagLib 2.3.1) — AIFF native `NAME` chunk invisible and can disagree with ID3 edits.** Upstream TagLib 2.3.1 lacks native AIFF IFF chunk (`NAME`, `AUTH`, `(c) `, `ANNO`) APIs (fixed only in post-2.3.1 upstream issue #1488). Zero stability risk and zero PCM corruption; mainstream ID3-on-AIFF workflows (Apple Music / iTunes / modern ID3-aware readers) work as expected, while legacy IFF-chunk-only AIFF files retain their untouched `NAME` chunk alongside the new `ID3 ` chunk. Document ID3-only AIFF support on TagLib 2.3.1 rather than writing custom IFF mutation outside TagLib. *(Optional future workaround: if legacy FFmpeg/IFF-chunk AIFF visibility ever becomes important without upgrading TagLib, `TagLibAudioMetadata` could parse IFF `NAME`/`AUTH`/`(c) `/`ANNO` chunks read-only in its own chunk scanner to expose shadow-title provenance or warn before Save.)*
 
-Two additional items are **not confirmed code defects** and require external verification or legal/product confirmation rather than blind code changes (listed under Section 5B):
+Two additional items are **not confirmed code defects** and require external verification or legal/product confirmation rather than blind code changes (listed under Section 5C):
 
 - **AM-018 (Unverified live API behavior):** Compares AudioMator's iTunes `lang`/`l` list against Apple's archived Search API documentation without live endpoint testing.
 - **AM-019 (Legal/compliance verification gap):** Questions licensing terms for embedding Apple-returned artwork; not a software defect.
@@ -161,34 +161,41 @@ All items below have clear, unambiguous expected behavior consistent with existi
 
 ---
 
-## 5. Requires maintainer specification or external decision before fixing
+## 5. Maintainer specification decisions and remaining open decisions
 
-### 5A. Product, UX, or contract decisions required (20 items)
+### 5A. Decided — AudioMator Groups 1 & 2 (recorded 2026-12-14, 14 items)
+
+The maintainer recorded explicit specifications for all 14 AudioMator-only items in Groups 1 and 2: **11 items approved for implementation** (9 code/test/doc items + 2 documentation-alignment items) and **3 items deferred open** (keep unchanged and do not close).
+
+| ID | Priority | Status | Recorded maintainer specification |
+| --- | --- | --- | --- |
+| **AM-002** | P1 candidate | **Decided (Implement — Option A)** | Add `com.apple.security.files.bookmarks.app-scope` to `Config/AudioMator.entitlements`. Remove the silent unscoped bookmark fallback in production sandbox builds (fail explicitly and prompt re-authorization when app-scoped bookmark creation/resolution fails), **while preserving non-interactive/injected test paths so automated tests never open manual folder-authorization prompts or hang waiting for user interaction**. Track staged upgrade migration from 3.0.2/3610 as on-device acceptance. |
+| **AM-011** | P2 | **Decided (Implement — Option A)** | Preserve and submit user-entered leading-zero number text intent in Inspector (e.g., `7/12` → `07/12`): persist requested spelling in text-capable containers (MP3/FLAC/etc.) and report container normalization in numeric-only containers (MP4), aligning implementation with [README.md](../../../README.md). |
+| **AM-012** | P3 candidate | **Decided (Implement — Option A)** | Confirm AudioMator is a **single main window** application: replace the main `WindowGroup` with `Window` (and/or remove `File → New Window` / `⌘N`) so multiple main windows cannot be spawned and menu notifications cannot duplicate across windows. |
+| **AM-014** | P2 | **Decided (Implement — Option A)** | Handle partial watched-folder failures at subtree granularity: retain all prior rows on root-level failure; retain prior rows strictly under unreadable child subtrees while refreshing healthy sibling subtrees; treat transient `ENOENT` on files deleted mid-enumeration as benign disappearance rather than a blocking scan failure. |
+| **AM-015** | P2 | **Deferred (Keep Open)** | Leave LRCLIB Auto Apply behavior unchanged for now; **do not close** `AM-015`. |
+| **AM-017** | P2 | **Decided (Implement — Option A with result-completeness guardrail)** | Bound iTunes multi-file search requests, add session-level album detail caching, and use a soft timeout that returns partial results instead of discarding everything on timeout — **without severely reducing visible search results or degrading search experience**: preserve full discovered candidate listings, prioritize eager detail enrichment (e.g., top 5–6 within budget), and lazily fetch details for remaining candidates on selection/demand. |
+| **AM-020** | P2 | **Decided (Implement — Option A)** | Unblock Quick Import progressive publication when an early file is slow: publish completed healthy rows progressively (out-of-order publication or reserved slots) and add a per-file load timeout (e.g., 30s) marking stalled files as failed/retryable rather than blocking indefinitely. |
+| **AM-022** | P2 | **Decided (Implement — Option B)** | When directory `fsync` is unsupported (`.directoryBarrierUnsupported`), in addition to the surfaced warning, **retain** the committed rename journal manifest instead of deleting it immediately, and provide an explicit user acknowledgement/cleanup path before removing that unverified durability record. |
+| **AM-030** | P2 | **Deferred (Keep Open)** | Leave MusicBrainz vinyl track-label behavior unchanged for now; **do not close** `AM-030`. |
+| **AM-034** | P2 | **Decided (Implement — Option A)** | Cut Metadata Fields preserves exact ordered `[String]` arrays for multi-value → multi-value transfers (e.g., `ARTIST` → `ALBUMARTIST`). For **lossy Cut** (multi-value source → scalar destination such as `TITLE`/`COMMENT`), **block Cut by default** (allow Copy only, or require explicit opt-in confirmation acknowledging flattening and deletion of the source array). |
+| **AM-038** | P3 | **Decided (Implement — Option B)** | Remove the outdated `"Find in ..."` row context menu concept and standardize on `"Online Metadata"`: delete dead `"Find in MusicBrainz"` menu/callback wiring in `MiddleListTable` / `ContentPane` / `ContentView`, replace the nonexistent `"Find in iTunes"` copy in `iTunesBrowserSearchComponents.swift` with `"Online Metadata"`, and update affected documentation and tests. |
+| **AM-040** | P3 candidate | **Decided (Docs Only — Option B)** | Keep current behavior (switching sidebar sources resets manual drag order `customOrder`) and explicitly document this session reset rule in [USER_GUIDE.md](../../Product/USER_GUIDE.md). |
+| **AM-044** | P3 | **Decided (Docs Only — Option B)** | Keep the compact sequence/range preview card and skipped-rows summary in `TrackRenumberSheet`, and update [USER_GUIDE.md](../../Product/USER_GUIDE.md) line 226 to describe the sequence/range preview accurately. |
+| **AM-052** | P3 | **Deferred (Keep Open)** | Leave single-disc `Total Discs == 1` suppression unchanged for now; **do not close** `AM-052`. |
+
+### 5B. Pending maintainer decisions — Dual-sided (`TagLibAudioMetadata` + AudioMator, 6 items)
 
 | ID | Priority | Decision required before implementation |
 | --- | --- | --- |
-| **AM-002** | P1 candidate | `Config/AudioMator.entitlements` omits `com.apple.security.files.bookmarks.app-scope`, and [RELEASE.md](../../Development/RELEASE.md) explicitly defers entitlement changes pending staged on-device upgrade verification from 3.0.2/3610. Decide: (1) add the entitlement now or after on-device verification? (2) keep or remove the silent unscoped bookmark fallback in `BookmarkCollectionPersistence.swift:157-189` for production sandbox builds? |
 | **AM-007** | P2 | Beyond a single-pass package API, decide whether AudioMator should defer full-audio `audioContentIdentity` hashing from browse/import time to edit/selection time (trading away auto-rebase for external edits that happen between browse and draft start). |
-| **AM-011** | P2 | For leading-zero edits in Inspector (`7/12` → `07/12`): **(A)** submit formatted number text where supported and report container normalization elsewhere (matching [README.md](../../../README.md)), or **(B)** keep Inspector strictly numeric (do not mark padding-only changes dirty / warn explicitly, and align README with [METADATA_PIPELINE.md](../../Architecture/METADATA_PIPELINE.md))? |
-| **AM-012** | P3 candidate | Confirm whether the main UI is intentionally **single-window** (replace `WindowGroup` with `Window` / suppress `⌘N`, trivial fix) or intended to support **multiple main windows** (requires per-window state and `@FocusedValue` menu routing). |
-| **AM-014** | P2 | Define partial watched-folder failure semantics: retain prior rows strictly for failed child subtrees while publishing healthy siblings? Treat transient `ENOENT` on a vanished file during enumeration as benign disappearance or a scan warning? |
-| **AM-015** | P2 | Define LRCLIB Auto Apply safety thresholds: require duration presence and tighter delta? Reject conflicting non-empty albums? Skip ties / near-ties with differing lyrics for manual review? Skip or prompt when the file already contains lyrics? |
-| **AM-017** | P2 | Define iTunes search budget and degradation UX: cap auto-enriched album details (enriching the rest lazily on selection), reuse detail cache across searches, and define soft-timeout behavior (return partial candidates vs. error). |
-| **AM-020** | P2 | Define Quick Import progressive publication model for slow-head files: publish out-of-order as files finish (re-sorting or keeping arrival order) vs. reserved placeholder rows? Add a per-file load timeout (and define timeout UX: fail/skip/retry)? |
-| **AM-022** | P2 | On volumes that permanently lack directory `fsync` (e.g., some SMB/FAT/FUSE mounts), after surfacing the warning, should `RenameTransactionService` still delete the committed manifest or retain it until explicit user acknowledgement? |
 | **AM-023** | P2 | Confirm memory-reduction UX: store compact artwork digests on `AudioFile` / `MetadataConflictBaseline` for instant multi-select mixed-artwork detection and load display images asynchronously on selection? Also decide whether to request a no-artwork snapshot API from `TagLibAudioMetadata`. |
-| **AM-030** | P2 | For MusicBrainz vinyl/cassette track labels (`number: "A2"`, `position: 2`): **(A)** write numeric `position` by default while displaying `number` in the picker (Picard-like), or **(B)** omit/deselect Track Number when `number` is non-numeric? |
 | **AM-032** | P2 | For multiple MusicBrainz ISRCs: **(A)** AudioMator-only single-ISRC policy (require user selection or omit when >1 ISRC), or **(B)** upgrade `AM-TLAM-MAPPING-2.2` and `TagLibAudioMetadata` to write multi-value `ISRC` arrays (plus single-value container fallback)? |
-| **AM-034** | P2 | Preserving `[String]` arrays for array→array Cut (e.g., `ARTIST` → `ALBUMARTIST`) is clear; define policy for **lossy Cut** (e.g., multi-value `ARTIST` → scalar `TITLE`/`COMMENT`): block Cut, require explicit lossy confirmation, or flatten with a documented separator and warning? |
-| **AM-038** | P3 | Row context menu: **(A)** restore `"Find in MusicBrainz"` in `MiddleListTable.makeRowMenu()` (and decide whether to add `"Find in iTunes"` or fix the iTunes empty-state text), or **(B)** standardize on `"Online Metadata"`, delete dead wiring, and update all docs/empty states? |
-| **AM-040** | P3 candidate | Confirm manual drag-order (`customOrder`) lifetime across sidebar switches: persist per `SidebarSelection` for the session, or intentionally reset on source switch (and document it)? |
 | **AM-042** | P2 | When a file has only non-front artwork (`structured.artwork` non-empty, `artworkData == nil`): should Inspector display a fallback preview or badge and enable Clear Artwork (`.removeAll`), or keep non-front pictures outside Inspector scope? |
-| **AM-044** | P3 | Track Renumber preview: **(A)** add a scrollable per-file assignment preview list to `TrackRenumberSheet` (matching [USER_GUIDE.md](../../Product/USER_GUIDE.md)), or **(B)** keep the compact sequence/range card and update the User Guide? |
-| **AM-052** | P3 | Confirm whether to keep the currently unit-tested behavior (suppressing `Total Discs == 1`) or change both workbenches to emit `"1"` for bona fide single-disc releases so users can opt-in to repair a wrong `Total Discs = 2`. |
 | **AM-063** | P2 | M4A Inspector conflicting freeform Title (addressable without modifying TagLib 2.3.1): tighten `TagLibAudioMetadata` wrapper + add Inspector conflict-resolution UI, preflight-block in Inspector and direct users to Metadata Editor, or amend `AM-TLAM-MAPPING-2.2` to allow native-atom alias cleanup? |
 | **AM-065** | P2 | WAV RIFF INFO track edits (workaroundable without modifying TagLib 2.3.1): standardize `IPRT` vs. `ITRK` (workaround `ITRK` read via `fieldListMap()` in `TagLibAudioMetadata`, or align docs to `IPRT`) and define INFO-only WAV edit/warning behavior. |
 
-### 5B. External verification, release operations, and legal decisions (3 items)
+### 5C. Pending external verification, release operations, and legal decisions (3 items)
 
 - **AM-008 (P2):** Decide whether to adopt Apple Developer ID signing and notarization in CI/release packaging (currently documented intentional ad-hoc signing).
 - **AM-018 (P3 candidate):** Empirically test representative storefront + `lang`/`l` pairs against live `itunes.apple.com` endpoints before deciding which language overrides to keep or prune.
@@ -201,7 +208,7 @@ All items below have clear, unambiguous expected behavior consistent with existi
 | ID | Priority | Verified in AudioMator code | Attribution | Primary disposition | Hybrid / secondary notes & key references |
 | --- | --- | --- | --- | --- | --- |
 | `AM-001` | P2 | Accurate (delegated to package) | TagLibAudioMetadata | TagLibAudioMetadata-side | Optimistic limit already in [SECURITY_AND_DATA_INTEGRITY.md](../../Security/SECURITY_AND_DATA_INTEGRITY.md) |
-| `AM-002` | P1 cand. | Accurate (stronger than preliminary) | AudioMator | Needs Spec / On-Device Check | `Config/AudioMator.entitlements`, `BookmarkCollectionPersistence.swift:157-189`, [RELEASE.md](../../Development/RELEASE.md) |
+| `AM-002` | P1 cand. | Accurate (stronger than preliminary) | AudioMator | **Decided (Option A — Implement)** | Add `app-scope` entitlement; remove silent unscoped fallback in prod while keeping non-interactive test paths (`BookmarkCollectionPersistence.swift:157-189`) |
 | `AM-003` | Closed | Accurate (unreachable on 0.8.5) | AudioMator (gated by package) | Closed / Intentional Design | `MetadataConflictResolver.swift:328-332` |
 | `AM-004` | P2 | Accurate | Both | Hybrid: Intentional + Package + Direct Fix | Guard intentional; format coverage in package; UI/doc copy in `ConflictSettingsTab.swift:88-114` is Direct Fix |
 | `AM-005` | P2 | Accurate | AudioMator | Direct Fix | `MetadataExchangeCSV.swift:305-378, 463-500` |
@@ -210,18 +217,18 @@ All items below have clear, unambiguous expected behavior consistent with existi
 | `AM-008` | P2 | Accurate (documented) | AudioMator (release ops) | Intentional Design / Needs Ops Decision | `.github/workflows/release.yml`, `scripts/package-sparkle-update.py`, [RELEASE.md](../../Development/RELEASE.md) |
 | `AM-009` | P2 | Accurate at app boundary | Upstream TagLib 2.3.1 | **Closed (Won't Fix on TagLib 2.3.1)** | Zero stability risk; document ID3-only AIFF support in [DEPENDENCY_LIMITATIONS.md](../../Reference/DEPENDENCY_LIMITATIONS.md). *Optional wrapper workaround:* read-only IFF chunk scan for shadow provenance. |
 | `AM-010` | P3 | Accurate at app boundary | Upstream TagLib 2.3.1 | **Closed (Won't Fix on TagLib 2.3.1)** | Zero stability risk; chained Ogg Vorbis is rare. Document in [DEPENDENCY_LIMITATIONS.md](../../Reference/DEPENDENCY_LIMITATIONS.md). |
-| `AM-011` | P2 | Accurate (incl. malformed clear) | AudioMator | Hybrid: Direct Fix + Needs Spec | Malformed zero-clear & fake-success are Direct Fix; leading-zero policy (`README.md` vs pipeline) needs spec |
-| `AM-012` | P3 cand. | Accurate | AudioMator | Needs Spec | `AudioMatorApp.swift:79-104`, `ToolbarEditCommands.swift`, `ContentView.swift:91-135` (trivial if single-window) |
+| `AM-011` | P2 | Accurate (incl. malformed clear) | AudioMator | **Decided (Option A — Implement)** | Malformed zero-clear/no-op fixed; implement Inspector leading-zero text submission per [README.md](../../../README.md) |
+| `AM-012` | P3 cand. | Accurate | AudioMator | **Decided (Option A — Implement)** | Single main window (`Window` / no `⌘N`): `AudioMatorApp.swift:79-104`, `ContentView.swift:91-135` |
 | `AM-013` | P3 | Accurate | AudioMator | Direct Fix | `FileRenameTemplate.swift:302-321` |
-| `AM-014` | P2 | Accurate | AudioMator | Needs Spec | `AudioViewModel.swift:1759-1772, 2416-2446` |
-| `AM-015` | P2 | Accurate | AudioMator | Needs Spec | `LRCLIBCandidateRanker.swift:35-93`, `LRCLIBLyricsBrowserStore.swift:465-485` |
+| `AM-014` | P2 | Accurate | AudioMator | **Decided (Option A — Implement)** | Subtree-scoped partial failure retention + benign `ENOENT`: `AudioViewModel.swift:1759-1772, 2416-2446` |
+| `AM-015` | P2 | Accurate | AudioMator | **Deferred (Keep Open)** | Leave unchanged for now; do not close (`LRCLIBCandidateRanker.swift:35-93`, `LRCLIBLyricsBrowserStore.swift:465-485`) |
 | `AM-016` | P2 | Accurate | AudioMator | Direct Fix | `AudioViewModel.swift:2282-2318`, `DirectoryMonitor.swift:646-738` |
-| `AM-017` | P2 | Accurate | AudioMator | Needs Spec | `iTunesClient.swift:749-899`, `iTunesBrowserStore.swift:88, 294-301` |
+| `AM-017` | P2 | Accurate | AudioMator | **Decided (Option A — Implement)** | Budgeted eager detail fetch + lazy detail on demand + session cache + soft timeout without shrinking visible search results |
 | `AM-018` | P3 cand. | Doc mismatch; live unverified | AudioMator | Needs Live Verification / Spec | `iTunesClient.swift:75-145, 976-978` |
 | `AM-019` | P2 gap | Compliance gap (not code bug) | AudioMator (legal/product) | Needs Legal / Product Decision | `iTunesArtworkService.swift:147-174`, [ACKNOWLEDGEMENTS_AND_PRIVACY.md](../../ACKNOWLEDGEMENTS_AND_PRIVACY.md) |
-| `AM-020` | P2 | Accurate | AudioMator | Needs Spec | `AudioViewModel+QuickImport.swift:952-1134` |
+| `AM-020` | P2 | Accurate | AudioMator | **Decided (Option A — Implement)** | Progressive publication + per-file load timeout/retryable failure (`AudioViewModel+QuickImport.swift:952-1134`) |
 | `AM-021` | P2 | Accurate | AudioMator | Direct Fix | `QuickImportPathIndex.swift:245-269`, `AudioViewModel+QuickImport.swift:1188-1303` |
-| `AM-022` | P2 | Accurate | AudioMator | Hybrid: Direct Fix + Needs Spec | Surfacing warning (`AudioViewModel+FileRename.swift:190-208`) is Direct Fix; manifest retention needs spec |
+| `AM-022` | P2 | Accurate | AudioMator | **Decided (Option B — Implement)** | Warning fixed; retain committed manifest on unsupported directory barrier until explicit user acknowledgement |
 | `AM-023` | P2 | Accurate | Both (primarily AudioMator) | Hybrid: Needs Spec + Optional Package | Digest/on-demand UX in AudioMator (`MetadataConflictBaseline.swift:9-41`); optional lightweight package snapshot |
 | `AM-024` | P2 | Accurate | AudioMator | Direct Fix | `QuickImportScopeLeases.swift:159-244`, `QuickImportPathIndex.swift:200` |
 | `AM-025` | P3 | Accurate | AudioMator | Direct Fix | `MetadataEditorWindow.swift:293-312`, `MetadataFilenameRenameSheet.swift:89-136` |
@@ -229,21 +236,21 @@ All items below have clear, unambiguous expected behavior consistent with existi
 | `AM-027` | Closed | Already closed (sandbox artifact) | Non-issue | Closed / False Positive | Audit execution sandbox artifact; see `AM-020` for real scheduling issue |
 | `AM-028` | **P1** | Accurate | AudioMator | Direct Fix | `MetadataFieldSuggestion.swift:61-84`, `MetadataEditorWindow.swift:735-773`, `MetadataConflictResolver.swift:175-215` |
 | `AM-029` | **P1** | Accurate | AudioMator | Direct Fix | `MusicBrainzTaggingWorkbenchStore.swift:1015-1016`, `OnlineMetadataPlanSnapshotTests.swift:249-283` |
-| `AM-030` | P2 | Accurate | AudioMator | Needs Spec | `MusicBrainzClient.swift:1653-1679`, `MusicBrainzTaggingWorkbenchStore.swift:997-998, 1181-1184` |
+| `AM-030` | P2 | Accurate | AudioMator | **Deferred (Keep Open)** | Leave unchanged for now; do not close (`MusicBrainzClient.swift:1653-1679`, `MusicBrainzTaggingWorkbenchStore.swift:997-998`) |
 | `AM-031` | P2 | Accurate | AudioMator | Direct Fix | `MusicBrainzMetadataDetailView.swift:576-630`, `MusicBrainzTaggingWorkbenchStore.swift:999-1002` |
 | `AM-032` | P2 | Accurate | Both | Hybrid: Needs Spec + Optional Package | `MusicBrainzTaggingWorkbenchStore.swift:1009-1010, 1119-1128`; `AM-TLAM-MAPPING-2.2` defines `isrc` as scalar `text` |
 | `AM-033` | P2 | Accurate | AudioMator | Direct Fix | `MetadataExchangePlanning.swift:818-841, 932-937` |
-| `AM-034` | P2 | Accurate | AudioMator | Needs Spec | `MetadataExchangeModels.swift:454-491`, `MetadataFieldTransfer.swift:79-82, 134-155` |
+| `AM-034` | P2 | Accurate | AudioMator | **Decided (Option A — Implement)** | Preserve arrays for array→array Cut; block lossy array→scalar Cut by default (Copy only or explicit confirmation) |
 | `AM-035` | Closed | Already closed (not reproduced) | Non-issue | Closed / False Positive | Padded `<remove>` remained literal |
 | `AM-036` | P2 | Accurate | AudioMator | Direct Fix | `MetadataFilenameToolStore.swift:357-423, 548-585`, `MetadataFilenameRenameSheet.swift:356-383` |
 | `AM-037` | P2 | Accurate | AudioMator | Direct Fix | `MetadataFilenameRenameSheet.swift:138-216` |
-| `AM-038` | P3 | Accurate | AudioMator | Needs Spec | `MiddleListTable.swift:282-283, 316-319, 503-522`, `iTunesBrowserSearchComponents.swift:68` |
+| `AM-038` | P3 | Accurate | AudioMator | **Decided (Option B — Implement)** | Remove outdated `Find in ...` row menu/wiring; standardize on `"Online Metadata"` in UI, docs, and tests |
 | `AM-039` | P3 | Accurate | AudioMator | Direct Fix | `ContentView.swift:789-822` |
-| `AM-040` | P3 cand. | Accurate | AudioMator | Needs Spec | `SharedState.swift:24-27, 172-191`, `ContentPane.swift:271-276, 477-494` |
+| `AM-040` | P3 cand. | Accurate | AudioMator | **Decided (Option B — Docs Only)** | Keep source-switch reset of `customOrder` and document it in [USER_GUIDE.md](../../Product/USER_GUIDE.md) |
 | `AM-041` | P2 | Accurate | AudioMator | Direct Fix | `AudioViewModel+Import.swift:30-64`, `ArtworkTransfer.swift:285-311` |
 | `AM-042` | P2 | Accurate at app boundary | Both | Hybrid: Package + Needs Spec | `InspectorPane.swift:209-215`, `SingleFileEditModel.swift:329-337`, `TagLibAudioMetadataPipeline.swift:508-515` |
 | `AM-043` | P3 | Accurate | AudioMator | Direct Fix | `AudioViewModel.swift:940-969`, `InspectorPane.swift:587-590` |
-| `AM-044` | P3 | Accurate (`USER_GUIDE.md:226`) | AudioMator | Needs Spec | `TrackRenumberSheet.swift:300-376`, [USER_GUIDE.md](../../Product/USER_GUIDE.md) |
+| `AM-044` | P3 | Accurate (`USER_GUIDE.md:226`) | AudioMator | **Decided (Option B — Docs Only)** | Keep compact sequence/range preview card and update [USER_GUIDE.md](../../Product/USER_GUIDE.md) line 226 |
 | `AM-045` | P3 | Accurate | AudioMator | Direct Fix | `RenameJournalManifest.swift:11`, `MetadataFilenameRenameSheet.swift:356-370`, `AudioViewModel+FileRename.swift:418-421` |
 | `AM-046` | P2 | Accurate | AudioMator | Direct Fix | `MusicBrainzProviderLuceneQueryBuilder.swift:179-181` (coordinate with `AM-029`) |
 | `AM-047` | P2 | Accurate | AudioMator | Direct Fix | `DirectoryMonitor.swift:654-738, 759-790`, `AudioViewModel.swift:2079, 2233-2266` |
@@ -251,7 +258,7 @@ All items below have clear, unambiguous expected behavior consistent with existi
 | `AM-049` | P2 | Accurate | AudioMator | Direct Fix | `LRCLIBLyricsBrowserStore.swift:414-524`, `AudioViewModel+LRCLIBLyricsWrite.swift:111-151` |
 | `AM-050` | P2 | Accurate | AudioMator | Direct Fix | `MusicBrainzTaggingWorkbenchStore.swift:939-957`, `iTunesTaggingWorkbenchStore.swift:443-457` |
 | `AM-051` | P2 | Accurate | AudioMator | Direct Fix | `iTunesClient.swift:901-918, 1025-1046, 1074-1109` |
-| `AM-052` | P3 | Accurate (intentionally unit-tested) | AudioMator | Intentional Design / Needs Spec | `iTunesMetadataComparisonBuilderTests.swift:70, 92-95` explicitly asserts `discCount: 1 -> ""` |
+| `AM-052` | P3 | Accurate (intentionally unit-tested) | AudioMator | **Deferred (Keep Open)** | Keep intentional single-disc suppression unchanged for now; do not close (`iTunesMetadataComparisonBuilderTests.swift:70, 92-95`) |
 | `AM-053` | P2 | Accurate | AudioMator | Direct Fix | `iTunesBrowserDetailViews.swift:119-140`, `iTunesTaggingWorkbenchStore.swift:268-286` |
 | `AM-054` | P2 | Accurate | AudioMator | Direct Fix | `iTunesBrowserDetailViews.swift:289-304` (inconsistent with MusicBrainz) |
 | `AM-055` | P3 | Accurate | AudioMator | Direct Fix | `iTunesProviderCore.swift:49-185` (zero prod callers) vs. `iTunesClient.swift` |

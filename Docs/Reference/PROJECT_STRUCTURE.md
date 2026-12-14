@@ -32,7 +32,7 @@ AudioMator/
 
 Application entry, lifecycle, commands, and notifications.
 
-- `AudioMatorApp.swift` — `@main`, composition root, scenes (`WindowGroup`, AudioMator Help, Settings, Metadata Field Guide, Online Metadata, Filename & Metadata, Metadata Editor), commands, `SparkleUpdateController` and termination-guard wiring.
+- `AudioMatorApp.swift` — `@main`, composition root, scenes (single main `Window`, AudioMator Help, Settings, Metadata Field Guide, Online Metadata, Filename & Metadata, Metadata Editor), commands, `SparkleUpdateController` and termination-guard wiring.
 - `AppDelegate.swift` — first-launch window centering, terminate-on-last-window, and `applicationShouldTerminate` quit guard with inactive-only alert activation.
 - `AppTerminationGuard.swift` — blocks quit or update restart during active mutations and confirms unsaved Inspector or Metadata Editor drafts.
 - `AudioMatorTestHost.swift` — isolated preferences and startup behavior when running as the test host.

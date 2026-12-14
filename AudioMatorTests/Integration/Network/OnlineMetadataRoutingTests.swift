@@ -189,6 +189,7 @@ nonisolated final class OnlineMetadataRoutingTests: XCTestCase {
     @MainActor
     func testReplacementFindCancelsPreviousSearchAndSubmitsLatestOnce() async throws {
         let gate = RoutingProviderGate()
+        defer { gate.release() }
         let musicBrainzClient = RoutingMusicBrainzClient(suspendFirstCallOn: gate)
         let lrclibClient = RoutingLRCLIBClient()
         let fixture = makeFixture(musicBrainzClient: musicBrainzClient, lrclibClient: lrclibClient)
@@ -203,7 +204,7 @@ nonisolated final class OnlineMetadataRoutingTests: XCTestCase {
 
         _ = fixture.router.findInMusicBrainz(selectedFiles: [fixture.file], openWindow: {})
         session.consumePendingIntent()
-        await gate.waitUntilStarted()
+        try await gate.waitUntilStarted()
 
         _ = fixture.router.findInMusicBrainz(selectedFiles: [secondFile], openWindow: {})
         session.consumePendingIntent()
@@ -220,6 +221,7 @@ nonisolated final class OnlineMetadataRoutingTests: XCTestCase {
     @MainActor
     func testBackToSourcesCancelsTrackedSearchAndRetainsSeed() async throws {
         let gate = RoutingProviderGate()
+        defer { gate.release() }
         let musicBrainzClient = RoutingMusicBrainzClient(suspendFirstCallOn: gate)
         let lrclibClient = RoutingLRCLIBClient()
         let fixture = makeFixture(musicBrainzClient: musicBrainzClient, lrclibClient: lrclibClient)
@@ -227,7 +229,7 @@ nonisolated final class OnlineMetadataRoutingTests: XCTestCase {
 
         session.select(.musicBrainz)
         fixture.musicBrainzStore.search()
-        await gate.waitUntilStarted()
+        try await gate.waitUntilStarted()
         XCTAssertTrue(fixture.musicBrainzStore.isSearching)
 
         session.backToSources()
@@ -240,6 +242,7 @@ nonisolated final class OnlineMetadataRoutingTests: XCTestCase {
     @MainActor
     func testLRCLIBNavigationCancelsDepartingRowWithoutStartingSearch() async throws {
         let gate = RoutingProviderGate()
+        defer { gate.release() }
         let lrclibClient = RoutingLRCLIBClient(suspendFirstCallOn: gate)
         let fixture = makeFixture(
             musicBrainzClient: RoutingMusicBrainzClient(),
@@ -255,7 +258,7 @@ nonisolated final class OnlineMetadataRoutingTests: XCTestCase {
         fixture.lrclibStore.seed(from: [fixture.file, secondFile])
 
         fixture.lrclibStore.searchCurrentFile()
-        await gate.waitUntilStarted()
+        try await gate.waitUntilStarted()
         XCTAssertEqual(lrclibClient.searchCount, 1)
 
         fixture.lrclibStore.moveNext()
@@ -417,27 +420,51 @@ private nonisolated final class RoutingProviderGate: @unchecked Sendable {
     private var started = false
     private var continuation: CheckedContinuation<Void, Never>?
 
+    private var released = false
+
     var didStart: Bool {
         lock.withLock { started }
     }
 
     func wait() async {
         await withCheckedContinuation { continuation in
-            lock.withLock {
+            let resumeNow: Bool = lock.withLock {
                 started = true
+                if released {
+                    return true
+                }
                 self.continuation = continuation
+                return false
+            }
+            if resumeNow {
+                continuation.resume()
             }
         }
     }
 
-    func waitUntilStarted() async {
-        while !didStart {
-            await Task.yield()
+    func waitUntilStarted(
+        timeout: Duration = .seconds(5),
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) async throws {
+        let deadline = ContinuousClock.now.advanced(by: timeout)
+        while !didStart, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        guard didStart else {
+            let message = "Timed out waiting for routed provider request to start"
+            XCTFail(message, file: file, line: line)
+            throw NSError(
+                domain: "OnlineMetadataRoutingTests",
+                code: 1,
+                userInfo: [NSLocalizedDescriptionKey: message]
+            )
         }
     }
 
     func release() {
         let continuation = lock.withLock { () -> CheckedContinuation<Void, Never>? in
+            released = true
             let continuation = self.continuation
             self.continuation = nil
             return continuation

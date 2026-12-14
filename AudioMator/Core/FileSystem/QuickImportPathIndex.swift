@@ -178,8 +178,12 @@ nonisolated struct QuickImportPathIndex: Sendable {
     /// Inserts a new membership or replaces the payload for its file key in
     /// place. Replacement keeps the original row position; a key that currently
     /// belongs to another ID is re-pointed at the replacement in the same slot.
+    /// When `insertingBeforeID` is provided and present in the index, a new row
+    /// is inserted directly before that successor to preserve lexical order
+    /// across out-of-order progressive publication.
     nonisolated mutating func insertOrReplace(
-        _ record: QuickImportMembershipRecord
+        _ record: QuickImportMembershipRecord,
+        insertingBeforeID: UUID? = nil
     ) -> QuickImportIndexMutation {
         if let existingID = idByFileKey[record.identity.fileKey],
            let position = orderedIDs.firstIndex(of: existingID) {
@@ -214,12 +218,19 @@ nonisolated struct QuickImportPathIndex: Sendable {
             )
         }
 
-        orderedIDs.append(record.id)
+        let insertionPosition: Int
+        if let insertingBeforeID, let successorPosition = orderedIDs.firstIndex(of: insertingBeforeID) {
+            orderedIDs.insert(record.id, at: successorPosition)
+            insertionPosition = successorPosition
+        } else {
+            orderedIDs.append(record.id)
+            insertionPosition = orderedIDs.count - 1
+        }
         recordsByID[record.id] = record
         idByFileKey[record.identity.fileKey] = record.id
         applyRefCountTransition(from: nil, to: record.identity)
         return QuickImportIndexMutation(
-            change: .inserted(id: record.id, at: orderedIDs.count - 1),
+            change: .inserted(id: record.id, at: insertionPosition),
             previousRecord: nil
         )
     }
@@ -461,33 +472,39 @@ nonisolated struct QuickImportLoadPolicy: Sendable, Equatable {
     let partialBatchSize: Int
     let forceFlushBatchSize: Int
     let minimumFlushInterval: TimeInterval
+    let perFileTimeout: Duration
 
     nonisolated init(
         partialBatchSize: Int,
         forceFlushBatchSize: Int,
-        minimumFlushInterval: TimeInterval
+        minimumFlushInterval: TimeInterval,
+        perFileTimeout: Duration = .seconds(30)
     ) {
         self.partialBatchSize = partialBatchSize
         self.forceFlushBatchSize = forceFlushBatchSize
         self.minimumFlushInterval = minimumFlushInterval
+        self.perFileTimeout = perFileTimeout
     }
 
     nonisolated static let production = QuickImportLoadPolicy(
         partialBatchSize: 24,
         forceFlushBatchSize: 48,
-        minimumFlushInterval: 0.2
+        minimumFlushInterval: 0.2,
+        perFileTimeout: .seconds(30)
     )
 
     nonisolated static let forced24 = QuickImportLoadPolicy(
         partialBatchSize: 24,
         forceFlushBatchSize: 24,
-        minimumFlushInterval: 0
+        minimumFlushInterval: 0,
+        perFileTimeout: .seconds(30)
     )
 
     nonisolated static let forced48 = QuickImportLoadPolicy(
         partialBatchSize: 48,
         forceFlushBatchSize: 48,
-        minimumFlushInterval: 0
+        minimumFlushInterval: 0,
+        perFileTimeout: .seconds(30)
     )
 
     /// A forced policy flushes only at its fixed size. Setting the partial size

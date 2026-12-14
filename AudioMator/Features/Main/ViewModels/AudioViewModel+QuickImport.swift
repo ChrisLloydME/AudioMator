@@ -138,6 +138,7 @@ struct QuickImportRequestState {
     let authorizationEpoch: UInt64
     var preparedKeys: [String: QuickImportRequestKeyOwnership] = [:]
     var pendingFailures: [QuickImportPendingFailure] = []
+    var maxPublishedAdmittedIndex: Int = -1
 }
 
 /// Main-actor Quick Import bookkeeping: the ordered index, refcounted scope
@@ -511,8 +512,30 @@ extension AudioViewModel {
                 )
                 let previousRecord = quickImportBookkeeping.index.record(forID: record.id)
                     ?? quickImportBookkeeping.index.record(forFileKey: fileKey)
-                let mutation = quickImportBookkeeping.index.insertOrReplace(record)
+                let maxPublished = quickImportBookkeeping.requests[requestID]?.maxPublishedAdmittedIndex ?? -1
+                var insertingBeforeID: UUID?
+                if previousRecord == nil, outcome.input.index < maxPublished {
+                    let upperBound = min(maxPublished, admitted.count - 1)
+                    if outcome.input.index + 1 <= upperBound {
+                        for successorIndex in (outcome.input.index + 1)...upperBound {
+                            let successorID = admitted[successorIndex].fileID
+                            if quickImportBookkeeping.index.record(forID: successorID) != nil {
+                                insertingBeforeID = successorID
+                                break
+                            }
+                        }
+                    }
+                }
+                let mutation = quickImportBookkeeping.index.insertOrReplace(
+                    record,
+                    insertingBeforeID: insertingBeforeID
+                )
                 applyQuickImportIndexChange(mutation.change, file: acceptedFile)
+                if var request = quickImportBookkeeping.requests[requestID],
+                   outcome.input.index > request.maxPublishedAdmittedIndex {
+                    request.maxPublishedAdmittedIndex = outcome.input.index
+                    quickImportBookkeeping.requests[requestID] = request
+                }
 
                 quickImportBookkeeping.leases.acquire(
                     url: candidate.identity.operationalURL,
@@ -604,8 +627,12 @@ extension AudioViewModel {
     /// dictionary. No path keys are recomputed.
     private func applyQuickImportIndexChange(_ change: QuickImportIndexChange, file: AudioFile) {
         switch change {
-        case .inserted:
-            quickImportFiles.append(file)
+        case .inserted(_, let position):
+            if position <= quickImportFiles.count {
+                quickImportFiles.insert(file, at: position)
+            } else {
+                quickImportFiles.append(file)
+            }
         case .replaced(_, let position):
             if position < quickImportFiles.count {
                 quickImportFiles[position] = file
@@ -946,9 +973,14 @@ extension AudioViewModel {
 
     // MARK: Keyed loader
 
-    /// Ordered, batch-coalesced loader shared by Quick Import and watched-folder
-    /// rescans. Inputs already carry their URLs and stable IDs, so the loader
-    /// performs no path-key work.
+    private enum LoaderGroupEvent: Sendable {
+        case outcome(AudioFileLoadOutcome)
+        case flushTick
+    }
+
+    /// Progressive, batch-coalesced loader shared by Quick Import and watched-folder
+    /// rescans. Completed healthy files flush progressively without waiting for a
+    /// slow head-of-line entry, and each file load is bounded by `policy.perFileTimeout`.
     nonisolated static func loadAudioFiles(
         inputs: [AudioFileLoadInput],
         metadataPipeline: any AudioMetadataPipeline,
@@ -964,77 +996,115 @@ extension AudioViewModel {
             min(12, inputs.count)
         )
         var nextInputIndex = maxConcurrentLoads
-        var completedByIndex: [Int: AudioFileLoadOutcome] = [:]
-        completedByIndex.reserveCapacity(inputs.count)
+        var inFlightWorkers = min(maxConcurrentLoads, inputs.count)
+        var flushTickScheduled = false
         var allOutcomes: [AudioFileLoadOutcome] = []
         allOutcomes.reserveCapacity(inputs.count)
-        var nextContiguousIndex = 0
-        var resolvedIndices = Set<Int>()
         var pendingBatch: [AudioFileLoadOutcome] = []
         pendingBatch.reserveCapacity(policy.partialBatchSize)
         var failureOutcomes: [AudioFileLoadOutcome] = []
         var lastFlushTime = Date.timeIntervalSinceReferenceDate
 
-        await withTaskGroup(of: AudioFileLoadOutcome.self) { group in
-            for input in inputs.prefix(maxConcurrentLoads) {
-                group.addTask {
-                    guard !Task.isCancelled else {
-                        return AudioFileLoadOutcome(input: input, file: nil, failureReason: nil)
-                    }
-                    if let previousFile = input.previousFile,
-                       let previousFingerprint = previousFile.fileFingerprint,
-                       let previousVersion = previousFile.metadataFileVersion,
-                       (try? AudioFileFingerprint.capture(at: input.url)) == previousFingerprint,
-                       (try? metadataPipeline.metadataFileVersion(at: input.url)) == previousVersion {
-                        return AudioFileLoadOutcome(input: input, file: previousFile, failureReason: nil)
-                    }
-                    do {
-                        let file = try await loadSingleAudioFile(
+        func loadOneInput(_ input: AudioFileLoadInput) async -> AudioFileLoadOutcome {
+            guard !Task.isCancelled else {
+                return AudioFileLoadOutcome(input: input, file: nil, failureReason: nil)
+            }
+            if let previousFile = input.previousFile,
+               let previousFingerprint = previousFile.fileFingerprint,
+               let previousVersion = previousFile.metadataFileVersion,
+               (try? AudioFileFingerprint.capture(at: input.url)) == previousFingerprint,
+               (try? metadataPipeline.metadataFileVersion(at: input.url)) == previousVersion {
+                return AudioFileLoadOutcome(input: input, file: previousFile, failureReason: nil)
+            }
+            do {
+                let file: AudioFile
+                if policy.perFileTimeout > .zero {
+                    file = try await withAsyncTimeout(
+                        policy.perFileTimeout,
+                        operationName: String(localized: "Loading audio file")
+                    ) {
+                        try await loadSingleAudioFile(
                             at: input.url,
                             id: input.id,
                             metadataPipeline: metadataPipeline,
                             retryTransientFailures: retryTransientFailures
                         )
-                        if let failureReason = verificationFailureReason(for: file, input: input) {
-                            return AudioFileLoadOutcome(
-                                input: input,
-                                file: nil,
-                                failureReason: failureReason
-                            )
-                        }
-                        return AudioFileLoadOutcome(input: input, file: file, failureReason: nil)
-                    } catch is CancellationError {
-                        return AudioFileLoadOutcome(input: input, file: nil, failureReason: nil)
-                    } catch {
-                        return AudioFileLoadOutcome(
-                            input: input,
-                            file: nil,
-                            failureReason: audioFileLoadFailureReason(error, input: input)
-                        )
                     }
+                } else {
+                    file = try await loadSingleAudioFile(
+                        at: input.url,
+                        id: input.id,
+                        metadataPipeline: metadataPipeline,
+                        retryTransientFailures: retryTransientFailures
+                    )
+                }
+                if let failureReason = verificationFailureReason(for: file, input: input) {
+                    return AudioFileLoadOutcome(
+                        input: input,
+                        file: nil,
+                        failureReason: failureReason
+                    )
+                }
+                return AudioFileLoadOutcome(input: input, file: file, failureReason: nil)
+            } catch is CancellationError {
+                return AudioFileLoadOutcome(input: input, file: nil, failureReason: nil)
+            } catch is AsyncOperationTimedOutError {
+                return AudioFileLoadOutcome(
+                    input: input,
+                    file: nil,
+                    failureReason: String(localized: "Loading timed out. Try importing this file again.")
+                )
+            } catch {
+                return AudioFileLoadOutcome(
+                    input: input,
+                    file: nil,
+                    failureReason: audioFileLoadFailureReason(error, input: input)
+                )
+            }
+        }
+
+        func flushPendingBatch() async {
+            guard !pendingBatch.isEmpty else { return }
+            pendingBatch.sort { $0.input.index < $1.input.index }
+            if let onBatchLoaded, !Task.isCancelled {
+                await onBatchLoaded(pendingBatch)
+            }
+            allOutcomes.append(contentsOf: pendingBatch)
+            pendingBatch.removeAll(keepingCapacity: true)
+            lastFlushTime = Date.timeIntervalSinceReferenceDate
+        }
+
+        await withTaskGroup(of: LoaderGroupEvent.self) { group in
+            for input in inputs.prefix(maxConcurrentLoads) {
+                group.addTask {
+                    .outcome(await loadOneInput(input))
                 }
             }
 
-            while let outcome = await group.next() {
+            while let event = await group.next() {
                 if Task.isCancelled {
                     group.cancelAll()
                     break
                 }
-                let index = outcome.input.index
-                completedByIndex[index] = outcome
-                resolvedIndices.insert(index)
 
-                // Advance past both successes and failures. A failed early
-                // index must not prevent later files from being published.
-                while resolvedIndices.contains(nextContiguousIndex) {
-                    if let resolved = completedByIndex.removeValue(forKey: nextContiguousIndex) {
-                        if resolved.file != nil {
-                            pendingBatch.append(resolved)
-                        } else if resolved.failureReason != nil {
-                            failureOutcomes.append(resolved)
-                        }
+                switch event {
+                case .flushTick:
+                    flushTickScheduled = false
+                    if !pendingBatch.isEmpty, onBatchLoaded != nil {
+                        await flushPendingBatch()
                     }
-                    nextContiguousIndex += 1
+                    if inFlightWorkers == 0 {
+                        group.cancelAll()
+                        break
+                    }
+
+                case .outcome(let outcome):
+                    inFlightWorkers -= 1
+                    if outcome.file != nil {
+                        pendingBatch.append(outcome)
+                    } else if outcome.failureReason != nil {
+                        failureOutcomes.append(outcome)
+                    }
 
                     let now = Date.timeIntervalSinceReferenceDate
                     let shouldFlush =
@@ -1044,65 +1114,40 @@ extension AudioViewModel {
                             now - lastFlushTime >= policy.minimumFlushInterval
                         )
 
-                    if shouldFlush, let onBatchLoaded, !Task.isCancelled {
-                        await onBatchLoaded(pendingBatch)
-                        allOutcomes.append(contentsOf: pendingBatch)
-                        pendingBatch.removeAll(keepingCapacity: true)
-                        lastFlushTime = now
-                    }
-                }
-
-                guard nextInputIndex < inputs.count else { continue }
-                guard !Task.isCancelled else {
-                    group.cancelAll()
-                    break
-                }
-                let input = inputs[nextInputIndex]
-                nextInputIndex += 1
-                group.addTask {
-                    guard !Task.isCancelled else {
-                        return AudioFileLoadOutcome(input: input, file: nil, failureReason: nil)
-                    }
-                    if let previousFile = input.previousFile,
-                       let previousFingerprint = previousFile.fileFingerprint,
-                       let previousVersion = previousFile.metadataFileVersion,
-                       (try? AudioFileFingerprint.capture(at: input.url)) == previousFingerprint,
-                       (try? metadataPipeline.metadataFileVersion(at: input.url)) == previousVersion {
-                        return AudioFileLoadOutcome(input: input, file: previousFile, failureReason: nil)
-                    }
-                    do {
-                        let file = try await loadSingleAudioFile(
-                            at: input.url,
-                            id: input.id,
-                            metadataPipeline: metadataPipeline,
-                            retryTransientFailures: retryTransientFailures
-                        )
-                        if let failureReason = verificationFailureReason(for: file, input: input) {
-                            return AudioFileLoadOutcome(
-                                input: input,
-                                file: nil,
-                                failureReason: failureReason
-                            )
+                    if shouldFlush, onBatchLoaded != nil, !Task.isCancelled {
+                        await flushPendingBatch()
+                    } else if !pendingBatch.isEmpty,
+                              onBatchLoaded != nil,
+                              policy.minimumFlushInterval > 0,
+                              !flushTickScheduled,
+                              inFlightWorkers > 0 {
+                        flushTickScheduled = true
+                        let flushDelay = policy.minimumFlushInterval
+                        group.addTask {
+                            try? await Task.sleep(for: .seconds(flushDelay))
+                            return .flushTick
                         }
-                        return AudioFileLoadOutcome(input: input, file: file, failureReason: nil)
-                    } catch is CancellationError {
-                        return AudioFileLoadOutcome(input: input, file: nil, failureReason: nil)
-                    } catch {
-                        return AudioFileLoadOutcome(
-                            input: input,
-                            file: nil,
-                            failureReason: audioFileLoadFailureReason(error, input: input)
-                        )
+                    }
+
+                    if nextInputIndex < inputs.count, !Task.isCancelled {
+                        let input = inputs[nextInputIndex]
+                        nextInputIndex += 1
+                        inFlightWorkers += 1
+                        group.addTask {
+                            .outcome(await loadOneInput(input))
+                        }
+                    }
+
+                    if inFlightWorkers == 0 {
+                        group.cancelAll()
+                        break
                     }
                 }
             }
         }
 
         if !pendingBatch.isEmpty {
-            if let onBatchLoaded, !Task.isCancelled {
-                await onBatchLoaded(pendingBatch)
-            }
-            allOutcomes.append(contentsOf: pendingBatch)
+            await flushPendingBatch()
         }
 
         allOutcomes.append(contentsOf: failureOutcomes)

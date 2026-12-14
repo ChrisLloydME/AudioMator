@@ -976,6 +976,95 @@ nonisolated final class QuickImportProgressiveIndexTests: XCTestCase {
     }
 
     @MainActor
+    func testSlowHeadOfLineDoesNotBlockProgressivePublicationAndPreservesFinalOrder() async throws {
+        let urls = syntheticURLs(count: 60)
+        let headGate = QuickImportProgressiveGate()
+        defer { Task { await headGate.release() } }
+        let provider = SyntheticQuickImportIdentityProvider()
+        let access = CountingQuickImportScopeAccess()
+        let pipeline = ProgressiveQuickImportMetadataPipeline(
+            gate: headGate,
+            gatedURLs: [urls[0]]
+        )
+        let policy = QuickImportLoadPolicy(
+            partialBatchSize: 12,
+            forceFlushBatchSize: 24,
+            minimumFlushInterval: 0.05,
+            perFileTimeout: .seconds(10)
+        )
+        let harness = try makeHarness(
+            pipeline: pipeline,
+            provider: provider,
+            access: access,
+            policy: policy
+        )
+        defer { harness.tearDown() }
+
+        harness.viewModel.importQuickFiles(from: urls)
+
+        try await headGate.waitUntilEntered(atLeast: 1)
+
+        try await waitUntil({
+            harness.viewModel.files.count == 59
+        }, timeout: 3)
+        XCTAssertFalse(harness.viewModel.files.contains { $0.url == urls[0] })
+        XCTAssertTrue(harness.viewModel.quickImportDiagnostics().consistencyIssues.isEmpty)
+
+        await headGate.release()
+        try await waitForImport(harness.viewModel, expectedCount: 60, timeout: 3)
+        assertPublishedOrderAndUniqueness(harness.viewModel, expectedURLs: urls)
+        XCTAssertTrue(harness.viewModel.quickImportDiagnostics().consistencyIssues.isEmpty)
+    }
+
+    @MainActor
+    func testPerFileLoadTimeoutMarksStalledFileRetryableWithoutBlockingBatch() async throws {
+        let urls = syntheticURLs(count: 10)
+        let stallGate = QuickImportProgressiveGate()
+        defer { Task { await stallGate.release() } }
+        let provider = SyntheticQuickImportIdentityProvider()
+        let access = CountingQuickImportScopeAccess()
+        let pipeline = ProgressiveQuickImportMetadataPipeline(
+            gate: stallGate,
+            gatedURLs: [urls[0]]
+        )
+        let policy = QuickImportLoadPolicy(
+            partialBatchSize: 4,
+            forceFlushBatchSize: 4,
+            minimumFlushInterval: 0.05,
+            perFileTimeout: .milliseconds(150)
+        )
+        let harness = try makeHarness(
+            pipeline: pipeline,
+            provider: provider,
+            access: access,
+            policy: policy
+        )
+        defer { harness.tearDown() }
+
+        let startedAt = ContinuousClock.now
+        harness.viewModel.importQuickFiles(from: urls)
+
+        try await waitUntil({
+            harness.viewModel.activeQuickImportTaskCount == 0
+        }, timeout: 3)
+        let elapsed = ContinuousClock.now - startedAt
+        XCTAssertLessThan(elapsed, .seconds(2))
+        XCTAssertEqual(harness.viewModel.files.count, 9)
+        XCTAssertFalse(harness.viewModel.files.contains { $0.url == urls[0] })
+        XCTAssertNotNil(harness.viewModel.metadataWriteHUD)
+        let diagnosticsAfterTimeout = harness.viewModel.quickImportDiagnostics()
+        XCTAssertTrue(diagnosticsAfterTimeout.consistencyIssues.isEmpty)
+        XCTAssertEqual(diagnosticsAfterTimeout.activeRequestCount, 0)
+
+        // Unblock the stalled file and retry importing it; it must succeed cleanly.
+        await stallGate.release()
+        harness.viewModel.importQuickFiles(from: [urls[0]])
+        try await waitForImport(harness.viewModel, expectedCount: 10, timeout: 3)
+        XCTAssertTrue(harness.viewModel.files.contains { $0.url == urls[0] })
+        XCTAssertTrue(harness.viewModel.quickImportDiagnostics().consistencyIssues.isEmpty)
+    }
+
+    @MainActor
     private func makeHarness(
         pipeline: any AudioMetadataPipeline,
         provider: any QuickImportPathIdentityProviding,

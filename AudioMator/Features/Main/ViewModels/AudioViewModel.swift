@@ -230,6 +230,7 @@ final class AudioViewModel: ObservableObject, LRCLIBLyricsWriting {
     // the main actor. See AudioViewModel+... `DirectoryMonitorController`.
     private var folderDirectoryMonitors: [UUID: DirectoryMonitorController] = [:]
     private var publishedDirectoryMonitorGenerations: [UUID: UInt64] = [:]
+    private var directoryMonitorIntentGenerations: [UUID: UInt64] = [:]
     private var watchedFolderScanFailureCounts: [UUID: Int] = [:]
     private var watchedFolderMetadataReadFailureCounts: [UUID: Int] = [:]
     private var securityScopedFolderURLs: [UUID: URL] = [:]
@@ -349,6 +350,7 @@ final class AudioViewModel: ObservableObject, LRCLIBLyricsWriting {
         folderDirectoryMonitors.values.forEach { $0.stop() }
         folderDirectoryMonitors.removeAll()
         publishedDirectoryMonitorGenerations.removeAll()
+        directoryMonitorIntentGenerations.removeAll()
         securityScopedFolderURLs.values.forEach { $0.stopAccessingSecurityScopedResource() }
         quickImportBookkeeping.leases.releaseAll()
         securityScopedFileAccessGrantURLs.values.forEach { $0.stopAccessingSecurityScopedResource() }
@@ -1168,6 +1170,7 @@ final class AudioViewModel: ObservableObject, LRCLIBLyricsWriting {
             folderScanTokens[id] = nil
             watchedFolderMutationEpochs[id] = nil
             publishedDirectoryMonitorGenerations[id] = nil
+            directoryMonitorIntentGenerations[id] = nil
         }
         watchedFolders.removeAll { existingIDs.contains($0.id) }
 
@@ -1709,6 +1712,10 @@ final class AudioViewModel: ObservableObject, LRCLIBLyricsWriting {
 
         let scanToken = UUID()
         folderScanTokens[id] = scanToken
+        if let controller = folderDirectoryMonitors[id] {
+            let minimumGeneration = nextDirectoryMonitorIntentGeneration(for: id)
+            controller.advanceMinimumIntentGeneration(to: minimumGeneration)
+        }
         let mutationEpoch = watchedFolderMutationEpochs[id] ?? 0
         let refreshGeneration = makeFileModelRefreshGeneration()
 
@@ -2055,6 +2062,7 @@ final class AudioViewModel: ObservableObject, LRCLIBLyricsWriting {
 
         folderDirectoryMonitors.removeValue(forKey: id)?.stop()
         publishedDirectoryMonitorGenerations[id] = nil
+        directoryMonitorIntentGenerations[id] = nil
         directoryMonitoringStatuses[id] = nil
 
         stopAccessingWatchedFolder(id)
@@ -2202,6 +2210,13 @@ final class AudioViewModel: ObservableObject, LRCLIBLyricsWriting {
         )
         folderDirectoryMonitors[folderID] = controller
         publishedDirectoryMonitorGenerations[folderID] = 0
+        directoryMonitorIntentGenerations[folderID] = 0
+    }
+
+    private func nextDirectoryMonitorIntentGeneration(for folderID: UUID) -> UInt64 {
+        let next = (directoryMonitorIntentGenerations[folderID] ?? 0) &+ 1
+        directoryMonitorIntentGenerations[folderID] = next
+        return next
     }
 
     /// A terminal instance detached itself because its directory was renamed,
@@ -2261,11 +2276,18 @@ final class AudioViewModel: ObservableObject, LRCLIBLyricsWriting {
             return
         }
 
-        let result = await Task.detached(priority: .utility) {
-            controller.reconcile(directories: directories)
-        }.value
+        let intentGeneration = nextDirectoryMonitorIntentGeneration(for: folderID)
+        let reconcileTask = Task.detached(priority: .utility) {
+            controller.reconcile(directories: directories, intentGeneration: intentGeneration)
+        }
+        let result = await withTaskCancellationHandler {
+            await reconcileTask.value
+        } onCancel: {
+            reconcileTask.cancel()
+        }
 
         guard !Task.isCancelled else { return }
+        guard !result.wasSuperseded else { return }
         guard watchedFolders.contains(where: { $0.id == folderID }),
               let currentController = folderDirectoryMonitors[folderID],
               currentController === controller else {

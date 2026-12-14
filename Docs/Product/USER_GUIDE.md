@@ -46,7 +46,7 @@ The middle list supports single and multiple selection. Selection drives:
 
 Changing selection or sidebar source can discard an unsaved Inspector draft. If the draft has changes, AudioMator asks before discarding; the warning can be suppressed in Settings → General.
 
-Files appear in the middle list with configurable columns. Sorting is available by column, and the list also supports a manual order used by track renumbering. Visible columns, toolbar buttons, and Inspector fields are configured in Settings → Interface; each section has a restore action.
+Files appear in the middle list with configurable columns. Sorting is available by column, and the list also supports manual drag-and-drop ordering (used by track renumbering). Manual drag-and-drop ordering applies only within the current sidebar source view session and resets when you switch to another sidebar source. Visible columns, toolbar buttons, and Inspector fields are configured in Settings → Interface; each section has a restore action.
 
 AudioMator uses a single main window (defaulting to 1,360 × 760 points). The middle list requests at least 680 points of width. To make the window narrower, hide the Inspector.
 

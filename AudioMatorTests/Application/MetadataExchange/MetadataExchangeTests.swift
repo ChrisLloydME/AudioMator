@@ -1152,4 +1152,43 @@ nonisolated final class MetadataExchangeTests: XCTestCase {
         XCTAssertEqual(exportPlan.rows.count, 1)
         XCTAssertEqual(importPlan.writeEntries.count, 1)
     }
+
+    @MainActor
+    func testAlignedPositionalCSVImportScalesLinearlyAndPreservesBoundaryRecords() throws {
+        let count = 4_000
+        let files: [AudioFile] = (0..<count).map { index in
+            AudioFileTestFactory.make(
+                url: URL(fileURLWithPath: "/tmp/am033/track-\(index).flac"),
+                title: "Old \(index)",
+                includeDefaultFileFingerprint: false
+            )
+        }
+        var lines = ["Title"]
+        lines.reserveCapacity(count + 1)
+        for index in 0..<count {
+            lines.append("Imported \(index)")
+        }
+        let csv = lines.joined(separator: "\n")
+
+        let start = ContinuousClock.now
+        let plan = MetadataExchangePlanner.makeCSVImportPlan(
+            template: "{{title}}",
+            sourceText: csv,
+            firstRowIsHeader: true,
+            targetFiles: files,
+            clearBlankImportedValues: false
+        )
+        let elapsed = ContinuousClock.now - start
+
+        XCTAssertNil(plan.validationMessage)
+        XCTAssertNil(plan.blockingMessage)
+        XCTAssertEqual(plan.rows.count, count)
+        XCTAssertEqual(plan.rows.first?.externalRecord, "Imported 0")
+        XCTAssertEqual(plan.rows.last?.externalRecord, "Imported \(count - 1)")
+        XCTAssertLessThan(
+            elapsed,
+            .seconds(2),
+            "4,000-row aligned positional CSV import should scale linearly (took \(elapsed))"
+        )
+    }
 }

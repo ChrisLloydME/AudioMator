@@ -816,6 +816,11 @@ nonisolated enum MetadataExchangePlanner {
             return MetadataExchangeImportPlan(validationMessage: message, rows: [])
 
         case .aligned(let records):
+            var parsedRecordsBySourceIndex: [Int: ParsedExternalRecord] = [:]
+            parsedRecordsBySourceIndex.reserveCapacity(parsedRecords.count)
+            for parsedRecord in parsedRecords where parsedRecordsBySourceIndex[parsedRecord.sourceIndex] == nil {
+                parsedRecordsBySourceIndex[parsedRecord.sourceIndex] = parsedRecord
+            }
             var rows: [MetadataExchangeImportPreviewRow] = []
             rows.reserveCapacity(targetFiles.count)
             for (index, file) in targetFiles.enumerated() {
@@ -824,10 +829,8 @@ nonisolated enum MetadataExchangePlanner {
                 if Task.isCancelled {
                     return MetadataExchangeImportPlan(validationMessage: nil, rows: [])
                 }
-                let record = record(
-                    atSourceIndex: records[index].sourceIndex,
-                    in: parsedRecords
-                ) ?? parsedRecords[index]
+                let record = parsedRecordsBySourceIndex[records[index].sourceIndex]
+                    ?? parsedRecords[index]
                 rows.append(
                     makeImportRow(
                         file: file,
@@ -927,13 +930,6 @@ nonisolated enum MetadataExchangePlanner {
                 blockingMessage: blockingMessage
             )
         }
-    }
-
-    private static func record(
-        atSourceIndex sourceIndex: Int,
-        in records: [ParsedExternalRecord]
-    ) -> ParsedExternalRecord? {
-        records.first { $0.sourceIndex == sourceIndex }
     }
 
     private static func record(

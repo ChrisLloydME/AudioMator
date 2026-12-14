@@ -82,4 +82,55 @@ nonisolated final class MetadataRawValuePresentationTests: XCTestCase {
         XCTAssertEqual(changes.first?.afterValues, ["B", "A", "B"])
         XCTAssertFalse(changes.first?.isNoOp == true)
     }
+
+    @MainActor
+    func testMetadataDumpSessionCancelsObsoleteReadAndIgnoresLateCompletion() async throws {
+        let session = MetadataDumpSession()
+        let firstFile = AudioFileTestFactory.makeDisplayOnly(url: URL(fileURLWithPath: "/tmp/am039-first.mp3"))
+        let secondFile = AudioFileTestFactory.makeDisplayOnly(url: URL(fileURLWithPath: "/tmp/am039-second.mp3"))
+
+        var firstContinuation: CheckedContinuation<String, Never>?
+        var firstSawCancellation = false
+
+        session.present(files: [firstFile]) { _ in
+            let text = await withTaskCancellationHandler {
+                await withCheckedContinuation { continuation in
+                    firstContinuation = continuation
+                }
+            } onCancel: {
+                Task { @MainActor in
+                    firstSawCancellation = true
+                }
+            }
+            return text
+        }
+        XCTAssertTrue(session.isPresented)
+        XCTAssertEqual(session.text, "Loading metadata…")
+
+        let deadline = ContinuousClock.now.advanced(by: .seconds(2))
+        while firstContinuation == nil, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        XCTAssertNotNil(firstContinuation)
+
+        // Close first dump and reopen for second file before the first read returns.
+        session.dismiss()
+        XCTAssertFalse(session.isPresented)
+
+        session.present(files: [secondFile]) { _ in
+            "Dump for second file"
+        }
+        let publishDeadline = ContinuousClock.now.advanced(by: .seconds(2))
+        while session.text != "Dump for second file", ContinuousClock.now < publishDeadline {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        XCTAssertEqual(session.text, "Dump for second file")
+
+        // Now resolve the stale first read; it must not overwrite the second dump.
+        firstContinuation?.resume(returning: "Stale dump for first file")
+        try await Task.sleep(for: .milliseconds(50))
+
+        XCTAssertTrue(firstSawCancellation, "Dismissing/superseding the dump must cancel the older read task")
+        XCTAssertEqual(session.text, "Dump for second file")
+    }
 }

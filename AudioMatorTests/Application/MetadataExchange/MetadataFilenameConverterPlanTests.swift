@@ -12,7 +12,7 @@ private nonisolated final class ConverterTestPlannerWorker: MetadataFilenamePlan
     private var inputs: [MetadataFilenamePlannerInput] = []
     private var holdsInvocations = false
     private var heldContinuations: [CheckedContinuation<Void, Never>] = []
-    private var invocationWaiters: [CheckedContinuation<Void, Never>] = []
+    private var pendingReleasePermits = 0
     private var durations: [Duration] = []
 
     init(base: any MetadataFilenamePlanWorking = MetadataFilenamePlannerWorker()) {
@@ -44,43 +44,70 @@ private nonisolated final class ConverterTestPlannerWorker: MetadataFilenamePlan
     }
 
     func releaseNextHeldInvocation() {
-        lock.lock()
-        guard !heldContinuations.isEmpty else {
-            lock.unlock()
-            return
+        let continuation: CheckedContinuation<Void, Never>? = lock.withLock {
+            if !heldContinuations.isEmpty {
+                return heldContinuations.removeFirst()
+            }
+            pendingReleasePermits += 1
+            return nil
         }
-        let continuation = heldContinuations.removeFirst()
-        lock.unlock()
-        continuation.resume()
+        continuation?.resume()
     }
 
-    func waitForInvocationCount(_ count: Int) async {
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            lock.lock()
-            if inputs.count >= count {
-                lock.unlock()
-                continuation.resume()
-            } else {
-                invocationWaiters.append(continuation)
-                lock.unlock()
-            }
+    func releaseAllHeldInvocations() {
+        let continuations: [CheckedContinuation<Void, Never>] = lock.withLock {
+            holdsInvocations = false
+            pendingReleasePermits = 0
+            let pending = heldContinuations
+            heldContinuations.removeAll()
+            return pending
+        }
+        for continuation in continuations {
+            continuation.resume()
+        }
+    }
+
+    func waitForInvocationCount(
+        _ count: Int,
+        timeout: Duration = .seconds(5),
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) async {
+        let deadline = ContinuousClock.now.advanced(by: timeout)
+        while invocationCount < count, ContinuousClock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+        if invocationCount < count {
+            XCTFail(
+                "Timed out waiting for converter worker invocation count \(count) (observed \(invocationCount))",
+                file: file,
+                line: line
+            )
         }
     }
 
     nonisolated func makePlan(_ input: MetadataFilenamePlannerInput) async throws -> MetadataFilenameConverterResult {
-        let (waiters, shouldHold) = lock.withLock { () -> ([CheckedContinuation<Void, Never>], Bool) in
+        let shouldHold: Bool = lock.withLock {
             inputs.append(input)
-            let waiters = invocationWaiters
-            invocationWaiters.removeAll()
-            return (waiters, holdsInvocations)
-        }
-        for waiter in waiters {
-            waiter.resume()
+            return holdsInvocations
         }
 
         if shouldHold {
             await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-                lock.withLock { heldContinuations.append(continuation) }
+                let shouldResumeImmediately: Bool = lock.withLock {
+                    if !holdsInvocations {
+                        return true
+                    }
+                    if pendingReleasePermits > 0 {
+                        pendingReleasePermits -= 1
+                        return true
+                    }
+                    heldContinuations.append(continuation)
+                    return false
+                }
+                if shouldResumeImmediately {
+                    continuation.resume()
+                }
             }
         }
         try Task.checkCancellation()
@@ -139,16 +166,23 @@ private nonisolated final class ConverterTestClock: MetadataFilenameDebounceCloc
         try Task.checkCancellation()
     }
 
-    func waitForSleeperCount(_ count: Int) async {
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            lock.lock()
-            if sleeperCount >= count {
-                lock.unlock()
-                continuation.resume()
-            } else {
-                sleeperWaiters.append(continuation)
-                lock.unlock()
-            }
+    func waitForSleeperCount(
+        _ count: Int,
+        timeout: Duration = .seconds(5),
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) async {
+        let deadline = ContinuousClock.now.advanced(by: timeout)
+        while lock.withLock({ sleeperCount }) < count, ContinuousClock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+        let observed = lock.withLock { sleeperCount }
+        if observed < count {
+            XCTFail(
+                "Timed out waiting for converter debounce sleeper count \(count) (observed \(observed))",
+                file: file,
+                line: line
+            )
         }
     }
 
@@ -395,6 +429,7 @@ nonisolated final class MetadataFilenameConverterPlanTests: XCTestCase {
         present(fixture, in: store)
 
         worker.holdInvocations()
+        defer { worker.releaseAllHeldInvocations() }
         store.updateTemplate("{{title}}", for: .metadataToFilename)
         store.selectMode(.metadataToFilename)
         await worker.waitForInvocationCount(1)
@@ -466,6 +501,7 @@ nonisolated final class MetadataFilenameConverterPlanTests: XCTestCase {
         present(fixture, in: store)
 
         worker.holdInvocations()
+        defer { worker.releaseAllHeldInvocations() }
         store.updateTemplate("{{title}}", for: .metadataToFilename)
         store.selectMode(.metadataToFilename)
         await worker.waitForInvocationCount(1)
@@ -851,6 +887,7 @@ nonisolated final class MetadataFilenameConverterPlanTests: XCTestCase {
         present(fixture, in: store)
 
         worker.holdInvocations()
+        defer { worker.releaseAllHeldInvocations() }
         store.updateTemplate("{{title}}", for: .metadataToFilename)
         store.selectMode(.metadataToFilename)
         await worker.waitForInvocationCount(1)
@@ -874,6 +911,7 @@ nonisolated final class MetadataFilenameConverterPlanTests: XCTestCase {
         present(fixture, in: store)
 
         worker.holdInvocations()
+        defer { worker.releaseAllHeldInvocations() }
         store.updateTemplate("{{title}}", for: .metadataToFilename)
         store.selectMode(.metadataToFilename)
         await worker.waitForInvocationCount(1)

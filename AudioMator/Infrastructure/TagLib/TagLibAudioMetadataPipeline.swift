@@ -565,15 +565,14 @@ private enum MetadataPipelineSupport {
         }
 
         for operation in componentOperations {
-            // When submitting formatted pair text via `numberText`, omit the
-            // redundant positive integer component for that pair so the package
-            // applies the requested spelling while keeping explicit removals.
+            // When submitting formatted pair text via `numberText`, omit any
+            // component operation (set or remove) for that same pair because
+            // `numberText` already represents the complete pair text and the
+            // package rejects mixing `fields` and `numberText` for the same pair.
             let coveredByTrackNumberText = trackSpellingIntent != nil
                 && (operation.field == .track || operation.field == .trackTotal)
-                && operation.value != nil
             let coveredByDiscNumberText = discSpellingIntent != nil
                 && (operation.field == .disc || operation.field == .discTotal)
-                && operation.value != nil
             if coveredByTrackNumberText || coveredByDiscNumberText {
                 numberTextFields.insert(operation.field)
                 continue

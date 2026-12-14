@@ -118,6 +118,7 @@ struct MetadataEditPayload: Sendable {
             originalNumber: originalTrackNumber,
             currentTotal: trackTotal,
             originalTotal: originalTrackTotal,
+            explicitRemovals: explicitComponentRemovals,
             numberField: .track,
             totalField: .trackTotal
         )
@@ -132,6 +133,7 @@ struct MetadataEditPayload: Sendable {
             originalNumber: originalDiscNumber,
             currentTotal: discTotal,
             originalTotal: originalDiscTotal,
+            explicitRemovals: explicitComponentRemovals,
             numberField: .disc,
             totalField: .discTotal
         )
@@ -145,10 +147,17 @@ struct MetadataEditPayload: Sendable {
         originalNumber: Int?,
         currentTotal: Int,
         originalTotal: Int?,
+        explicitRemovals: Set<MetadataFieldKey>,
         numberField: MetadataFieldKey,
         totalField: MetadataFieldKey
     ) -> NumberTextSpellingIntent? {
         guard changed else { return nil }
+        // Clearing a total must route through explicit component removal rather
+        // than a slash-less numberText patch, because ID3 treats number-only
+        // text patches (such as "03") as preserving the existing total.
+        if currentTotal == 0, ((originalTotal ?? 0) > 0 || explicitRemovals.contains(totalField)) {
+            return nil
+        }
         let trimmedCurrent = currentText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedCurrent.isEmpty else { return nil }
         let current = AudioTagNumberText.components(from: trimmedCurrent)

@@ -46,12 +46,32 @@ enum ReviewedMetadataWriteFactory {
     ) -> ReviewedMetadataWrite? {
         guard let target = ReviewedMetadataTarget(verified: file) else { return nil }
         let payload = MetadataEditPayload(edit, comparedTo: file)
-        let adapter = projector ?? projectionAdapter
-        guard let projection = try? adapter.projectMetadataWrite(
-            .semantic(payload),
-            fileExtension: file.url.pathExtension
-        ) else {
-            return nil
+        let projection: MetadataWriteProjection
+        if let projector {
+            do {
+                projection = try projector.projectMetadataWrite(
+                    .semantic(payload),
+                    fileExtension: file.url.pathExtension
+                )
+            } catch let error as CocoaError where error.code == .featureUnsupported {
+                guard let fallback = try? projectionAdapter.projectMetadataWrite(
+                    .semantic(payload),
+                    fileExtension: file.url.pathExtension
+                ) else {
+                    return nil
+                }
+                projection = fallback
+            } catch {
+                return nil
+            }
+        } else {
+            guard let defaultProjection = try? projectionAdapter.projectMetadataWrite(
+                .semantic(payload),
+                fileExtension: file.url.pathExtension
+            ) else {
+                return nil
+            }
+            projection = defaultProjection
         }
         return ReviewedMetadataWrite(
             target: target,

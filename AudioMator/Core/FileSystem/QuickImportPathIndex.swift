@@ -197,7 +197,8 @@ nonisolated struct QuickImportPathIndex: Sendable {
             )
         }
 
-        if let position = orderedIDs.firstIndex(of: record.id) {
+        if recordsByID[record.id] != nil,
+           let position = orderedIDs.firstIndex(of: record.id) {
             // Same stable row ID, new file key (reimport after an observed move).
             let previous = recordsByID[record.id]
             if let previousKey = previous?.identity.fileKey,
@@ -226,8 +227,8 @@ nonisolated struct QuickImportPathIndex: Sendable {
     /// Removes one membership and compacts the ordered IDs. Returns `nil` when
     /// the ID is not present (no resurrection of a removed row).
     nonisolated mutating func remove(id: UUID) -> QuickImportIndexMutation? {
-        guard let position = orderedIDs.firstIndex(of: id),
-              let previous = recordsByID.removeValue(forKey: id) else {
+        guard let previous = recordsByID.removeValue(forKey: id),
+              let position = orderedIDs.firstIndex(of: id) else {
             return nil
         }
         orderedIDs.remove(at: position)
@@ -241,13 +242,45 @@ nonisolated struct QuickImportPathIndex: Sendable {
         )
     }
 
+    /// Evicts any existing memberships currently occupying `destinationFileKeys`
+    /// whose IDs are not part of `migratingIDs`.
+    ///
+    /// Used before applying a batch of rename migrations so a stale non-migrating
+    /// membership at a now-reused destination path is atomically removed while
+    /// swap/cycle participants in `migratingIDs` are preserved.
+    nonisolated mutating func evictNonMigratingOccupants(
+        forDestinationFileKeys destinationFileKeys: Set<String>,
+        migratingIDs: Set<UUID>
+    ) -> [QuickImportIndexMutation] {
+        var occupantIDs: [UUID] = []
+        var seenIDs = Set<UUID>()
+        for key in destinationFileKeys {
+            guard let occupantID = idByFileKey[key],
+                  !migratingIDs.contains(occupantID),
+                  seenIDs.insert(occupantID).inserted else {
+                continue
+            }
+            occupantIDs.append(occupantID)
+        }
+        guard !occupantIDs.isEmpty else { return [] }
+
+        var evicted: [QuickImportIndexMutation] = []
+        evicted.reserveCapacity(occupantIDs.count)
+        for occupantID in occupantIDs {
+            if let mutation = remove(id: occupantID) {
+                evicted.append(mutation)
+            }
+        }
+        return evicted
+    }
+
     /// Moves one membership to a new identity without changing its order.
     nonisolated mutating func migrate(
         id: UUID,
         to identity: QuickImportPathIdentity
     ) -> QuickImportIndexMutation? {
-        guard let position = orderedIDs.firstIndex(of: id),
-              let previous = recordsByID[id] else {
+        guard let previous = recordsByID[id],
+              let position = orderedIDs.firstIndex(of: id) else {
             return nil
         }
         if idByFileKey[previous.identity.fileKey] == id,

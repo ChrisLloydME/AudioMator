@@ -1231,6 +1231,13 @@ extension AudioViewModel {
             )
         }
 
+        // Evict any stale non-migrating Quick Import memberships occupying a
+        // destination key while preserving migrating swap/cycle participants.
+        evictStaleQuickImportOccupants(
+            forDestinationFileKeys: Set(migrations.map(\.destinationIdentity.fileKey)),
+            migratingIDs: Set(migrations.map(\.receipt.fileID))
+        )
+
         // Pass 2: install destination keys, migrate index/leases, and record
         // pending readback decisions (revoking any pending commit permits).
         for migration in migrations {
@@ -1302,6 +1309,48 @@ extension AudioViewModel {
         rebuildVisibleFiles()
     }
 
+    /// Atomically removes stale non-migrating Quick Import memberships whose
+    /// file keys are about to be occupied by incoming move receipts, while
+    /// preserving any ID that is itself migrating in the same batch (e.g. A↔B swap).
+    private func evictStaleQuickImportOccupants(
+        forDestinationFileKeys destinationFileKeys: Set<String>,
+        migratingIDs: Set<UUID>
+    ) {
+        let evicted = quickImportBookkeeping.index.evictNonMigratingOccupants(
+            forDestinationFileKeys: destinationFileKeys,
+            migratingIDs: migratingIDs
+        )
+        guard !evicted.isEmpty else { return }
+
+        var evictedIDs = Set<UUID>()
+        evictedIDs.reserveCapacity(evicted.count)
+        for mutation in evicted {
+            let staleID = mutation.change.id
+            evictedIDs.insert(staleID)
+            let position = mutation.change.position
+            if position < quickImportFiles.count, quickImportFiles[position].id == staleID {
+                quickImportFiles.remove(at: position)
+            } else {
+                quickImportFiles.removeAll { $0.id == staleID }
+            }
+            quickImportFilesByID[staleID] = nil
+            pendingMetadataReloadsByID.removeValue(forKey: staleID)
+            recoveryDecisionsByID.removeValue(forKey: staleID)
+            if let previous = mutation.previousRecord {
+                quickImportBookkeeping.leases.release(
+                    key: Self.quickImportIntakeLeaseKey(for: previous.identity.operationalURL),
+                    owner: .membership(staleID)
+                )
+                quickImportBookkeeping.leases.release(
+                    key: previous.identity.parentKey,
+                    owner: .membership(staleID)
+                )
+            }
+        }
+        revokeCommitPermitsForRemovedSourceFiles(evictedIDs)
+        prunePendingReplacementFileReviews(removingIDs: evictedIDs)
+    }
+
     /// ID-map helper kept for callers that only know the old/new URLs. When the
     /// affected ID is a Quick Import membership, its tokens, index keys and scope
     /// leases migrate with the mapping.
@@ -1342,6 +1391,11 @@ extension AudioViewModel {
                 )
             )
         }
+
+        evictStaleQuickImportOccupants(
+            forDestinationFileKeys: Set(preparedMoves.map(\.identity.fileKey)),
+            migratingIDs: Set(preparedMoves.map(\.id))
+        )
 
         for move in preparedMoves {
             fileIDsByKey[move.identity.fileKey] = move.id
@@ -1439,6 +1493,11 @@ extension AudioViewModel {
             fileIDsByKey.removeValue(forKey: migration.record.identity.fileKey)
             quickImportBookkeeping.tombstone(fileKey: migration.record.identity.fileKey)
         }
+
+        evictStaleQuickImportOccupants(
+            forDestinationFileKeys: Set(migrations.map(\.identity.fileKey)),
+            migratingIDs: Set(migrations.map(\.fileID))
+        )
 
         // Pass 2: install restored tokens, index identities, leases and display
         // projections.

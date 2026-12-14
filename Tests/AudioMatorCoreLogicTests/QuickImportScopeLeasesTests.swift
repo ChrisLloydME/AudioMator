@@ -527,6 +527,40 @@ final class QuickImportScopeLeasesTests: XCTestCase {
         XCTAssertEqual(access.stopCount(for: sourceURL), 1, "A notRequired lease owns no stop")
         XCTAssertEqual(access.stopCount(for: destinationURL), 0)
     }
+
+    func testIncrementalLiveLeaseCountAndOwnerIndexScaleLinearly() {
+        let access = ScriptedQuickImportScopeAccess()
+        let leases = QuickImportScopeLeases(access: access)
+        let count = 4_000
+        let owners = (0..<count).map { _ in QuickImportScopeOwner.membership(UUID()) }
+        let sharedParentURL = URL(fileURLWithPath: "/tmp/bulk")
+        access.setGranted(true, for: sharedParentURL)
+
+        let start = ContinuousClock.now
+        for index in 0..<count {
+            let fileURL = URL(fileURLWithPath: "/tmp/bulk/track-\(index).flac")
+            let isGranted = index.isMultiple(of: 2)
+            access.setGranted(isGranted, for: fileURL)
+            leases.acquire(url: fileURL, key: "file:\(index)", owner: owners[index])
+            leases.acquire(url: sharedParentURL, key: "parent:/tmp/bulk", owner: owners[index])
+        }
+        XCTAssertEqual(leases.metricsSnapshot().liveLeaseCount, (count / 2) + 1)
+        XCTAssertEqual(leases.keys(forOwner: owners[0]), ["file:0", "parent:/tmp/bulk"])
+
+        for index in 0..<count {
+            leases.release(owner: owners[index])
+        }
+        let elapsed = ContinuousClock.now - start
+
+        XCTAssertEqual(leases.metricsSnapshot().liveLeaseCount, 0)
+        XCTAssertEqual(leases.metricsSnapshot().stopCount, (count / 2) + 1)
+        XCTAssertTrue(leases.keys(forOwner: owners[0]).isEmpty)
+        XCTAssertLessThan(
+            elapsed,
+            .seconds(2),
+            "4,000 acquisitions and per-owner releases should stay linear (took \(elapsed))"
+        )
+    }
 }
 
 private final class ScriptedQuickImportScopeAccess: QuickImportScopeAccessing, @unchecked Sendable {

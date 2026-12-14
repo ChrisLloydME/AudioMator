@@ -111,6 +111,58 @@ final class QuickImportPathIndexTests: XCTestCase {
         XCTAssertNil(index.migrate(id: UUID(), to: destination.identity))
     }
 
+    func testEvictNonMigratingOccupantsRemovesStaleRowWhilePreservingSwapParticipants() {
+        var index = QuickImportPathIndex()
+        let active = record(path: "/tmp/import/active.flac", id: UUID(), token: UUID())
+        let retired = record(path: "/tmp/import/retired.flac", id: UUID(), token: UUID())
+        index.insertOrReplace(active)
+        index.insertOrReplace(retired)
+
+        // Rename active -> retired's vacant path while retired is not migrating.
+        let evicted = index.evictNonMigratingOccupants(
+            forDestinationFileKeys: [retired.identity.fileKey],
+            migratingIDs: [active.id]
+        )
+        XCTAssertEqual(evicted.map(\.change.id), [retired.id])
+        XCTAssertNil(index.record(forID: retired.id))
+
+        _ = index.migrate(id: active.id, to: retired.identity)
+        XCTAssertEqual(index.orderedIDs, [active.id])
+        XCTAssertEqual(index.id(forFileKey: retired.identity.fileKey), active.id)
+        XCTAssertEqual(index.consistencyIssues(), [])
+
+        // Now verify an A <-> B swap keeps both migrating participants intact.
+        let second = record(path: "/tmp/import/second.flac", id: UUID(), token: UUID())
+        index.insertOrReplace(second)
+        let activeKey = retired.identity
+        let secondKey = second.identity
+        let swapEvicted = index.evictNonMigratingOccupants(
+            forDestinationFileKeys: [activeKey.fileKey, secondKey.fileKey],
+            migratingIDs: [active.id, second.id]
+        )
+        XCTAssertTrue(swapEvicted.isEmpty)
+        _ = index.migrate(id: active.id, to: secondKey)
+        _ = index.migrate(id: second.id, to: activeKey)
+        XCTAssertEqual(index.orderedIDs, [active.id, second.id])
+        XCTAssertEqual(index.id(forFileKey: secondKey.fileKey), active.id)
+        XCTAssertEqual(index.id(forFileKey: activeKey.fileKey), second.id)
+        XCTAssertEqual(index.consistencyIssues(), [])
+    }
+
+    func testLargeUniqueInsertionRemainsFastAndConsistent() {
+        var index = QuickImportPathIndex()
+        let token = UUID()
+        let start = ContinuousClock.now
+        for i in 0..<4_000 {
+            let item = record(path: "/tmp/bulk/track-\(i).flac", id: UUID(), token: token)
+            _ = index.insertOrReplace(item)
+        }
+        let elapsed = ContinuousClock.now - start
+        XCTAssertEqual(index.count, 4_000)
+        XCTAssertEqual(index.consistencyIssues(), [])
+        XCTAssertLessThan(elapsed, .seconds(2), "4,000 unique insertions should scale linearly (took \(elapsed))")
+    }
+
     func testUpdateRequestTokenLeavesMembershipIdentityUnchanged() {
         var index = QuickImportPathIndex()
         let membership = record(path: "/tmp/import/01.mp3", id: UUID(), token: UUID())

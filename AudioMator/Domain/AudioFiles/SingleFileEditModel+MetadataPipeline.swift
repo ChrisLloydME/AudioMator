@@ -141,26 +141,38 @@ nonisolated extension MetadataEditPayload {
         let baselineTrack = AudioTagNumberText.components(from: baseline.trackNumberText)
         let editTrack = AudioTagNumberText.components(from: edit.trackNumberText)
         if baseline.track == 0, edit.track == 0,
-           !baselineTrack.number.isEmpty, editTrack.number.isEmpty {
+           isZeroOrMalformedRawComponent(baselineTrack.number),
+           editTrack.number.isEmpty {
             removals.insert(.track)
         }
         if baseline.trackTotal == 0, edit.trackTotal == 0,
-           !(baselineTrack.total?.isEmpty ?? true), editTrack.total?.isEmpty ?? true {
+           isZeroOrMalformedRawComponent(baselineTrack.total),
+           editTrack.total?.isEmpty ?? true {
             removals.insert(.trackTotal)
         }
 
         let baselineDisc = AudioTagNumberText.components(from: baseline.discNumberText)
         let editDisc = AudioTagNumberText.components(from: edit.discNumberText)
         if baseline.disc == 0, edit.disc == 0,
-           !baselineDisc.number.isEmpty, editDisc.number.isEmpty {
+           isZeroOrMalformedRawComponent(baselineDisc.number),
+           editDisc.number.isEmpty {
             removals.insert(.disc)
         }
         if baseline.discTotal == 0, edit.discTotal == 0,
-           !(baselineDisc.total?.isEmpty ?? true), editDisc.total?.isEmpty ?? true {
+           isZeroOrMalformedRawComponent(baselineDisc.total),
+           editDisc.total?.isEmpty ?? true {
             removals.insert(.discTotal)
         }
 
         return removals
+    }
+
+    private static func isZeroOrMalformedRawComponent(_ raw: String?) -> Bool {
+        guard let raw else { return false }
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return false }
+        guard let parsed = Int(trimmed) else { return true }
+        return parsed <= 0
     }
 
     /// Builds typed patch values only for container fields whose value text

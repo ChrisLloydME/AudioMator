@@ -143,6 +143,69 @@ nonisolated final class ProviderNetworkFaultTests: XCTestCase {
     }
 
     @MainActor
+    func testITunesSongShareLinkLooksUpTrackAndValidatesWrapperType() async throws {
+        var capturedURLs: [URL] = []
+        let trackPayload = """
+        {
+          "resultCount": 1,
+          "results": [
+            {
+              "wrapperType": "track",
+              "kind": "song",
+              "trackId": 1544494392,
+              "collectionId": 1544491232,
+              "trackName": "Song Share Track",
+              "artistName": "Artist",
+              "collectionName": "Album"
+            }
+          ]
+        }
+        """
+        ProviderFaultURLProtocol.requestHandler = { request in
+            if let url = request.url {
+                capturedURLs.append(url)
+            }
+            let response = HTTPURLResponse(
+                url: request.url!,
+                statusCode: 200,
+                httpVersion: nil,
+                headerFields: ["Content-Type": "application/json"]
+            )!
+            return (response, Data(trackPayload.utf8))
+        }
+
+        let client = iTunesClient(session: makeSession())
+        let songLinkQuery = iTunesSearchQuery(
+            mode: .link,
+            link: "https://music.apple.com/us/song/1544494392",
+            country: "us"
+        )
+        let songResults = try await client.search(matching: songLinkQuery, limit: 5)
+        guard case .tracks(let tracks) = songResults else {
+            return XCTFail("Expected .tracks for /song/ share link, got \(songResults)")
+        }
+        XCTAssertEqual(tracks.map(\.trackID), [1_544_494_392])
+        let requestURL = try XCTUnwrap(capturedURLs.first)
+        let components = try XCTUnwrap(URLComponents(url: requestURL, resolvingAgainstBaseURL: false))
+        XCTAssertEqual(components.path, "/lookup")
+        let items = Dictionary(uniqueKeysWithValues: (components.queryItems ?? []).compactMap { item in
+            item.value.map { (item.name, $0) }
+        })
+        XCTAssertEqual(items["id"], "1544494392")
+        XCTAssertNil(items["entity"], "Track lookup must not pass album entity=song")
+
+        // A track-only response must be rejected by albumDetail because wrapperType is "track", not "collection".
+        do {
+            _ = try await client.albumDetail(collectionID: 1_544_491_232, country: "us", language: nil)
+            XCTFail("Expected albumDetail to reject a track-only payload without a collection wrapperType")
+        } catch let error as iTunesClientError {
+            guard case .invalidResponseBody = error else {
+                return XCTFail("Expected invalidResponseBody, got \(error)")
+            }
+        }
+    }
+
+    @MainActor
     func testLRCLIBMapsHTTPAndInvalidPayloadFailures() async throws {
         ProviderFaultURLProtocol.requestHandler = response(statusCode: 502, data: Data())
         let client = LRCLIBClient(session: makeSession())

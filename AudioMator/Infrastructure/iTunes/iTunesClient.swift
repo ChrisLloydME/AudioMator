@@ -728,14 +728,15 @@ struct iTunesClient: iTunesBrowserClient, Sendable {
     }
 
     func albumDetail(collectionID: Int, country: String, language: iTunesCatalogLanguage?) async throws -> iTunesAlbumDetail {
+        let queryItems = try lookupItems(
+            idName: "id",
+            idValue: String(collectionID),
+            country: country,
+            includeSongs: true
+        )
         let results = try await request(
             path: "/lookup",
-            queryItems: [
-                URLQueryItem(name: "id", value: String(collectionID)),
-                URLQueryItem(name: "country", value: normalizedCountry(country)),
-                URLQueryItem(name: "entity", value: "song"),
-                URLQueryItem(name: "limit", value: "200")
-            ],
+            queryItems: queryItems,
             language: language
         )
 
@@ -905,12 +906,10 @@ struct iTunesClient: iTunesBrowserClient, Sendable {
         case .album(let id):
             return .albums([try await albumDetail(collectionID: id, country: query.country, language: query.language).album])
         case .track(let id):
+            let queryItems = try lookupItems(idName: "id", idValue: String(id), country: query.country, includeSongs: false)
             let results = try await request(
                 path: "/lookup",
-                queryItems: [
-                    URLQueryItem(name: "id", value: String(id)),
-                    URLQueryItem(name: "country", value: normalizedCountry(query.country))
-                ],
+                queryItems: queryItems,
                 language: query.language
             )
             return .tracks(results.compactMap(Self.trackResult(from:)))
@@ -918,14 +917,10 @@ struct iTunesClient: iTunesBrowserClient, Sendable {
     }
 
     private func lookupUPC(_ upc: String, query: iTunesSearchQuery) async throws -> iTunesAlbumDetail? {
+        let queryItems = try lookupItems(idName: "upc", idValue: upc.trimmedForiTunes, country: query.country, includeSongs: true)
         let results = try await request(
             path: "/lookup",
-            queryItems: [
-                URLQueryItem(name: "upc", value: upc.trimmedForiTunes),
-                URLQueryItem(name: "country", value: normalizedCountry(query.country)),
-                URLQueryItem(name: "entity", value: "song"),
-                URLQueryItem(name: "limit", value: "200")
-            ],
+            queryItems: queryItems,
             language: query.language
         )
         let album = results.compactMap(Self.albumResult(from:)).first
@@ -952,32 +947,54 @@ struct iTunesClient: iTunesBrowserClient, Sendable {
     }
 
     private func searchItems(term: String, country: String, entity: String, limit: Int) throws -> [URLQueryItem] {
-        [
-            URLQueryItem(name: "term", value: term),
-            URLQueryItem(name: "country", value: try normalizedCountry(country)),
-            URLQueryItem(name: "media", value: "music"),
-            URLQueryItem(name: "entity", value: entity),
-            URLQueryItem(name: "limit", value: String(min(max(limit, 1), 200)))
-        ]
+        do {
+            return try iTunesProviderURLBuilder.searchQueryItems(
+                term: term,
+                country: country,
+                entity: entity,
+                limit: limit
+            )
+        } catch CoreProviderRequestError.invalidCountry {
+            throw iTunesClientError.invalidCountry
+        } catch {
+            throw iTunesClientError.failedToBuildURL
+        }
+    }
+
+    private func lookupItems(idName: String, idValue: String, country: String, includeSongs: Bool) throws -> [URLQueryItem] {
+        do {
+            return try iTunesProviderURLBuilder.lookupQueryItems(
+                idName: idName,
+                idValue: idValue,
+                country: country,
+                includeSongs: includeSongs
+            )
+        } catch CoreProviderRequestError.invalidCountry {
+            throw iTunesClientError.invalidCountry
+        } catch {
+            throw iTunesClientError.failedToBuildURL
+        }
     }
 
     private func normalizedCountry(_ country: String) throws -> String {
-        let normalized = country.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard normalized.count == 2 else { throw iTunesClientError.invalidCountry }
-        return normalized
+        do {
+            return try iTunesProviderURLBuilder.normalizedCountry(country)
+        } catch {
+            throw iTunesClientError.invalidCountry
+        }
     }
 
     private func request(path: String, queryItems: [URLQueryItem], language: iTunesCatalogLanguage?) async throws -> [[String: Any]] {
-        var components = URLComponents()
-        components.scheme = "https"
-        components.host = "itunes.apple.com"
-        components.path = path
-        components.queryItems = queryItems
-        if let language {
-            components.queryItems?.append(language.queryItem)
+        let url: URL
+        do {
+            url = try iTunesProviderURLBuilder.url(
+                path: path,
+                queryItems: queryItems,
+                languageQueryItem: language?.queryItem
+            )
+        } catch {
+            throw iTunesClientError.failedToBuildURL
         }
-
-        guard let url = components.url else { throw iTunesClientError.failedToBuildURL }
         let request = URLRequest(url: url, timeoutInterval: Self.requestTimeout)
         let (data, response) = try await session.data(for: request)
         guard let http = response as? HTTPURLResponse else { throw iTunesClientError.invalidResponseBody }
@@ -992,6 +1009,9 @@ struct iTunesClient: iTunesBrowserClient, Sendable {
     }
 
     private static func trackResult(from raw: [String: Any]) -> iTunesTrackResult? {
+        if let wrapperType = raw["wrapperType"] as? String, !wrapperType.isEmpty {
+            guard wrapperType.caseInsensitiveCompare("track") == .orderedSame else { return nil }
+        }
         guard let trackID = raw["trackId"] as? Int else { return nil }
         return iTunesTrackResult(
             trackID: trackID,
@@ -1023,6 +1043,11 @@ struct iTunesClient: iTunesBrowserClient, Sendable {
     }
 
     private static func albumResult(from raw: [String: Any]) -> iTunesAlbumResult? {
+        if let wrapperType = raw["wrapperType"] as? String, !wrapperType.isEmpty {
+            guard wrapperType.caseInsensitiveCompare("collection") == .orderedSame else { return nil }
+        } else if raw["trackId"] != nil {
+            return nil
+        }
         guard let collectionID = raw["collectionId"] as? Int else { return nil }
         return iTunesAlbumResult(
             collectionID: collectionID,
@@ -1066,45 +1091,23 @@ private extension iTunesAlbumResult {
     }
 }
 
-enum iTunesParsedLink: Equatable {
+nonisolated enum iTunesParsedLink: Equatable, Sendable {
     case album(Int)
     case track(Int)
 }
 
-enum iTunesLinkParser {
+nonisolated enum iTunesLinkParser {
     static func parse(_ rawValue: String) throws -> iTunesParsedLink {
-        let trimmed = rawValue.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let id = Int(trimmed) {
-            return .album(id)
-        }
-
-        let normalized = trimmed.contains("://") ? trimmed : "https://\(trimmed)"
-        guard let components = URLComponents(string: normalized) else {
+        do {
+            switch try iTunesProviderLinkParser.parse(rawValue) {
+            case .album(let id):
+                return .album(id)
+            case .track(let id):
+                return .track(id)
+            }
+        } catch {
             throw iTunesClientError.unsupportedLink
         }
-
-        let items = components.queryItems ?? []
-        if let trackID = items.first(where: { $0.name == "i" })?.value.flatMap(Int.init) {
-            return .track(trackID)
-        }
-        if let albumID = items.first(where: { $0.name == "id" })?.value.flatMap(Int.init) {
-            return .album(albumID)
-        }
-
-        let pathParts = components.path.split(separator: "/").map(String.init)
-        if let idPart = pathParts.last(where: { $0.hasPrefix("id") }) {
-            let digits = String(idPart.dropFirst(2))
-            if let id = Int(digits) {
-                return .album(id)
-            }
-        }
-        // Current Apple Music share links put a bare numeric album ID in the
-        // last path component (for example /us/album/name/1440833098).
-        if let lastPart = pathParts.last, let id = Int(lastPart) {
-            return .album(id)
-        }
-
-        throw iTunesClientError.unsupportedLink
     }
 }
 

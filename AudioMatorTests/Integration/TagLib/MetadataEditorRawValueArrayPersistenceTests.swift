@@ -866,6 +866,15 @@ nonisolated final class MetadataEditorRawValueArrayPersistenceTests: XCTestCase 
         store.upsertField(key: "TITLE", values: ["Edited title"])
         let request = try XCTUnwrap(store.startApply())
 
+        // Perform a genuine post-capture in-place external write on an independent
+        // key between review capture and Apply (preserving entry identity) so the
+        // test proves the writer merges external changes rather than overwriting
+        // from a stale whole map.
+        try writeExternalChangeInPlace(
+            ["X-E2-POST-CAPTURE": ["External After Capture"]],
+            at: url
+        )
+
         let mediaPipeline = TagLibAudioMetadataPipeline()
         let viewModel = AudioViewModelTestFactory.make(metadataPipeline: mediaPipeline, writableFixtures: [file])
         viewModel.mergeQuickImportFiles([file])
@@ -885,6 +894,11 @@ nonisolated final class MetadataEditorRawValueArrayPersistenceTests: XCTestCase 
             saved["X-E2-UNRELATED"],
             ["A; B", "Second", "Second"],
             "Independent external keys and duplicate values must survive"
+        )
+        XCTAssertEqual(
+            saved["X-E2-POST-CAPTURE"],
+            ["External After Capture"],
+            "An independent external key written after capture must survive Apply"
         )
     }
 
@@ -945,10 +959,16 @@ nonisolated final class MetadataEditorRawValueArrayPersistenceTests: XCTestCase 
         let request = try XCTUnwrap(store.startApply())
         let beforeBytes = try Data(contentsOf: url)
 
-        let mediaPipeline = TagLibAudioMetadataPipeline()
+        let mediaPipeline = CountingRawPatchPipeline()
         let viewModel = AudioViewModelTestFactory.make(metadataPipeline: mediaPipeline, writableFixtures: [file])
         viewModel.mergeQuickImportFiles([file])
         let outcome = await viewModel.applyRawMetadataApplyRequest(request)
+
+        XCTAssertEqual(
+            mediaPipeline.rawWriteCallCount,
+            1,
+            "Apply must reach the package raw writer rather than failing early on permission or admission"
+        )
 
         if outcome.didApplyAllChanges {
             XCTAssertEqual(store.completeApply(outcome), .dismiss)
@@ -960,9 +980,20 @@ nonisolated final class MetadataEditorRawValueArrayPersistenceTests: XCTestCase 
             )
         } else {
             XCTAssertEqual(outcome.failedTargetIDs, [file.id])
+            let writeError = try XCTUnwrap(
+                mediaPipeline.lastRawWriteError,
+                "A rejected blank-element write must originate from the package writer"
+            )
+            XCTAssertFalse(
+                writeError is CocoaError,
+                "A filesystem or permission error must not pass as an expected container rejection: \(writeError)"
+            )
+            if case .fileChanged = writeError as? TagLibManagerError {
+                XCTFail("A revision mismatch must not pass as a blank-element container rejection")
+            }
             let issue = try XCTUnwrap(
                 viewModel.saveIssueLogStore.entries.first?.issues.first,
-                "A folder access failure must not count as a rejected write"
+                "A rejected write must record a save issue"
             )
             XCTAssertEqual(issue.fileName, request.pendingTargets.first?.fileName)
             XCTAssertFalse(issue.messages.isEmpty)
@@ -2416,6 +2447,24 @@ nonisolated final class MetadataEditorRawValueArrayPersistenceTests: XCTestCase 
     }
 
     @MainActor
+    private func writeExternalChangeInPlace(_ values: RawMetadataValueMap, at url: URL) throws {
+        let scratch = url.deletingLastPathComponent()
+            .appendingPathComponent("external-\(UUID().uuidString).\(url.pathExtension)")
+        try FileManager.default.copyItem(at: url, to: scratch)
+        defer { try? FileManager.default.removeItem(at: scratch) }
+        _ = try TagLibMetadataManager.applyRawMetadataPatch(
+            RawMetadataPatch(valuesToSet: values),
+            to: scratch
+        )
+        let bytes = try Data(contentsOf: scratch)
+        let handle = try FileHandle(forUpdating: url)
+        defer { try? handle.close() }
+        try handle.truncate(atOffset: 0)
+        try handle.write(contentsOf: bytes)
+        try handle.synchronize()
+    }
+
+    @MainActor
     private func waitUntilLoaded(
         _ store: MetadataEditorStore,
         file: StaticString = #filePath,
@@ -2427,6 +2476,73 @@ nonisolated final class MetadataEditorRawValueArrayPersistenceTests: XCTestCase 
         }
         XCTAssertFalse(store.isLoading, "Timed out waiting for Metadata Editor load", file: file, line: line)
         XCTAssertNil(store.loadErrorMessage, file: file, line: line)
+    }
+}
+
+private nonisolated final class CountingRawPatchPipeline: AudioMetadataPipeline, @unchecked Sendable {
+    private let base = TagLibAudioMetadataPipeline()
+    private let lock = NSLock()
+    private var writeCount = 0
+    private var lastError: (any Error)?
+
+    var rawWriteCallCount: Int {
+        lock.withLock { writeCount }
+    }
+
+    var lastRawWriteError: (any Error)? {
+        lock.withLock { lastError }
+    }
+
+    nonisolated func loadAudioFile(at url: URL, id: UUID) async throws -> AudioFile {
+        try await base.loadAudioFile(at: url, id: id)
+    }
+
+    nonisolated func rawMetadataDumpText(for url: URL) -> String? {
+        base.rawMetadataDumpText(for: url)
+    }
+
+    nonisolated func rawMetadataValueMap(for url: URL) throws -> RawMetadataValueMap {
+        try base.rawMetadataValueMap(for: url)
+    }
+
+    nonisolated func metadataFileVersion(at url: URL) throws -> MetadataFileVersion {
+        try base.metadataFileVersion(at: url)
+    }
+
+    nonisolated func conflictSnapshot(for url: URL) throws -> MetadataSnapshot {
+        try base.conflictSnapshot(for: url)
+    }
+
+    nonisolated func writeMetadata(
+        _ edit: MetadataEditPayload,
+        to url: URL,
+        expectedVersion: MetadataFileVersion?
+    ) throws -> AudioMetadataWriteResult {
+        try base.writeMetadata(edit, to: url, expectedVersion: expectedVersion)
+    }
+
+    nonisolated func writeRawMetadataPatch(
+        _ patch: RawMetadataPatch,
+        to url: URL,
+        expectedVersion: MetadataFileVersion?
+    ) throws -> AudioMetadataWriteResult {
+        lock.withLock {
+            writeCount += 1
+            lastError = nil
+        }
+        do {
+            return try base.writeRawMetadataPatch(patch, to: url, expectedVersion: expectedVersion)
+        } catch {
+            lock.withLock { lastError = error }
+            throw error
+        }
+    }
+
+    nonisolated func eraseAllMetadata(
+        at url: URL,
+        expectedVersion: MetadataFileVersion?
+    ) throws -> AudioMetadataWriteResult {
+        try base.eraseAllMetadata(at: url, expectedVersion: expectedVersion)
     }
 }
 #endif

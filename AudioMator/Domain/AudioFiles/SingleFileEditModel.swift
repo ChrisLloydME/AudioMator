@@ -276,52 +276,59 @@ nonisolated struct SingleFileEditModel {
         )
     }
 
+    static let editableTextFieldDescriptors: [(label: String, value: @Sendable (SingleFileEditModel) -> String)] = [
+        ("Title", { $0.title }),
+        ("Artist", { $0.artist }),
+        ("Album", { $0.album }),
+        ("Album Artist", { $0.albumArtist }),
+        ("Composer", { $0.composer }),
+        ("Genre", { $0.genre }),
+        ("Comment", { $0.comment }),
+        ("Year", { $0.year }),
+        ("Date", { $0.date }),
+        ("Release Date", { $0.releaseDate }),
+        ("Original Release Date", { $0.originalReleaseDate }),
+        ("Content Group", { $0.contentGroup }),
+        ("Grouping", { $0.grouping }),
+        ("Work", { $0.work }),
+        ("Publisher", { $0.publisher }),
+        ("Copyright", { $0.copyright }),
+        ("ISRC", { $0.isrc }),
+        ("Barcode", { $0.barcode }),
+        ("iTunes Album ID", { $0.itunesAlbumID }),
+        ("iTunes Artist ID", { $0.itunesArtistID }),
+        ("iTunes Catalog ID", { $0.itunesCatalogID }),
+        ("MusicBrainz Album ID", { $0.musicBrainzAlbumID }),
+        ("MusicBrainz Track ID", { $0.musicBrainzTrackID }),
+        ("MusicBrainz Release Group ID", { $0.musicBrainzReleaseGroupID }),
+        ("Lyricist", { $0.lyricist }),
+        ("Remixer", { $0.remixer }),
+        ("Producer", { $0.producer }),
+        ("Engineer", { $0.engineer }),
+        ("Language", { $0.language }),
+        ("Media Type", { $0.mediaType }),
+        ("Release Type", { $0.releaseType }),
+        ("Catalog Number", { $0.catalogNumber }),
+        ("Release Country", { $0.releaseCountry })
+    ]
+
     func hasUnsavedChanges(comparedTo file: AudioFile) -> Bool {
         let baseline = SingleFileEditModel(from: file)
 
+        let hasTextChanges = Self.editableTextFieldDescriptors.contains { descriptor in
+            descriptor.value(self) != descriptor.value(baseline)
+        }
         let hasMetadataChanges =
-            title != baseline.title ||
-            artist != baseline.artist ||
-            album != baseline.album ||
-            composer != baseline.composer ||
-            genre != baseline.genre ||
-            comment != baseline.comment ||
+            hasTextChanges ||
             track != baseline.track ||
             trackTotal != baseline.trackTotal ||
             disc != baseline.disc ||
             discTotal != baseline.discTotal ||
-            year != baseline.year ||
-            date != baseline.date ||
-            originalReleaseDate != baseline.originalReleaseDate ||
-            contentGroup != baseline.contentGroup ||
-            grouping != baseline.grouping ||
-            work != baseline.work ||
-            presentContainerValues != baseline.presentContainerValues ||
             trackNumberFieldText != baseline.trackNumberFieldText ||
             trackTotalFieldText != baseline.trackTotalFieldText ||
             discNumberFieldText != baseline.discNumberFieldText ||
             discTotalFieldText != baseline.discTotalFieldText ||
-            albumArtist != baseline.albumArtist ||
-            releaseDate != baseline.releaseDate ||
-            publisher != baseline.publisher ||
-            isrc != baseline.isrc ||
-            barcode != baseline.barcode ||
-            itunesAlbumID != baseline.itunesAlbumID ||
-            itunesArtistID != baseline.itunesArtistID ||
-            itunesCatalogID != baseline.itunesCatalogID ||
-            musicBrainzAlbumID != baseline.musicBrainzAlbumID ||
-            musicBrainzTrackID != baseline.musicBrainzTrackID ||
-            musicBrainzReleaseGroupID != baseline.musicBrainzReleaseGroupID ||
-            lyricist != baseline.lyricist ||
-            remixer != baseline.remixer ||
-            producer != baseline.producer ||
-            engineer != baseline.engineer ||
-            language != baseline.language ||
-            mediaType != baseline.mediaType ||
-            releaseType != baseline.releaseType ||
-            catalogNumber != baseline.catalogNumber ||
-            releaseCountry != baseline.releaseCountry ||
-            copyright != baseline.copyright ||
+            presentContainerValues != baseline.presentContainerValues ||
             contentAdvisory != baseline.contentAdvisory ||
             unsupportedAdvisoryImport != nil ||
             clearsUnknownAdvisory != baseline.clearsUnknownAdvisory
@@ -334,6 +341,81 @@ nonisolated struct SingleFileEditModel {
         case .remove:
             return hasMetadataChanges || file.artworkData != nil
         }
+    }
+
+    func changedFieldSummaries(comparedTo file: AudioFile) -> [String] {
+        let baseline = SingleFileEditModel(from: file)
+        var lines: [String] = []
+
+        for descriptor in Self.editableTextFieldDescriptors {
+            let liveValue = descriptor.value(self)
+            let baseValue = descriptor.value(baseline)
+            if liveValue != baseValue {
+                lines.append("\(descriptor.label): \(liveValue)")
+            }
+        }
+
+        if track != baseline.track || trackNumberFieldText != baseline.trackNumberFieldText {
+            lines.append("Track Number: \(trackNumberFieldText)")
+        }
+        if trackTotal != baseline.trackTotal || trackTotalFieldText != baseline.trackTotalFieldText {
+            lines.append("Total Tracks: \(trackTotalFieldText)")
+        }
+        if disc != baseline.disc || discNumberFieldText != baseline.discNumberFieldText {
+            lines.append("Disc Number: \(discNumberFieldText)")
+        }
+        if discTotal != baseline.discTotal || discTotalFieldText != baseline.discTotalFieldText {
+            lines.append("Total Discs: \(discTotalFieldText)")
+        }
+
+        if contentAdvisory != baseline.contentAdvisory
+            || unsupportedAdvisoryImport != nil
+            || clearsUnknownAdvisory != baseline.clearsUnknownAdvisory {
+            let advisoryText: String
+            if let unsupportedAdvisoryImport {
+                advisoryText = unsupportedAdvisoryImport
+            } else {
+                switch contentAdvisory {
+                case .explicit:
+                    advisoryText = String(localized: "Explicit")
+                case .clean:
+                    advisoryText = String(localized: "Clean")
+                case .notExplicit:
+                    advisoryText = String(localized: "Not Explicit")
+                case nil:
+                    advisoryText = String(localized: "Not Set")
+                }
+            }
+            lines.append("Explicit Advisory: \(advisoryText)")
+        }
+
+        let liveContainer = presentContainerValues
+        let baseContainer = baseline.presentContainerValues
+        if liveContainer != baseContainer {
+            var orderedKeys = ContainerMetadataFieldCatalog.editableKeys
+            let extraKeys = Set(liveContainer.keys).union(baseContainer.keys)
+                .subtracting(orderedKeys)
+                .sorted { $0.rawValue < $1.rawValue }
+            orderedKeys.append(contentsOf: extraKeys)
+            for key in orderedKeys where liveContainer[key] != baseContainer[key] {
+                let label = MetadataFieldRegistry.schema(for: key)?.displayName ?? key.rawValue
+                let value = liveContainer[key]?.displayText ?? ""
+                lines.append("\(label): \(value)")
+            }
+        }
+
+        switch artworkEditAction {
+        case .unchanged:
+            break
+        case .replace:
+            lines.append(String(localized: "Artwork: changed"))
+        case .remove:
+            if file.artworkData != nil {
+                lines.append(String(localized: "Artwork: removed"))
+            }
+        }
+
+        return lines
     }
 
     // An empty typed text value is an explicit removal, equivalent to an

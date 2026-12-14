@@ -942,30 +942,7 @@ final class AudioViewModel: ObservableObject, LRCLIBLyricsWriting {
         submitted: SingleFileEditModel,
         baseline: AudioFile
     ) -> [String] {
-        var lines: [String] = []
-        let baselineModel = SingleFileEditModel(from: baseline)
-        let pairs: [(String, String, String)] = [
-            ("Title", live.title, baselineModel.title),
-            ("Artist", live.artist, baselineModel.artist),
-            ("Album", live.album, baselineModel.album),
-            ("Album Artist", live.albumArtist, baselineModel.albumArtist),
-            ("Composer", live.composer, baselineModel.composer),
-            ("Genre", live.genre, baselineModel.genre),
-            ("Comment", live.comment, baselineModel.comment),
-            ("Year", live.year, baselineModel.year),
-            ("Date", live.date, baselineModel.date),
-            ("Track", live.trackNumberFieldText, baselineModel.trackNumberFieldText),
-            ("Track Total", live.trackTotalFieldText, baselineModel.trackTotalFieldText),
-            ("Disc", live.discNumberFieldText, baselineModel.discNumberFieldText),
-            ("Disc Total", live.discTotalFieldText, baselineModel.discTotalFieldText)
-        ]
-        for (label, liveValue, baseValue) in pairs where liveValue != baseValue {
-            lines.append("\(label): \(liveValue)")
-        }
-        if live.artworkEditAction != baselineModel.artworkEditAction {
-            lines.append(String(localized: "Artwork: changed"))
-        }
-        return lines
+        live.changedFieldSummaries(comparedTo: baseline)
     }
 
     func presentMetadataWriteHUD(

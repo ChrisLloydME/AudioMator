@@ -425,6 +425,27 @@ final class AudioMatorCoreLogicTests: XCTestCase {
         }
     }
 
+    func testCSVCodecLexesAndRoundTripsCombiningMarksAndVariationSelectors() throws {
+        let rows: [[String]] = [
+            ["First", "\u{0301}Accent at start"],
+            ["First", "\u{0301}Needs, quoting"],
+            ["Quote\"\u{0301}Mark", "Comma,\u{FE0F}VS", "\u{FE0F}StartVS", "End\u{0301}"]
+        ]
+
+        for delimiter in [Character(","), Character(";"), Character("|"), Character("\t")] {
+            let serialized = MetadataExchangeCSV.serialize(rows, delimiter: delimiter)
+            let codec = MetadataExchangeCSVCodec(profileVersion: 2)
+            let parsed = try MetadataExchangeCSV.parseFields(serialized, delimiter: delimiter)
+                .map { row in row.map(codec.importedValue) }
+            XCTAssertEqual(parsed, rows, "delimiter=\(delimiter)")
+        }
+
+        // Delimiter detection must also scan scalars so combining marks following
+        // a delimiter or quote do not hide separators.
+        let semicolonDoc = "a;\u{0301}b;\u{FE0F}c\r\n\"\u{0301}x,y\";\u{0301}z"
+        XCTAssertEqual(MetadataExchangeCSV.detectDelimiter(in: semicolonDoc), ";")
+    }
+
     func testMetadataExchangeCSVCodecKeepsUnmarkedExternalCellsLiteral() throws {
         let rows = try MetadataExchangeCSV.parseFields("'+44,\"'=literal\",\"''=A1\",\" '=B2\"")
         let literal = MetadataExchangeCSVCodec(profileVersion: nil)

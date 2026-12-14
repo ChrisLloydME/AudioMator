@@ -192,6 +192,11 @@ extension AudioViewModel {
             if diagnostics.contains(.journalCleanupDeferred) {
                 await refreshRenameJournalRecovery()
             }
+            if diagnostics.contains(.directoryBarrierUnsupported) {
+                issueWarnings.append(
+                    String(localized: "This volume doesn’t support folder durability sync. The files were renamed, but the folder update may not survive a sudden power loss or disconnect.")
+                )
+            }
             let warnings = await readBackMovedFiles(execution.receipts)
             issueWarnings.append(contentsOf: warnings)
             _ = moves
@@ -415,8 +420,10 @@ extension AudioViewModel {
         }
     }
 
-    private func renamePreflightRejectionMessage(_ rejection: RenamePreflightRejection) -> String {
+    func renamePreflightRejectionMessage(_ rejection: RenamePreflightRejection) -> String {
         switch rejection {
+        case .invalidPlan(.tooManyEntries):
+            return String(localized: "AudioMator can rename up to \(RenameJournalFormat.maximumEntryCount) files in one batch. Split the batch into smaller groups.")
         case .invalidPlan:
             return String(localized: "The rename plan is no longer valid. Close and reopen this tool to review it again.")
         case .sourceChanged(let index):

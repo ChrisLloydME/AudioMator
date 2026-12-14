@@ -732,7 +732,7 @@ nonisolated final class TagLibReadWriteIntegrationTests: XCTestCase {
                 "\(fixtureName) should request exactly the typed number components"
             )
 
-            _ = try pipeline.writeMetadata(payload, to: workingURL, expectedVersion: file.metadataFileVersion)
+            let writeResult = try pipeline.writeMetadata(payload, to: workingURL, expectedVersion: file.metadataFileVersion)
 
             let readBack = try TagLibMetadataManager.readMetadataResult(from: workingURL)
             XCTAssertEqual(readBack.track, 7, fixtureName)
@@ -767,11 +767,18 @@ nonisolated final class TagLibReadWriteIntegrationTests: XCTestCase {
                 "\(fixtureName) should preserve the user-facing disc total even when container text is normalized."
             )
 
-            // Reloading through the app projection keeps the complete pair text
-            // visible even when the container stores the total separately.
+            // Reloading through the app projection preserves requested leading-zero
+            // spelling on text-capable containers and reports normalization on
+            // numeric-only containers such as MP4.
             let reloaded = try await pipeline.loadAudioFile(at: workingURL, id: file.id)
-            XCTAssertEqual(reloaded.trackNumberText, "7/12", fixtureName)
+            let isMP4 = workingURL.pathExtension.lowercased() == "m4a"
+            XCTAssertEqual(reloaded.trackNumberText, isMP4 ? "7/12" : "07/12", fixtureName)
             XCTAssertEqual(reloaded.discNumberText, "2/3", fixtureName)
+            if isMP4 {
+                XCTAssertFalse(writeResult.warnings.isEmpty, fixtureName)
+            } else {
+                XCTAssertTrue(writeResult.warnings.isEmpty, "\(fixtureName) unexpected warnings: \(writeResult.warnings)")
+            }
         }
         XCTAssertEqual(executedFixtureCount, Self.audioFixtureNames.count, "Every pinned writable audio fixture must execute")
     }

@@ -137,8 +137,7 @@ enum MetadataConflictResolver {
         guard conflicts.isEmpty else { throw MetadataConflictError(fields: conflicts) }
         let resolvedPatch = try TagLibAudioMetadataPipeline.metadataPatchForWrite(from: resolved)
         let result: AudioMetadataWriteResult
-        if resolvedPatch.fields.isEmpty, resolvedPatch.explicitAdvisory == nil,
-           resolvedPatch.artwork == .unchanged {
+        if resolvedPatch.isEmpty {
             result = try noWriteResult(pipeline: pipeline, url: url, version: snapshot.fileVersion)
         } else {
             result = try pipeline.writeMetadata(resolved, to: url, expectedVersion: try requiredVersion(snapshot), expectedAudioContent: audioIdentity)

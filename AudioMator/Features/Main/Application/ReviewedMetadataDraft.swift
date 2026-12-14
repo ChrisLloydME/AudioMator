@@ -41,11 +41,13 @@ enum ReviewedMetadataWriteFactory {
 
     static func semanticWrite(
         edit: SingleFileEditModel,
-        comparedTo file: AudioFile
+        comparedTo file: AudioFile,
+        projector: (any AudioMetadataPipeline)? = nil
     ) -> ReviewedMetadataWrite? {
         guard let target = ReviewedMetadataTarget(verified: file) else { return nil }
         let payload = MetadataEditPayload(edit, comparedTo: file)
-        guard let projection = try? projectionAdapter.projectMetadataWrite(
+        let adapter = projector ?? projectionAdapter
+        guard let projection = try? adapter.projectMetadataWrite(
             .semantic(payload),
             fileExtension: file.url.pathExtension
         ) else {

@@ -505,12 +505,21 @@ nonisolated enum TrackRenumberPlanner {
             )
         }
 
+        // A numeric match (including stored padded text such as "007") requests no
+        // field and must not reach a writer; the raw text is preserved untouched.
+        if file.track == assignedNumber {
+            return TrackRenumberRow(
+                id: file.id,
+                fileName: fileName,
+                assignedNumber: assignedNumber,
+                disposition: .unchanged
+            )
+        }
+
         var edit = SingleFileEditModel(from: file)
         edit.setTrackNumberText(String(assignedNumber))
         let payload = MetadataEditPayload(edit, comparedTo: file)
 
-        // A numeric match (including stored padded text such as "007") requests no
-        // field and must not reach a writer; the raw text is preserved untouched.
         if payload.requestedFields.isEmpty {
             return TrackRenumberRow(
                 id: file.id,

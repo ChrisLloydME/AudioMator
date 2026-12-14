@@ -15,6 +15,8 @@ nonisolated extension MetadataEditPayload {
             originalTrackTotal: nil,
             originalDiscNumber: nil,
             originalDiscTotal: nil,
+            originalTrackNumberText: nil,
+            originalDiscNumberText: nil,
             contentAdvisoryChanged: true,
             trackNumberTextChanged: true,
             discNumberTextChanged: true
@@ -47,6 +49,8 @@ nonisolated extension MetadataEditPayload {
             originalTrackTotal: baseline.trackTotal,
             originalDiscNumber: baseline.disc,
             originalDiscTotal: baseline.discTotal,
+            originalTrackNumberText: baseline.trackNumberText,
+            originalDiscNumberText: baseline.discNumberText,
             contentAdvisoryChanged: edit.contentAdvisory != baseline.contentAdvisory
                 || (edit.clearsUnknownAdvisory && file.advisoryRawValue != nil),
             trackNumberTextChanged: edit.trackNumberText != baseline.trackNumberText ||
@@ -65,6 +69,8 @@ nonisolated extension MetadataEditPayload {
         originalTrackTotal: Int?,
         originalDiscNumber: Int?,
         originalDiscTotal: Int?,
+        originalTrackNumberText: String?,
+        originalDiscNumberText: String?,
         contentAdvisoryChanged: Bool,
         trackNumberTextChanged: Bool,
         discNumberTextChanged: Bool,
@@ -88,6 +94,8 @@ nonisolated extension MetadataEditPayload {
         self.originalTrackTotal = originalTrackTotal
         self.originalDiscNumber = originalDiscNumber
         self.originalDiscTotal = originalDiscTotal
+        self.originalTrackNumberText = originalTrackNumberText
+        self.originalDiscNumberText = originalDiscNumberText
         self.albumArtist = edit.albumArtist
         self.releaseDate = edit.releaseDate
         self.originalReleaseDate = edit.originalReleaseDate

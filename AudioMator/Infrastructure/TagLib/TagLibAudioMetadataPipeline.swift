@@ -93,13 +93,15 @@ struct TagLibAudioMetadataPipeline: AudioMetadataPipeline {
         to url: URL,
         expectedVersion: MetadataFileVersion?
     ) throws -> AudioMetadataWriteResult {
-        try Self.interpretingWrite {
+        let patch = try Self.metadataPatchForWrite(from: edit)
+        let result = try Self.interpretingWrite {
             try TagLibMetadataManager.applyMetadataPatch(
-                try Self.metadataPatchForWrite(from: edit),
+                patch,
                 to: url,
                 expectedVersion: expectedVersion
             )
         }
+        return Self.addingNumberTextNormalizationWarnings(to: result, patch: patch, edit: edit, url: url)
     }
 
     nonisolated func writeRawMetadataPatch(
@@ -122,13 +124,15 @@ struct TagLibAudioMetadataPipeline: AudioMetadataPipeline {
         expectedVersion: MetadataFileVersion,
         expectedAudioContent: MetadataAudioContentIdentity
     ) throws -> AudioMetadataWriteResult {
-        try Self.interpretingWrite {
+        let patch = try Self.metadataPatchForWrite(from: edit)
+        let result = try Self.interpretingWrite {
             try TagLibMetadataManager.applyMetadataPatch(
-                try Self.metadataPatchForWrite(from: edit),
+                patch,
                 to: url,
                 expectedVersion: expectedVersion, expectedAudioContent: expectedAudioContent
             )
         }
+        return Self.addingNumberTextNormalizationWarnings(to: result, patch: patch, edit: edit, url: url)
     }
 
     nonisolated func writeRawMetadataPatch(
@@ -269,6 +273,7 @@ struct TagLibAudioMetadataPipeline: AudioMetadataPipeline {
                 validation: .executable,
                 isEncoderNoOp: operations.effectiveFieldKeys.isEmpty
                     && operations.componentOperations.isEmpty
+                    && operations.numberText == nil
             )
 
         case .raw(let patch):
@@ -324,13 +329,66 @@ struct TagLibAudioMetadataPipeline: AudioMetadataPipeline {
         to url: URL,
         expectedVersion: MetadataFileVersion
     ) throws -> AudioMetadataWriteResult {
-        try Self.interpretingWrite {
+        let patch = try Self.metadataPatchForWrite(from: edit)
+        let result = try Self.interpretingWrite {
             try TagLibMetadataManager.applyMetadataPatch(
-                try Self.metadataPatchForWrite(from: edit),
+                patch,
                 to: url,
                 expectedVersion: expectedVersion
             )
         }
+        return Self.addingNumberTextNormalizationWarnings(to: result, patch: patch, edit: edit, url: url)
+    }
+
+    nonisolated private static func addingNumberTextNormalizationWarnings(
+        to result: AudioMetadataWriteResult,
+        patch: MetadataPatch,
+        edit: MetadataEditPayload,
+        url: URL
+    ) -> AudioMetadataWriteResult {
+        guard let numberText = patch.numberText,
+              numberText.trackNumberText != nil || numberText.discNumberText != nil,
+              let readBack = try? TagLibMetadataManager.readMetadataResult(from: url) else {
+            return result
+        }
+
+        var warnings = result.warnings
+        if let requestedTrack = numberText.trackNumberText {
+            let actualTrack = AudioFile.normalizedNumberText(
+                rawText: readBack.trackNumberText,
+                number: readBack.track,
+                total: readBack.trackTotal
+            )
+            if actualTrack != requestedTrack,
+               readBack.track == edit.trackNumber,
+               readBack.trackTotal == edit.trackTotal {
+                let message = String(
+                    localized: "This file format normalized Track Number formatting from “\(requestedTrack)” to “\(actualTrack)” while preserving the numeric values."
+                )
+                if !warnings.contains(message) {
+                    warnings.append(message)
+                }
+            }
+        }
+        if let requestedDisc = numberText.discNumberText {
+            let actualDisc = AudioFile.normalizedNumberText(
+                rawText: readBack.discNumberText,
+                number: readBack.disc,
+                total: readBack.discTotal
+            )
+            if actualDisc != requestedDisc,
+               readBack.disc == edit.discNumber,
+               readBack.discTotal == edit.discTotal {
+                let message = String(
+                    localized: "This file format normalized Disc Number formatting from “\(requestedDisc)” to “\(actualDisc)” while preserving the numeric values."
+                )
+                if !warnings.contains(message) {
+                    warnings.append(message)
+                }
+            }
+        }
+
+        return AudioMetadataWriteResult(warnings: warnings, commitStatus: result.commitStatus)
     }
 
     nonisolated func writeReviewedRawPatch(
@@ -365,14 +423,17 @@ private enum MetadataPipelineSupport {
         var fields: [MetadataFieldKey: MetadataPatchValue]
         var explicitAdvisory: ExplicitAdvisory?
         var artwork: MetadataArtworkPatch
+        var numberText: MetadataNumberTextPatch?
+        var numberTextFields: Set<MetadataFieldKey> = []
         var componentOperations: [MetadataNumberComponentOperation]
 
         /// Exact field identities the deterministic encoder will submit,
-        /// including advisory and artwork when they changed.
+        /// including advisory, artwork, and formatted number-text intents when they changed.
         nonisolated var effectiveFieldKeys: Set<MetadataFieldKey> {
             var keys = Set(fields.keys)
             if explicitAdvisory != nil { keys.insert(.explicitContent) }
             if case .unchanged = artwork {} else { keys.insert(.artwork) }
+            keys.formUnion(numberTextFields)
             return keys
         }
     }
@@ -485,7 +546,38 @@ private enum MetadataPipelineSupport {
             && !componentOperations.contains(where: { $0.field == field }) {
             componentOperations.append(MetadataNumberComponentOperation(field: field, value: nil))
         }
+        let trackSpellingIntent = edit.trackNumberTextSpellingIntent
+        let discSpellingIntent = edit.discNumberTextSpellingIntent
+        var numberTextFields: Set<MetadataFieldKey> = []
+        if let trackSpellingIntent {
+            numberTextFields.formUnion(trackSpellingIntent.fields)
+        }
+        if let discSpellingIntent {
+            numberTextFields.formUnion(discSpellingIntent.fields)
+        }
+        let numberText: MetadataNumberTextPatch? = if trackSpellingIntent != nil || discSpellingIntent != nil {
+            MetadataNumberTextPatch(
+                trackNumberText: trackSpellingIntent?.formattedText,
+                discNumberText: discSpellingIntent?.formattedText
+            )
+        } else {
+            nil
+        }
+
         for operation in componentOperations {
+            // When submitting formatted pair text via `numberText`, omit the
+            // redundant positive integer component for that pair so the package
+            // applies the requested spelling while keeping explicit removals.
+            let coveredByTrackNumberText = trackSpellingIntent != nil
+                && (operation.field == .track || operation.field == .trackTotal)
+                && operation.value != nil
+            let coveredByDiscNumberText = discSpellingIntent != nil
+                && (operation.field == .disc || operation.field == .discTotal)
+                && operation.value != nil
+            if coveredByTrackNumberText || coveredByDiscNumberText {
+                numberTextFields.insert(operation.field)
+                continue
+            }
             fields[operation.field] = operation.value.map { .integer($0) } ?? .remove
         }
 
@@ -518,6 +610,8 @@ private enum MetadataPipelineSupport {
             fields: fields,
             explicitAdvisory: advisory,
             artwork: artwork,
+            numberText: numberText,
+            numberTextFields: numberTextFields,
             componentOperations: componentOperations
         )
     }
@@ -526,7 +620,8 @@ private enum MetadataPipelineSupport {
         MetadataPatch(
             fields: operations.fields,
             explicitAdvisory: operations.explicitAdvisory,
-            artwork: operations.artwork
+            artwork: operations.artwork,
+            numberText: operations.numberText
         )
     }
 

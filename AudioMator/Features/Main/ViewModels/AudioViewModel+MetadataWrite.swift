@@ -357,7 +357,8 @@ extension AudioViewModel {
         }
         guard let write = ReviewedMetadataWriteFactory.semanticWrite(
             edit: edit,
-            comparedTo: sourceFile
+            comparedTo: sourceFile,
+            projector: metadataPipeline
         ) else {
             return plan(.rejected(Self.inspectorSourceUnavailableMessage))
         }
@@ -446,7 +447,7 @@ extension AudioViewModel {
     }
 
     private static var inspectorNoOpWriteMessage: String {
-        String(localized: "No writable metadata changes were produced for this file. To change number formatting such as leading zeros, edit the raw field in the Metadata Editor.")
+        String(localized: "No writable metadata changes were produced for this file.")
     }
 
     func presentBatchMetadataOperationSummary(_ summary: BatchMetadataOperationSummary) {

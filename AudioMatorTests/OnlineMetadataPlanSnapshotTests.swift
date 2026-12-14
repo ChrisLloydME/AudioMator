@@ -702,6 +702,146 @@ nonisolated final class OnlineMetadataPlanSnapshotTests: XCTestCase {
     }
 
     @MainActor
+    func testITunesSingleTrackHandoffPreservesOmittedTrackAndAlbumReviewAllowsManualAssignment() throws {
+        let fileID = UUID()
+        let fingerprint = syntheticFingerprint(path: "/tmp/late-track.flac")
+        let file = AudioFileTestFactory.make(
+            id: fileID,
+            url: URL(fileURLWithPath: fingerprint.normalizedPath),
+            title: "Local Title",
+            artist: "Local Artist",
+            fileFingerprint: fingerprint
+        )
+        let fileInput = makeiTunesInput(id: fileID.uuidString)
+
+        let siblingTrack = iTunesTrackResult(
+            trackID: 1001,
+            collectionID: 2002,
+            artistID: 3003,
+            collectionArtistID: 3003,
+            trackName: "Sibling Track",
+            artistName: "Artist",
+            collectionArtistName: "Artist",
+            collectionName: "Big Box Set",
+            trackNumber: 1,
+            trackCount: 250,
+            discNumber: 1,
+            discCount: 10,
+            durationMilliseconds: 180_000,
+            releaseDate: "2024-01-01",
+            primaryGenreName: "Pop",
+            country: "USA",
+            copyright: "",
+            contentAdvisoryRating: "",
+            kind: "song",
+            wrapperType: "track",
+            trackExplicitness: "",
+            collectionExplicitness: "",
+            trackViewURL: nil,
+            collectionViewURL: nil,
+            artistViewURL: nil
+        )
+        let omittedTargetTrack = iTunesTrackResult(
+            trackID: 1544494392,
+            collectionID: 2002,
+            artistID: 3003,
+            collectionArtistID: 3003,
+            trackName: "Track 220",
+            artistName: "Artist",
+            collectionArtistName: "Artist",
+            collectionName: "Big Box Set",
+            trackNumber: 220,
+            trackCount: 250,
+            discNumber: 9,
+            discCount: 10,
+            durationMilliseconds: 200_000,
+            releaseDate: "2024-01-01",
+            primaryGenreName: "Pop",
+            country: "USA",
+            copyright: "",
+            contentAdvisoryRating: "",
+            kind: "song",
+            wrapperType: "track",
+            trackExplicitness: "",
+            collectionExplicitness: "",
+            trackViewURL: nil,
+            collectionViewURL: nil,
+            artistViewURL: nil
+        )
+        let partialAlbumDetail = iTunesAlbumDetail(
+            album: iTunesAlbumResult(
+                collectionID: 2002,
+                artistID: 3003,
+                collectionArtistID: 3003,
+                collectionName: "Big Box Set",
+                artistName: "Artist",
+                collectionArtistName: "Artist",
+                trackCount: 250,
+                releaseDate: "2024-01-01",
+                primaryGenreName: "Pop",
+                country: "USA",
+                copyright: "",
+                contentAdvisoryRating: "",
+                collectionExplicitness: "",
+                collectionViewURL: nil,
+                artistViewURL: nil,
+                selectionMatchPreview: nil,
+                selectionMatchScore: nil
+            ),
+            tracks: [siblingTrack],
+            selectionMatchPreview: nil
+        )
+
+        // AM-053: Single-track handoff must merge the verified track into detail.tracks.
+        let singleStore = iTunesTaggingWorkbenchStore.makeSingleTrackStore(
+            selectedTrack: omittedTargetTrack,
+            albumDetail: partialAlbumDetail,
+            fileInput: fileInput,
+            loadedFiles: [file]
+        )
+        XCTAssertTrue(singleStore.availableTracks.contains(where: { $0.trackID == omittedTargetTrack.trackID }))
+        XCTAssertEqual(singleStore.assignments.first?.selectedTrackID, omittedTargetTrack.trackID)
+        XCTAssertEqual(singleStore.plan.writeEntries.first?.values[.title], "Track 220")
+        XCTAssertEqual(singleStore.plan.writeEntries.first?.values[.itunesCatalogID], "1544494392")
+
+        // AM-054: Album review button is enabled when tracks exist even with zero auto matches.
+        let zeroMatchPreview = iTunesAlbumMatchPreview(
+            totalSelectedFiles: 1,
+            matchedAssignments: [],
+            unmatchedFiles: [fileInput],
+            unassignedTracks: partialAlbumDetail.tracks,
+            overallScore: 0
+        )
+        XCTAssertTrue(
+            iTunesTaggingWorkbenchStore.canOpenAlbumReviewWorkbench(
+                detail: partialAlbumDetail,
+                preview: zeroMatchPreview
+            )
+        )
+        let emptyTracksDetail = iTunesAlbumDetail(
+            album: partialAlbumDetail.album,
+            tracks: [],
+            selectionMatchPreview: nil
+        )
+        XCTAssertFalse(
+            iTunesTaggingWorkbenchStore.canOpenAlbumReviewWorkbench(
+                detail: emptyTracksDetail,
+                preview: zeroMatchPreview
+            )
+        )
+
+        let manualStore = iTunesTaggingWorkbenchStore(
+            detail: partialAlbumDetail,
+            preview: zeroMatchPreview,
+            loadedFiles: [file]
+        )
+        XCTAssertEqual(manualStore.assignments.count, 1)
+        XCTAssertNil(manualStore.assignments.first?.selectedTrackID)
+        manualStore.updateSelectedTrack(siblingTrack.trackID, for: fileInput.id)
+        XCTAssertEqual(manualStore.plan.writeEntries.first?.values[.title], "Sibling Track")
+    }
+
+    @MainActor
     func testProviderPlansCaptureDisplayedValuesAndFileFingerprint() throws {
         let fixture = try TemporaryFingerprintFixture()
         defer { fixture.remove() }

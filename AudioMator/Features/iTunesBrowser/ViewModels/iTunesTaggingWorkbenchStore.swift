@@ -286,6 +286,61 @@ final class iTunesTaggingWorkbenchStore: ObservableObject, Identifiable {
         }
     }
 
+    /// Builds a single-track tagging workbench while ensuring the already
+    /// verified track remains present in `detail.tracks` even when a partial
+    /// album lookup (such as a `limit=200` response) omitted it.
+    static func makeSingleTrackStore(
+        selectedTrack: iTunesTrackResult,
+        albumDetail detail: iTunesAlbumDetail,
+        fileInput: iTunesFileSearchInput,
+        loadedFiles: [AudioFile]
+    ) -> iTunesTaggingWorkbenchStore {
+        let resolvedTrack = detail.tracks.first(where: { $0.trackID == selectedTrack.trackID }) ?? selectedTrack
+        let resolvedDetail: iTunesAlbumDetail
+        if detail.tracks.contains(where: { $0.trackID == resolvedTrack.trackID }) {
+            resolvedDetail = detail
+        } else {
+            var mergedTracks = detail.tracks
+            mergedTracks.append(resolvedTrack)
+            mergedTracks.sort { lhs, rhs in
+                if lhs.discNumber != rhs.discNumber { return lhs.discNumber < rhs.discNumber }
+                if lhs.trackNumber != rhs.trackNumber { return lhs.trackNumber < rhs.trackNumber }
+                return lhs.trackName < rhs.trackName
+            }
+            resolvedDetail = iTunesAlbumDetail(
+                album: detail.album,
+                tracks: mergedTracks,
+                selectionMatchPreview: detail.selectionMatchPreview
+            )
+        }
+
+        let preview = iTunesAlbumMatchPreview(
+            totalSelectedFiles: 1,
+            matchedAssignments: [
+                iTunesAlbumMatchAssignment(
+                    id: "\(fileInput.id):\(resolvedTrack.trackID)",
+                    file: fileInput,
+                    track: resolvedTrack,
+                    score: 1,
+                    reason: "selected iTunes track"
+                )
+            ],
+            unmatchedFiles: [],
+            unassignedTracks: resolvedDetail.tracks.filter { $0.trackID != resolvedTrack.trackID },
+            overallScore: 1
+        )
+
+        return iTunesTaggingWorkbenchStore(
+            detail: resolvedDetail,
+            preview: preview,
+            loadedFiles: loadedFiles
+        )
+    }
+
+    static func canOpenAlbumReviewWorkbench(detail: iTunesAlbumDetail, preview: iTunesAlbumMatchPreview) -> Bool {
+        preview.totalSelectedFiles > 0 && !detail.tracks.isEmpty
+    }
+
     var availableFields: [iTunesTagWriteField] {
         let selectedTracks = assignments.compactMap { assignment in
             assignment.selectedTrackID.flatMap { tracksByID[$0] }

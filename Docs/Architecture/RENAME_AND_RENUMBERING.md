@@ -159,7 +159,7 @@ Renumbering is serial and uses the same reviewed-write reservation, commit permi
 - Track totals are preflighted and preserved; renumbering never clears a total.
 - The operation writes a typed number component, not a formatting-only text patch and not a full semantic replacement. Disc numbers and their totals are preserved.
 - Ambiguous or invalid legacy number candidates make the package reject the write; renumbering reports the failure and does not pick a candidate.
-- Renumbering never performs private-atom cleanup; typed component patches leave legacy aliases and unrelated keys untouched.
+- Because renumbering submits a typed track-component patch through the reviewed semantic writer, the package follows the [Metadata Mapping Specification](METADATA_MAPPING_SPEC.md#legacy-standalone-number-and-total-aliases) for the edited track group: recognized redundant legacy or private track-number/total aliases (such as ID3 `TXXX:TRACKTOTAL` / `TXXX:TOTALTRACKS` or MP4 `com.apple.iTunes` track-number/total freeform atoms) are retired atomically after native persistence of the resolved track number and total is verified, while the untouched disc group (including any disc aliases) and unrelated keys remain untouched.
 - Containers may normalize number representation. Verification compares numeric component values; a text-only difference is not by itself a failed write. Package warnings are surfaced as returned. An unchanged numeric value performs no write, so padded original raw text is preserved when its numeric value already matches.
 - Unsupported formats are skipped rather than force-written.
 

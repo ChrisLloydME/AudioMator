@@ -371,9 +371,13 @@ extension AudioViewModel {
             break
         }
 
-        // A genuinely unchanged edit produces no write; the executor classifies
-        // the frozen projection as a no-op and reports success without a writer.
+        // If the draft is dirty but projects to no writable metadata operations
+        // (for example a padding-only number text edit), reject instead of
+        // reporting a false save success.
         if write.isNoOp {
+            if edit.hasUnsavedChanges(comparedTo: sourceFile) {
+                return plan(.rejected(Self.inspectorNoOpWriteMessage))
+            }
             return plan(.strict(write))
         }
 
@@ -439,6 +443,10 @@ extension AudioViewModel {
 
     private static var inspectorRecoveryRequiredMessage: String {
         String(localized: "The file couldn’t be checked after it moved. Before editing, choose Reload from Disk from the file’s context menu.")
+    }
+
+    private static var inspectorNoOpWriteMessage: String {
+        String(localized: "No writable metadata changes were produced for this file. To change number formatting such as leading zeros, edit the raw field in the Metadata Editor.")
     }
 
     func presentBatchMetadataOperationSummary(_ summary: BatchMetadataOperationSummary) {

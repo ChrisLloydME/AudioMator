@@ -165,4 +165,64 @@ nonisolated final class InspectorDirtyStateTests: XCTestCase {
         XCTAssertFalse(vm.hasUnsavedInspectorChanges)
     }
 
+    @MainActor
+    func testClearingMalformedZeroValuedNumberComponentPopulatesExplicitComponentRemovals() throws {
+        let file = AudioFileTestFactory.make(
+            url: URL(fileURLWithPath: "/tmp/malformed.mp3"),
+            track: 0,
+            trackTotal: 12,
+            disc: 0,
+            discTotal: 0,
+            trackNumberText: "A1/12",
+            discNumberText: "B2/xyz"
+        )
+        var edit = SingleFileEditModel(from: file)
+        edit.setTrackNumberFieldText("")
+        let trackPayload = MetadataEditPayload(edit, comparedTo: file)
+        XCTAssertEqual(trackPayload.explicitComponentRemovals, [.track])
+        XCTAssertEqual(trackPayload.requestedFields, [.track])
+        let trackProjection = try TagLibAudioMetadataPipeline().projectMetadataWrite(
+            .semantic(trackPayload),
+            fileExtension: "mp3"
+        )
+        XCTAssertTrue(trackProjection.isExecutable)
+        XCTAssertFalse(trackProjection.isNoOp)
+
+        edit.setDiscNumberFieldText("")
+        edit.setDiscTotalFieldText("")
+        let bothPayload = MetadataEditPayload(edit, comparedTo: file)
+        XCTAssertEqual(bothPayload.explicitComponentRemovals, [.track, .disc, .discTotal])
+        XCTAssertEqual(bothPayload.requestedFields, [.track, .disc, .discTotal])
+    }
+
+    @MainActor
+    func testNoOpPaddingOnlyInspectorSaveRejectsInsteadOfReportingFakeSuccess() async throws {
+        let bundle = Bundle(for: Self.self)
+        let source = try XCTUnwrap(
+            bundle.url(forResource: "testAudioFile", withExtension: "mp3", subdirectory: "Fixtures/Audio")
+                ?? bundle.url(forResource: "testAudioFile", withExtension: "mp3")
+        )
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AudioMatorNoOpSave-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("padding-only.mp3")
+        try FileManager.default.copyItem(at: source, to: url)
+        _ = try TagLibMetadataManager.applyRawMetadataPatch(
+            RawMetadataPatch(valuesToSet: ["TRACKNUMBER": ["7/12"]]),
+            to: url
+        )
+
+        let pipeline = TagLibAudioMetadataPipeline()
+        let file = try await pipeline.loadAudioFile(at: url, id: UUID())
+        let vm = model([file])
+        vm.edit?.setTrackNumberFieldText("07")
+        XCTAssertTrue(vm.hasUnsavedInspectorChanges)
+
+        vm.saveInspectorEdits()
+
+        XCTAssertEqual(vm.metadataWriteHUD?.style, .failure)
+        XCTAssertNotEqual(vm.metadataWriteHUD?.title, "Changes Saved")
+        XCTAssertTrue(vm.hasUnsavedInspectorChanges, "Unsaved draft must remain intact when no writable change was produced")
+    }
 }

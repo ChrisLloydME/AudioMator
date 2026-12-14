@@ -34,6 +34,11 @@ nonisolated extension MetadataEditPayload {
         )
         changedFields.formUnion(containerFields.keys)
 
+        let explicitComponentRemovals = Self.explicitComponentRemovals(
+            from: edit,
+            comparedTo: baseline
+        )
+
         self.init(
             edit,
             changedFields: changedFields,
@@ -47,7 +52,8 @@ nonisolated extension MetadataEditPayload {
             trackNumberTextChanged: edit.trackNumberText != baseline.trackNumberText ||
                 edit.track != baseline.track || edit.trackTotal != baseline.trackTotal,
             discNumberTextChanged: edit.discNumberText != baseline.discNumberText ||
-                edit.disc != baseline.disc || edit.discTotal != baseline.discTotal
+                edit.disc != baseline.disc || edit.discTotal != baseline.discTotal,
+            explicitComponentRemovals: explicitComponentRemovals
         )
     }
 
@@ -61,7 +67,8 @@ nonisolated extension MetadataEditPayload {
         originalDiscTotal: Int?,
         contentAdvisoryChanged: Bool,
         trackNumberTextChanged: Bool,
-        discNumberTextChanged: Bool
+        discNumberTextChanged: Bool,
+        explicitComponentRemovals: Set<MetadataFieldKey> = []
     ) {
         self.title = edit.title
         self.artist = edit.artist
@@ -122,6 +129,38 @@ nonisolated extension MetadataEditPayload {
         self.contentAdvisoryChanged = contentAdvisoryChanged
         self.trackNumberTextChanged = trackNumberTextChanged
         self.discNumberTextChanged = discNumberTextChanged
+        self.explicitComponentRemovals = explicitComponentRemovals
+    }
+
+    private static func explicitComponentRemovals(
+        from edit: SingleFileEditModel,
+        comparedTo baseline: SingleFileEditModel
+    ) -> Set<MetadataFieldKey> {
+        var removals: Set<MetadataFieldKey> = []
+
+        let baselineTrack = AudioTagNumberText.components(from: baseline.trackNumberText)
+        let editTrack = AudioTagNumberText.components(from: edit.trackNumberText)
+        if baseline.track == 0, edit.track == 0,
+           !baselineTrack.number.isEmpty, editTrack.number.isEmpty {
+            removals.insert(.track)
+        }
+        if baseline.trackTotal == 0, edit.trackTotal == 0,
+           !(baselineTrack.total?.isEmpty ?? true), editTrack.total?.isEmpty ?? true {
+            removals.insert(.trackTotal)
+        }
+
+        let baselineDisc = AudioTagNumberText.components(from: baseline.discNumberText)
+        let editDisc = AudioTagNumberText.components(from: edit.discNumberText)
+        if baseline.disc == 0, edit.disc == 0,
+           !baselineDisc.number.isEmpty, editDisc.number.isEmpty {
+            removals.insert(.disc)
+        }
+        if baseline.discTotal == 0, edit.discTotal == 0,
+           !(baselineDisc.total?.isEmpty ?? true), editDisc.total?.isEmpty ?? true {
+            removals.insert(.discTotal)
+        }
+
+        return removals
     }
 
     /// Builds typed patch values only for container fields whose value text

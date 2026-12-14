@@ -9,7 +9,6 @@ import Combine
 final class OnlineMetadataActivationStore: ObservableObject {
     enum Action {
         case showProviderPicker
-        case findInMusicBrainz(MusicBrainzSearchSeed)
     }
 
     struct Intent: Identifiable {

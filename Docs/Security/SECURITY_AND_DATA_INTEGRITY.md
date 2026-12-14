@@ -80,7 +80,7 @@ The raw metadata dump intentionally contains the full file path and tag values. 
 
 ## Network Activity
 
-All app requests are HTTP GETs. There is no upload path, multipart body, or request authentication. Opening the Online Metadata window or choosing a provider only prepares local query fields; provider clients are invoked only by an explicit provider Search/Return action, LRCLIB Auto Apply, or the explicit Find in MusicBrainz command. No full file path or audio bytes are sent.
+All app requests are HTTP GETs. There is no upload path, multipart body, or request authentication. Opening the Online Metadata window or choosing a provider only prepares local query fields; provider clients are invoked only by an explicit provider Search/Return action or LRCLIB Auto Apply. No full file path or audio bytes are sent.
 
 | Service | Hosts contacted by the app | Data sent |
 | --- | --- | --- |

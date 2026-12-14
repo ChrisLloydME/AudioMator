@@ -13,7 +13,6 @@ struct MiddleListTable: NSViewRepresentable {
     let onRevealSelectedFilesInFinder: () -> Void
     let onCopySelectedFilePaths: () -> Void
     let onCopySelectedFileNames: () -> Void
-    let onFindSelectedFileInMusicBrainz: () -> Void
     let onRequestCreateMuseAmpIDs: () -> Void
     let onRequestEraseAllTags: () -> Void
     let onReloadSelectedFiles: () -> Void
@@ -279,8 +278,6 @@ extension MiddleListTable {
                     item.isEnabled = hasSelection
                 case #selector(copySelectedFileNamesAction):
                     item.isEnabled = hasSelection
-                case #selector(findSelectedFilesInMusicBrainzAction):
-                    item.isEnabled = hasSelection
                 case #selector(requestCreateMuseAmpIDsAction):
                     item.isEnabled = hasSelection && parent.isMuseAmpIDCreationEnabled
                 case #selector(requestEraseAllTagsAction):
@@ -311,11 +308,6 @@ extension MiddleListTable {
         @objc
         private func copySelectedFileNamesAction() {
             parent.onCopySelectedFileNames()
-        }
-
-        @objc
-        private func findSelectedFilesInMusicBrainzAction() {
-            parent.onFindSelectedFileInMusicBrainz()
         }
 
         @objc

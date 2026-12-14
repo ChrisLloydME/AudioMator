@@ -120,7 +120,7 @@ AudioMator release tags use the form `V<version>B<build>`, for example `V3.0.3B3
 
 ## Network Activity
 
-Network requests occur only for features you explicitly invoke or opt into. Opening the Online Metadata window or choosing a source only seeds local query fields and shows the provider picker; MusicBrainz, iTunes, and LRCLIB each start requests only from their own explicit Search/Return action, LRCLIB Auto Apply, or the explicit Find in MusicBrainz command. Sparkle automatic update checks and automatic update downloads are disabled by default and run in the background only if you enable them during the Welcome screen or in **Settings → General → Updates**. All requests are HTTP GETs with no request body, authentication header, or credential; no audio file bytes or full file paths are uploaded.
+Network requests occur only for features you explicitly invoke or opt into. Opening the Online Metadata window or choosing a source only seeds local query fields and shows the provider picker; MusicBrainz, iTunes, and LRCLIB each start requests only from their own explicit Search/Return action or LRCLIB Auto Apply. Sparkle automatic update checks and automatic update downloads are disabled by default and run in the background only if you enable them during the Welcome screen or in **Settings → General → Updates**. All requests are HTTP GETs with no request body, authentication header, or credential; no audio file bytes or full file paths are uploaded.
 
 ### MusicBrainz
 
@@ -168,7 +168,7 @@ MusicBrainz release/recording pages and Apple-provided track/collection pages ca
 - Embedded artwork from your files as part of routine reading/writing.
 - Telemetry, analytics, or crash reports.
 - Credentials or API tokens (the app stores none).
-- Automatic background metadata queries. Opening Online Metadata, choosing a source tile, returning to Sources, or reopening the window does not start a provider request; an explicit Search/Return, Auto Apply, or Find in MusicBrainz action is required. Automatic software update checks are also disabled by default unless you turn them on during the Welcome screen or in **Settings → General → Updates**.
+- Automatic background metadata queries. Opening Online Metadata, choosing a source tile, returning to Sources, or reopening the window does not start a provider request; an explicit Search/Return or LRCLIB Auto Apply action is required. Automatic software update checks are also disabled by default unless you turn them on during the Welcome screen or in **Settings → General → Updates**.
 
 ## Update Checks
 

@@ -176,7 +176,6 @@ struct ContentView: View {
             onOpenOnlineMetadataBrowser: openOnlineMetadataBrowser,
             onOpenMetadataFilenameTool: openMetadataFilenameTool,
             onOpenMetadataEditor: openMetadataEditor,
-            onFindSelectedFileInMusicBrainz: findSelectedFileInMusicBrainz,
             onOpenTrackRenumber: openTrackRenumberSheet
         )
     }
@@ -193,15 +192,6 @@ struct ContentView: View {
         // Seeds local provider state and presents the source picker. No provider client is
         // invoked until the user performs an explicit provider action.
         onlineMetadataRouter.openGeneric(
-            selectedFiles: selectedFilesSnapshot(),
-            openWindow: { openWindow(id: OnlineMetadataBrowserView.windowID) }
-        )
-    }
-
-    private func findSelectedFileInMusicBrainz() {
-        // Explicit MusicBrainz activation: the captured query is published as a consume-once
-        // intent and submitted once by the window session.
-        onlineMetadataRouter.findInMusicBrainz(
             selectedFiles: selectedFilesSnapshot(),
             openWindow: { openWindow(id: OnlineMetadataBrowserView.windowID) }
         )

@@ -193,7 +193,7 @@ nonisolated final class MainMetadataFlowPerformanceTests: XCTestCase {
             customOrder: .constant([]), middleListSort: .constant(nil),
             onOpenSelectedFiles: {}, onRevealSelectedFilesInFinder: {},
             onCopySelectedFilePaths: {}, onCopySelectedFileNames: {},
-            onFindSelectedFileInMusicBrainz: {}, onRequestCreateMuseAmpIDs: {}, onRequestEraseAllTags: {},
+            onRequestCreateMuseAmpIDs: {}, onRequestEraseAllTags: {},
             onReloadSelectedFiles: {}, isFileReloadEnabled: true,
             isMuseAmpSupportEnabled: false, isMuseAmpIDCreationEnabled: true
         )

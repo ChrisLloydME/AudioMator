@@ -10,7 +10,6 @@ struct ContentPane: View {
     let onOpenOnlineMetadataBrowser: () -> Void
     let onOpenMetadataFilenameTool: ([AudioFile.ID]) -> Void
     let onOpenMetadataEditor: ([AudioFile.ID]) -> Void
-    let onFindSelectedFileInMusicBrainz: () -> Void
     let onOpenTrackRenumber: () -> Void
 
     @AppStorage(museAmpSupportEnabledDefaultsKey) private var isMuseAmpSupportEnabled: Bool = false
@@ -245,7 +244,6 @@ struct ContentPane: View {
                     onRevealSelectedFilesInFinder: revealSelectedFilesInFinder,
                     onCopySelectedFilePaths: copySelectedFilePaths,
                     onCopySelectedFileNames: copySelectedFileNames,
-                    onFindSelectedFileInMusicBrainz: onFindSelectedFileInMusicBrainz,
                     onRequestCreateMuseAmpIDs: {
                         let capture = viewModel.captureConfirmedSelectionAction()
                         guard !capture.isEmpty else { return }

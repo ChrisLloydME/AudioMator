@@ -40,11 +40,11 @@ The generic **Online Metadata** command seeds local query state and presents the
 
 Network requests begin only from provider-specific user actions:
 
-- MusicBrainz: the Search button or Return submission in the MusicBrainz form; the explicit **Find in MusicBrainz** command from the file list, which activates MusicBrainz in a new or reused window and submits the captured query exactly once.
+- MusicBrainz: the Search button or Return submission in the MusicBrainz form.
 - iTunes: the Search button or Return submission in the iTunes form; detail loads follow explicit result navigation; artwork previews follow the explicit artwork lookup.
 - LRCLIB: the Search button, Return submission, or **Auto Apply Best Matches**.
 
-The main window hands the explicit Find action to the singleton window through a consume-once presentation intent (`OnlineMetadataActivationStore`). The window session (`OnlineMetadataBrowserSessionModel`) consumes that intent exactly once and is the only place that applies the captured MusicBrainz seed and submits the search; presentation, `onAppear`, and source selection cannot both resend it. A replacement activation follows the same session-end ownership as AM-08: MusicBrainz search cancellation and LRCLIB's store-owned session invalidation happen before the new local seed is applied.
+The main window hands the **Online Metadata** command to the singleton window through a consume-once presentation intent (`OnlineMetadataActivationStore`) that presents or returns to the provider picker (`OnlineMetadataBrowserSessionModel`) without invoking any provider client. A replacement **Online Metadata** command follows the same session-end ownership as AM-08: MusicBrainz search cancellation and LRCLIB's store-owned session invalidation happen before the new local seed is applied.
 
 ## MusicBrainz
 
@@ -246,7 +246,7 @@ App-hosted tests use injected clients and `URLProtocol` fakes. They assert:
 - MusicBrainz invalid-200-then-valid recovery for every request shape (invalid JSON and wrong-schema valid JSON), no cached entry on HTTP failure/timeout/transport cancellation, one shared fetch for coalesced waiters including one cancelled, and field-level alternate integer/numeric-string/default and finite-Double cases,
 - iTunes publication and remote-detail caching scoped by storefront and language, with album and track entry paths using the submitted catalog settings, stale completions suppressed, and per-selection previews resolved from the captured selection,
 - iTunes artwork storefront selection on `/search` and `/lookup` without language query items, cancelling delayed searches, suppressing stale-storefront completions, remembering the chosen storefront across retries and subsequent sessions, blocking storefront switches during active downloads, and preserving captured destination-draft authority and transfer faults,
-- consume-once provider activation with fake clients: generic entry, tile selection, back/reappearance, empty selection and LRCLIB Previous/Next make zero provider calls; explicit Find in MusicBrainz submits exactly once in a new and a reused window; iTunes/LRCLIB actions never contact MusicBrainz; LRCLIB request query values are derived from synthetic paths and tagged input; disclosure strings are asserted independently,
+- consume-once provider activation with fake clients: generic Online Metadata entry, tile selection, retargeting an open window back to the picker, back/reappearance, empty selection and LRCLIB Previous/Next make zero provider calls; a replacement Online Metadata command cancels an active MusicBrainz search and reseeds locally without auto-searching; explicit Search inside MusicBrainz submits once; iTunes/LRCLIB actions never contact MusicBrainz; LRCLIB request query values are derived from synthetic paths and tagged input; disclosure strings are asserted independently,
 - cancellation/restart races,
 - `SparkleUpdateControllerTests` checks `SUFeedURL`/`SUPublicEDKey` validation rules, confirms the XCTest host keeps the updater and automatic updates disabled, and verifies automatic check/download state propagation and gating against a fake updater driver; `NetworkServiceDisclosureTests` checks the release-notes and software-update disclosure entries,
 - bounded fan-out and off-main presentation,

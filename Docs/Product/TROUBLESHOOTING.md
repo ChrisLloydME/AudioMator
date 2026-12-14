@@ -125,7 +125,7 @@ MusicBrainz requests are spaced at one per 1.1 seconds. The client retries HTTP 
 
 ### The Online Metadata window opened but no search ran
 
-Opening Online Metadata, choosing a source tile, returning to Sources, reopening the window, and LRCLIB Previous/Next deliberately prepare local fields without contacting a provider. Press the provider's **Search** button (or Return) to run the query, use **Find in MusicBrainz** from the file list for that explicit lookup, or use **Auto Apply Best Matches** in LRCLIB. Results remain cached per row while navigating, so returning to a row does not send another request unless you press Search.
+Opening Online Metadata, choosing a source tile, returning to Sources, reopening the window, and LRCLIB Previous/Next deliberately prepare local fields without contacting a provider. Press the provider's **Search** button (or Return) to run the query, or use **Auto Apply Best Matches** in LRCLIB. Results remain cached per row while navigating, so returning to a row does not send another request unless you press Search.
 
 ### A provider response is rejected as malformed
 

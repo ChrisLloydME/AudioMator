@@ -176,8 +176,8 @@ nonisolated enum MusicBrainzProviderLuceneQueryBuilder {
         let trackTotalClauses = trackTotalClauses(query.trackTotal)
         let durationClauses = durationClauses(query.quantizedDuration)
 
-        if let trackIDClause = validMBIDClause(name: "tid", value: query.trackID) {
-            queries.append(trackIDClause)
+        if let recordingIDClause = validMBIDClause(name: "rid", value: query.trackID) {
+            queries.append(recordingIDClause)
         }
 
         if !query.isrc.isEmpty {

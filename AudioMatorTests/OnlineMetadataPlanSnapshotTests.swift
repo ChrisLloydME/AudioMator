@@ -258,12 +258,12 @@ nonisolated final class OnlineMetadataPlanSnapshotTests: XCTestCase {
             fileFingerprint: fingerprint
         )
         let input = makeMusicBrainzInput(id: fileID.uuidString)
-        let release = makeMusicBrainzRelease()
+        let release = makeMusicBrainzRelease(trackID: "release-track-id", recordingID: "recording-id")
         let preview = try XCTUnwrap(
             MusicBrainzTaggingPreviewBuilder.makeSingleTrackPreview(
                 file: input,
                 release: release,
-                recordingID: "track-id"
+                recordingID: "recording-id"
             )
         )
         let store = MusicBrainzTaggingWorkbenchStore(
@@ -278,8 +278,96 @@ nonisolated final class OnlineMetadataPlanSnapshotTests: XCTestCase {
         XCTAssertEqual(entry.fileID, fileID)
         XCTAssertEqual(entry.values[.title], "Remote")
         XCTAssertEqual(entry.values[.trackNumber], "1")
-        XCTAssertEqual(entry.values[.musicBrainzTrackID], "track-id")
+        XCTAssertEqual(entry.values[.musicBrainzTrackID], "recording-id")
         XCTAssertEqual(entry.expectedFileFingerprint, fingerprint)
+    }
+
+    @MainActor
+    func testMusicBrainzWorkbenchWritesRecordingUUIDToNativeTagsAcrossFLACM4AAndMP3() async throws {
+        let recordingUUID = "22222222-2222-4222-8222-222222222222"
+        let releaseTrackUUID = "33333333-3333-4333-8333-333333333333"
+        let releaseUUID = "11111111-1111-4111-8111-111111111111"
+        let bundle = Bundle(for: Self.self)
+        let pipeline = TagLibAudioMetadataPipeline()
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AudioMatorMBTrackID-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
+
+        for ext in ["flac", "m4a", "mp3"] {
+            let source = try XCTUnwrap(
+                bundle.url(forResource: "testAudioFile", withExtension: ext, subdirectory: "Fixtures/Audio")
+                    ?? bundle.url(forResource: "testAudioFile", withExtension: ext)
+            )
+            let url = directory.appendingPathComponent("sample.\(ext)")
+            try FileManager.default.copyItem(at: source, to: url)
+
+            let file = try await pipeline.loadAudioFile(at: url, id: UUID())
+            let input = makeMusicBrainzInput(id: file.id.uuidString)
+            let release = makeMusicBrainzRelease(
+                id: releaseUUID,
+                trackID: releaseTrackUUID,
+                trackNumber: "1",
+                recordingID: recordingUUID
+            )
+            let preview = try XCTUnwrap(
+                MusicBrainzTaggingPreviewBuilder.makeSingleTrackPreview(
+                    file: input,
+                    release: release,
+                    recordingID: recordingUUID
+                )
+            )
+            let store = MusicBrainzTaggingWorkbenchStore(
+                release: release,
+                preview: preview,
+                loadedFiles: [file],
+                browserStore: MusicBrainzBrowserStore()
+            )
+
+            let entry = try XCTUnwrap(store.plan.writeEntries.first)
+            XCTAssertEqual(entry.values[.musicBrainzTrackID], recordingUUID, "Expected recording UUID for .\(ext)")
+
+            let write = try XCTUnwrap(entry.reviewedWrite)
+            guard case .semantic(let payload) = write.intent else {
+                return XCTFail("Expected semantic write payload for .\(ext)")
+            }
+            _ = try pipeline.writeMetadata(payload, to: url, expectedVersion: file.metadataFileVersion)
+
+            let reloaded = try await pipeline.loadAudioFile(at: url, id: file.id)
+            XCTAssertEqual(reloaded.musicBrainzTrackID, recordingUUID, "Reloaded recording UUID mismatch for .\(ext)")
+
+            let rawFileData = try Data(contentsOf: url)
+            XCTAssertFalse(
+                rawFileData.range(of: Data(releaseTrackUUID.utf8)) != nil,
+                "Release track UUID must not appear in written .\(ext) bytes"
+            )
+
+            let snapshot = try TagLibMetadataManager.readSnapshot(from: url, includingAudioContent: false)
+            switch ext {
+            case "flac":
+                let prop = snapshot.raw.properties.first { $0.key.uppercased() == "MUSICBRAINZ_TRACKID" }
+                XCTAssertEqual(prop?.values.isEmpty == false ? prop?.values : prop.map { [$0.value] }, [recordingUUID])
+                XCTAssertTrue(rawFileData.range(of: Data("MUSICBRAINZ_TRACKID=\(recordingUUID)".utf8)) != nil)
+            case "m4a":
+                let atom = snapshot.structured.mp4Atoms.first {
+                    $0.key.caseInsensitiveCompare("----:com.apple.iTunes:MusicBrainz Track Id") == .orderedSame
+                }
+                XCTAssertEqual(atom?.values, [recordingUUID])
+                XCTAssertTrue(rawFileData.range(of: Data(recordingUUID.utf8)) != nil)
+            case "mp3":
+                let ufid = snapshot.structured.id3v2Frames.first {
+                    $0.frameID == "UFID" && $0.owner == "http://musicbrainz.org"
+                }
+                XCTAssertNotNil(ufid)
+                let expectedUFIDPayload = Data("http://musicbrainz.org".utf8) + Data([0]) + Data(recordingUUID.utf8)
+                XCTAssertTrue(
+                    rawFileData.range(of: expectedUFIDPayload) != nil,
+                    "Expected ID3v2 UFID payload for http://musicbrainz.org with recording UUID"
+                )
+            default:
+                break
+            }
+        }
     }
 
     @MainActor

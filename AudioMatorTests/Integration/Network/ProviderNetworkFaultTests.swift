@@ -43,6 +43,76 @@ nonisolated final class ProviderNetworkFaultTests: XCTestCase {
     }
 
     @MainActor
+    func testMusicBrainzFileSearchSendsRecordingIDClauseInOutboundURL() async throws {
+        let recordingUUID = "22222222-2222-4222-8222-222222222222"
+        let escapedUUID = "22222222\\-2222\\-4222\\-8222\\-222222222222"
+        var capturedURLs: [URL] = []
+        let payload = """
+        {
+          "count": 1,
+          "recordings": [
+            {
+              "id": "\(recordingUUID)",
+              "title": "Matched By Recording ID",
+              "artist-credit": [{"name": "Artist"}]
+            }
+          ]
+        }
+        """
+
+        ProviderFaultURLProtocol.requestHandler = { request in
+            if let url = request.url {
+                capturedURLs.append(url)
+            }
+            let queryValue = request.url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "query" })?.value } ?? ""
+            let body = queryValue.contains("rid:\"\(escapedUUID)\"") ? Data(payload.utf8) : Data(#"{"count":0,"recordings":[]}"#.utf8)
+            let response = HTTPURLResponse(
+                url: request.url!,
+                statusCode: 200,
+                httpVersion: nil,
+                headerFields: ["Content-Type": "application/json"]
+            )!
+            return (response, body)
+        }
+
+        let client = MusicBrainzClient(
+            session: makeSession(),
+            rateLimiter: MusicBrainzRateLimiter(minimumIntervalNanoseconds: 0),
+            retryPolicy: .disabled
+        )
+        let query = MusicBrainzSearchQuery(
+            mode: .file,
+            musicBrainzTrackID: recordingUUID,
+            fileInputs: [
+                MusicBrainzFileSearchInput(
+                    id: "file-1",
+                    displayTitle: "Unknown",
+                    title: "",
+                    artist: "",
+                    albumArtist: "",
+                    album: "",
+                    trackNumber: "",
+                    musicBrainzTrackID: recordingUUID
+                )
+            ]
+        )
+
+        let results = try await client.search(matching: query, limit: 5)
+        guard case .recordings(let recordings) = results else {
+            return XCTFail("Expected recording results, got \(results)")
+        }
+        XCTAssertEqual(recordings.map(\.id), [recordingUUID])
+        let requestQuery = try XCTUnwrap(
+            capturedURLs.first.flatMap {
+                URLComponents(url: $0, resolvingAgainstBaseURL: false)?
+                    .queryItems?.first(where: { $0.name == "query" })?.value
+            }
+        )
+        XCTAssertTrue(requestQuery.contains("rid:\"\(escapedUUID)\""), "Expected rid clause, got \(requestQuery)")
+        XCTAssertFalse(requestQuery.contains("tid:"), "Unexpected tid clause in \(requestQuery)")
+    }
+
+    @MainActor
     func testITunesMapsHTTPAndInvalidPayloadFailures() async throws {
         ProviderFaultURLProtocol.requestHandler = response(statusCode: 429, data: Data())
         let client = iTunesClient(session: makeSession())

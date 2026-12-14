@@ -1013,7 +1013,7 @@ final class MusicBrainzTaggingWorkbenchStore: ObservableObject, Identifiable {
         case .musicBrainzAlbumID:
             return release.id
         case .musicBrainzTrackID:
-            return selectedTrack.id
+            return selectedTrack.recordingID
         case .musicBrainzReleaseGroupID:
             return release.releaseGroupID
         case .language:

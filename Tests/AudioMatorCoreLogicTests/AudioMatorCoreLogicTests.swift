@@ -1142,6 +1142,19 @@ final class AudioMatorCoreLogicTests: XCTestCase {
         XCTAssertLessThanOrEqual(queries.count, 6)
     }
 
+    func testMusicBrainzProviderLuceneFileStrongQueriesUseRecordingID() {
+        let recordingUUID = "22222222-2222-4222-8222-222222222222"
+        let escapedUUID = "22222222\\-2222\\-4222\\-8222\\-222222222222"
+        let query = MusicBrainzProviderSearchQuery(
+            mode: .file,
+            trackID: recordingUUID
+        )
+
+        let queries = MusicBrainzProviderLuceneQueryBuilder.fileStrongSearchQueries(from: query)
+        XCTAssertEqual(queries, ["rid:\"\(escapedUUID)\""])
+        XCTAssertFalse(queries.contains { $0.contains("tid:") })
+    }
+
     func testAudioFormatSupportCoreNormalizesWritableAndArtworkExtensions() {
         let snapshot = AudioFormatSupportCore.snapshot(
             readableExtensions: ["MP3", "Flac", "MP3"],

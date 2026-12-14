@@ -148,4 +148,18 @@ nonisolated final class MusicBrainzLuceneQueryBuilderTests: XCTestCase {
             }
         )
     }
+
+    @MainActor
+    func testFileStrongSearchQueriesUseRecordingIDFieldInsteadOfReleaseTrackID() {
+        let recordingUUID = "22222222-2222-4222-8222-222222222222"
+        let escapedUUID = "22222222\\-2222\\-4222\\-8222\\-222222222222"
+        let query = MusicBrainzSearchQuery(
+            mode: .file,
+            musicBrainzTrackID: recordingUUID
+        )
+
+        let strongQueries = MusicBrainzLuceneQueryBuilder.fileStrongSearchQueries(from: query)
+        XCTAssertEqual(strongQueries, ["rid:\"\(escapedUUID)\""])
+        XCTAssertFalse(strongQueries.contains { $0.contains("tid:") })
+    }
 }

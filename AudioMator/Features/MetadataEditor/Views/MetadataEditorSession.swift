@@ -106,6 +106,7 @@ struct MetadataEditorApplyRequest {
     let submittedPropertyMaps: [AudioFile.ID: RawMetadataValueMap]
     /// Exact per-file/key before/after arrays captured from the same maps.
     let pendingChanges: [RawFieldValueChange]
+    private let pendingChangesByTargetID: [AudioFile.ID: [RawFieldValueChange]]
     /// Draft generation at capture. A later mutation means a newer edit exists.
     let draftGeneration: UInt64
 
@@ -126,6 +127,7 @@ struct MetadataEditorApplyRequest {
         self.submittedOriginalPropertyMaps = submittedOriginalPropertyMaps
         self.submittedPropertyMaps = submittedPropertyMaps
         self.pendingChanges = pendingChanges
+        self.pendingChangesByTargetID = Dictionary(grouping: pendingChanges, by: \.targetID)
         self.draftGeneration = draftGeneration
     }
 
@@ -137,7 +139,7 @@ struct MetadataEditorApplyRequest {
     }
 
     func changes(for targetID: AudioFile.ID) -> [RawFieldValueChange] {
-        pendingChanges.filter { $0.targetID == targetID }
+        pendingChangesByTargetID[targetID] ?? []
     }
 }
 

@@ -162,6 +162,7 @@ final class MetadataEditorStore: ObservableObject {
     private var currentApplyID: MetadataEditorApplyID?
     private var currentApplyRequest: MetadataEditorApplyRequest?
     private var currentApplyTask: Task<Void, Never>?
+    private var currentLoadTask: Task<Void, Never>?
     private var drainingApply: DrainingApply?
     private var isWindowPresented = false
     /// Stale completions from a superseded presentation are counted rather than
@@ -272,6 +273,8 @@ final class MetadataEditorStore: ObservableObject {
         targetFiles: [AudioFile],
         presentationID: MetadataEditorPresentationID
     ) {
+        currentLoadTask?.cancel()
+        currentLoadTask = nil
         let capturedTargets = targetFiles.map(MetadataEditorTarget.init(file:))
         loadGeneration &+= 1
         draftGeneration &+= 1
@@ -290,13 +293,17 @@ final class MetadataEditorStore: ObservableObject {
         sessionState = .loading(presentationID: presentationID, loadGeneration: loadGeneration)
         let metadataPipeline = self.metadataPipeline
 
-        Task.detached(priority: .userInitiated) { [capturedTargets, loadContext, metadataPipeline] in
+        currentLoadTask = Task.detached(priority: .userInitiated) { [weak self, capturedTargets, loadContext, metadataPipeline] in
             let loadedState = Self.loadState(for: capturedTargets, metadataPipeline: metadataPipeline)
+            guard !Task.isCancelled else { return }
 
-            await MainActor.run {
-                guard self.currentPresentationID == loadContext.presentationID,
+            await MainActor.run { [weak self] in
+                guard let self,
+                      !Task.isCancelled,
+                      self.currentPresentationID == loadContext.presentationID,
                       case .loading(_, let activeGeneration) = self.sessionState,
                       activeGeneration == loadContext.loadGeneration else { return }
+                self.currentLoadTask = nil
                 self.targets = loadedState.targets
                 self.originalPropertyMaps = loadedState.propertyMaps
                 self.draftPropertyMaps = loadedState.propertyMaps
@@ -358,7 +365,9 @@ final class MetadataEditorStore: ObservableObject {
     }
 
     private func endPresentedSession() {
-        // Invalidate any detached load or late completion for this presentation.
+        // Cancel and invalidate any detached load or late completion for this presentation.
+        currentLoadTask?.cancel()
+        currentLoadTask = nil
         loadGeneration &+= 1
         draftGeneration &+= 1
         sessionState = .idle
@@ -576,16 +585,27 @@ final class MetadataEditorStore: ObservableObject {
         submittedDraftPropertyMaps: [AudioFile.ID: RawMetadataValueMap],
         refreshedTargetsByID: [AudioFile.ID: MetadataEditorTarget]
     ) {
+        guard !succeededTargetIDs.isEmpty else { return }
+
         var capturedByID: [AudioFile.ID: MetadataEditorTarget] = [:]
+        capturedByID.reserveCapacity(capturedTargets.count)
         for target in capturedTargets where capturedByID[target.id] == nil {
             capturedByID[target.id] = target
         }
 
+        var retainedTargets: [MetadataEditorTarget] = []
+        retainedTargets.reserveCapacity(targets.count)
         var removedAny = false
-        for targetID in succeededTargetIDs {
-            guard let capturedTarget = capturedByID[targetID],
-                  let index = targets.firstIndex(where: { $0.id == targetID }),
-                  targets[index] == capturedTarget else { continue }
+
+        for target in targets {
+            let targetID = target.id
+            guard succeededTargetIDs.contains(targetID),
+                  let capturedTarget = capturedByID[targetID],
+                  target == capturedTarget else {
+                retainedTargets.append(target)
+                continue
+            }
+
             if let submittedMap = submittedDraftPropertyMaps[targetID],
                let liveDraft = draftPropertyMaps[targetID],
                liveDraft != submittedMap {
@@ -595,7 +615,7 @@ final class MetadataEditorStore: ObservableObject {
                 // follow-up Apply passes baseline/revision verification.
                 if let refreshedTarget = refreshedTargetsByID[targetID],
                    let refreshedBaseline = refreshedTarget.metadataConflictBaseline?.editorValues {
-                    targets[index] = refreshedTarget
+                    retainedTargets.append(refreshedTarget)
                     originalPropertyMaps[targetID] = refreshedBaseline
                     draftPropertyMaps[targetID] = Self.rebasedRetainedDraftMap(
                         liveDraft: liveDraft,
@@ -606,18 +626,21 @@ final class MetadataEditorStore: ObservableObject {
                     // Real observed target succeeded without a fresh post-write
                     // reload: clear stale write authority so follow-up saves fail
                     // closed with reload guidance instead of reusing pre-write tokens.
-                    targets[index] = capturedTarget.requiringMetadataRefresh()
+                    retainedTargets.append(capturedTarget.requiringMetadataRefresh())
                     originalPropertyMaps[targetID] = submittedMap
                 } else {
+                    retainedTargets.append(target)
                     originalPropertyMaps[targetID] = submittedMap
                 }
                 continue
             }
-            targets.remove(at: index)
+
             originalPropertyMaps.removeValue(forKey: targetID)
             draftPropertyMaps.removeValue(forKey: targetID)
             removedAny = true
         }
+
+        targets = retainedTargets
         if removedAny {
             realignSelection(preferred: nil)
         }
@@ -1095,6 +1118,9 @@ final class MetadataEditorStore: ObservableObject {
         var loadedTargets: [MetadataEditorTarget] = []
 
         for target in targets {
+            if Task.isCancelled {
+                break
+            }
             do {
                 if let original = target.metadataConflictBaseline, let fingerprint = target.expectedFileFingerprint {
                     guard !target.requiresMetadataRefresh else { throw TagLibManagerError.fileChanged }
@@ -1102,6 +1128,9 @@ final class MetadataEditorStore: ObservableObject {
                         pipeline: metadataPipeline, url: target.url, originalFingerprint: fingerprint,
                         originalVersion: target.expectedMetadataVersion, original: original
                     )
+                    if Task.isCancelled {
+                        break
+                    }
                     let currentFingerprint = try AudioFileFingerprint.capture(at: target.url)
                     guard snapshot.fileVersion == (try metadataPipeline.metadataFileVersion(at: target.url)) else {
                         throw TagLibManagerError.fileChanged
@@ -1114,6 +1143,9 @@ final class MetadataEditorStore: ObservableObject {
                     loadedTargets.append(target)
                 }
             } catch {
+                if Task.isCancelled {
+                    break
+                }
                 loadedTargets.append(target)
                 failures.append(String(localized: "Metadata couldn’t be read from “\(target.fileName)”.\nDetails: \((error as NSError).localizedDescription)"))
             }

@@ -90,7 +90,7 @@ enum MetadataExchangeExternalTextFileLoader {
         from url: URL,
         maximumByteCount: Int = maximumByteCount
     ) async throws -> String {
-        try await Task.detached(priority: .userInitiated) {
+        let loadTask = Task.detached(priority: .userInitiated) {
             guard maximumByteCount >= 0 else {
                 throw LoadingError.tooLarge(maximumByteCount: 0)
             }
@@ -132,7 +132,12 @@ enum MetadataExchangeExternalTextFileLoader {
 
             try Task.checkCancellation()
             return try decode(data)
-        }.value
+        }
+        return try await withTaskCancellationHandler {
+            try await loadTask.value
+        } onCancel: {
+            loadTask.cancel()
+        }
     }
 
     nonisolated static func decode(_ data: Data) throws -> String {

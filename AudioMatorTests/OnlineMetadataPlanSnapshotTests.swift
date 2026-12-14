@@ -538,6 +538,170 @@ nonisolated final class OnlineMetadataPlanSnapshotTests: XCTestCase {
     }
 
     @MainActor
+    func testProviderWorkbenchesWriteCaseDiacriticAndSpacingCorrections() throws {
+        let fileID = UUID()
+        let fingerprint = syntheticFingerprint(path: "/tmp/diacritic.flac")
+        let file = AudioFileTestFactory.make(
+            id: fileID,
+            url: URL(fileURLWithPath: fingerprint.normalizedPath),
+            title: "cafe   song",
+            artist: "Beyonce",
+            album: "Album",
+            fileFingerprint: fingerprint
+        )
+
+        // 1) MusicBrainz workbench
+        let mbInput = makeMusicBrainzInput(id: fileID.uuidString)
+        let mbRelease = MusicBrainzReleaseDetail(
+            id: "rel-1",
+            title: "Album",
+            artistCredit: "Beyoncé",
+            date: "2024",
+            country: "US",
+            status: "Official",
+            barcode: "",
+            packaging: "",
+            asin: "",
+            quality: "",
+            language: "",
+            script: "",
+            annotation: "",
+            genres: [],
+            tags: [],
+            releaseGroupTitle: "Album",
+            releaseGroupID: "rg-1",
+            releaseGroupPrimaryType: "Album",
+            releaseGroupSecondaryTypes: [],
+            labels: [],
+            media: [
+                MusicBrainzReleaseDetail.Medium(
+                    id: "m-1",
+                    title: "",
+                    format: "Digital Media",
+                    trackCount: 1,
+                    discIDs: [],
+                    tracks: [
+                        MusicBrainzReleaseDetail.Medium.Track(
+                            id: "t-1",
+                            number: "1",
+                            title: "Café Song",
+                            artistCredit: "Beyoncé",
+                            durationMilliseconds: nil,
+                            recordingID: "rec-1",
+                            isrcs: []
+                        )
+                    ]
+                )
+            ],
+            selectionMatchPreview: nil
+        )
+        let mbPreview = try XCTUnwrap(
+            MusicBrainzTaggingPreviewBuilder.makeSingleTrackPreview(
+                file: mbInput,
+                release: mbRelease,
+                recordingID: "rec-1"
+            )
+        )
+        let mbStore = MusicBrainzTaggingWorkbenchStore(
+            release: mbRelease,
+            preview: mbPreview,
+            loadedFiles: [file],
+            browserStore: MusicBrainzBrowserStore()
+        )
+        let mbRow = try XCTUnwrap(mbStore.plan.rows.first)
+        let mbArtistChange = try XCTUnwrap(mbRow.changes.first { $0.field == .artist })
+        let mbTitleChange = try XCTUnwrap(mbRow.changes.first { $0.field == .title })
+        XCTAssertEqual(mbArtistChange.status, .different)
+        XCTAssertTrue(mbArtistChange.willWrite)
+        XCTAssertEqual(mbTitleChange.status, .different)
+        XCTAssertTrue(mbTitleChange.willWrite)
+        XCTAssertEqual(mbStore.plan.writeEntries.first?.values[.artist], "Beyoncé")
+        XCTAssertEqual(mbStore.plan.writeEntries.first?.values[.title], "Café Song")
+
+        // 2) iTunes workbench
+        let itunesInput = makeiTunesInput(id: fileID.uuidString)
+        let itunesTrack = iTunesTrackResult(
+            trackID: 1001,
+            collectionID: 2002,
+            artistID: 3003,
+            collectionArtistID: 3003,
+            trackName: "Café Song",
+            artistName: "Beyoncé",
+            collectionArtistName: "Beyoncé",
+            collectionName: "Album",
+            trackNumber: 1,
+            trackCount: 1,
+            discNumber: 1,
+            discCount: 1,
+            durationMilliseconds: 180_000,
+            releaseDate: "2024-01-01",
+            primaryGenreName: "Pop",
+            country: "USA",
+            copyright: "",
+            contentAdvisoryRating: "",
+            kind: "song",
+            wrapperType: "track",
+            trackExplicitness: "",
+            collectionExplicitness: "",
+            trackViewURL: nil,
+            collectionViewURL: nil,
+            artistViewURL: nil
+        )
+        let itunesDetail = iTunesAlbumDetail(
+            album: iTunesAlbumResult(
+                collectionID: 2002,
+                artistID: 3003,
+                collectionArtistID: 3003,
+                collectionName: "Album",
+                artistName: "Beyoncé",
+                collectionArtistName: "Beyoncé",
+                trackCount: 1,
+                releaseDate: "2024-01-01",
+                primaryGenreName: "Pop",
+                country: "USA",
+                copyright: "",
+                contentAdvisoryRating: "",
+                collectionExplicitness: "",
+                collectionViewURL: nil,
+                artistViewURL: nil,
+                selectionMatchPreview: nil,
+                selectionMatchScore: nil
+            ),
+            tracks: [itunesTrack],
+            selectionMatchPreview: nil
+        )
+        let itunesPreview = iTunesAlbumMatchPreview(
+            totalSelectedFiles: 1,
+            matchedAssignments: [
+                iTunesAlbumMatchAssignment(
+                    id: "\(itunesInput.id):\(itunesTrack.trackID)",
+                    file: itunesInput,
+                    track: itunesTrack,
+                    score: 1,
+                    reason: "matched"
+                )
+            ],
+            unmatchedFiles: [],
+            unassignedTracks: [],
+            overallScore: 1
+        )
+        let itunesStore = iTunesTaggingWorkbenchStore(
+            detail: itunesDetail,
+            preview: itunesPreview,
+            loadedFiles: [file]
+        )
+        let itunesRow = try XCTUnwrap(itunesStore.plan.rows.first)
+        let itunesArtistChange = try XCTUnwrap(itunesRow.changes.first { $0.field == .artist })
+        let itunesTitleChange = try XCTUnwrap(itunesRow.changes.first { $0.field == .title })
+        XCTAssertEqual(itunesArtistChange.status, .different)
+        XCTAssertTrue(itunesArtistChange.willWrite)
+        XCTAssertEqual(itunesTitleChange.status, .different)
+        XCTAssertTrue(itunesTitleChange.willWrite)
+        XCTAssertEqual(itunesStore.plan.writeEntries.first?.values[.artist], "Beyoncé")
+        XCTAssertEqual(itunesStore.plan.writeEntries.first?.values[.title], "Café Song")
+    }
+
+    @MainActor
     func testProviderPlansCaptureDisplayedValuesAndFileFingerprint() throws {
         let fixture = try TemporaryFingerprintFixture()
         defer { fixture.remove() }

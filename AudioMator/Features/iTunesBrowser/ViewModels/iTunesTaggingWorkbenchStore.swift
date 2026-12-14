@@ -497,14 +497,7 @@ final class iTunesTaggingWorkbenchStore: ObservableObject, Identifiable {
         if local.isEmpty && remote.isEmpty { return .same }
         if local.isEmpty { return .missingLocal }
         if remote.isEmpty { return .missingRemote }
-        if normalized(local) == normalized(remote) { return .same }
+        if local == remote { return .same }
         return .different
-    }
-
-    private static func normalized(_ value: String) -> String {
-        value
-            .folding(options: [.diacriticInsensitive, .caseInsensitive, .widthInsensitive], locale: .current)
-            .split(whereSeparator: { $0.isWhitespace })
-            .joined(separator: " ")
     }
 }

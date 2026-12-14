@@ -1148,18 +1148,11 @@ final class MusicBrainzTaggingWorkbenchStore: ObservableObject, Identifiable {
             return .missingRemote
         }
 
-        if normalizedComparisonValue(normalizedLocal) == normalizedComparisonValue(normalizedRemote) {
+        if normalizedLocal == normalizedRemote {
             return .same
         }
 
         return .different
-    }
-
-    private static func normalizedComparisonValue(_ value: String) -> String {
-        value
-            .folding(options: [.diacriticInsensitive, .caseInsensitive, .widthInsensitive], locale: .current)
-            .split(whereSeparator: { $0.isWhitespace })
-            .joined(separator: " ")
     }
 
     private static func flattenedTracks(

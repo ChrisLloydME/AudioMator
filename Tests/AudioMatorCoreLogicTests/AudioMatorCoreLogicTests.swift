@@ -956,6 +956,28 @@ final class AudioMatorCoreLogicTests: XCTestCase {
         XCTAssertEqual(statuses["b"], .ready)
     }
 
+    func testFileRenameCollisionPolicyPropagatesBlockedChainAndPreservesDisjointCycle() {
+        let chainLength = 4_000
+        var drafts: [FileRenameCoreDraft<String>] = (0..<chainLength).map { index in
+            FileRenameCoreDraft(
+                id: "chain-\(index)",
+                sourceKey: "/music/\(index).flac",
+                destinationKey: "/music/\(index + 1).flac",
+                destinationExists: true,
+                initialStatus: .ready
+            )
+        }
+        drafts.append(FileRenameCoreDraft(id: "swap-a", sourceKey: "/music/a.flac", destinationKey: "/music/b.flac", destinationExists: true, initialStatus: .ready))
+        drafts.append(FileRenameCoreDraft(id: "swap-b", sourceKey: "/music/b.flac", destinationKey: "/music/a.flac", destinationExists: true, initialStatus: .ready))
+
+        let statuses = FileRenameCollisionPolicy.finalizedStatuses(for: drafts)
+        for index in 0..<chainLength {
+            XCTAssertEqual(statuses["chain-\(index)"], .existingFile)
+        }
+        XCTAssertEqual(statuses["swap-a"], .ready)
+        XCTAssertEqual(statuses["swap-b"], .ready)
+    }
+
     func testOnlineMetadataSelectionCoreComputesMajoritiesMixedStateAndRepresentatives() {
         let summary = OnlineMetadataSelectionCore.summary(
             albums: [" Album ", "Album", "Other"],

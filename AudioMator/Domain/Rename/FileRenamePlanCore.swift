@@ -90,31 +90,57 @@ nonisolated enum FileRenameCollisionPolicy {
         }
 
         var activeReadyIDs = Set(renamableDrafts.map(\.id))
-        var didChange = true
+        guard !renamableDrafts.isEmpty else { return activeReadyIDs }
 
-        while didChange {
+        var activeSourceKeyCounts: [String: Int] = [:]
+        activeSourceKeyCounts.reserveCapacity(renamableDrafts.count)
+        var dependentsBySourceKey: [String: [Int]] = [:]
+        dependentsBySourceKey.reserveCapacity(renamableDrafts.count)
+
+        for (index, draft) in renamableDrafts.enumerated() {
             if Task.isCancelled { return [] }
-            didChange = false
+            if let sourceKey = draft.sourceKey {
+                activeSourceKeyCounts[sourceKey, default: 0] += 1
+            }
+            if draft.destinationExists,
+               let sourceKey = draft.sourceKey,
+               let destinationKey = draft.destinationKey,
+               destinationKey != sourceKey {
+                dependentsBySourceKey[destinationKey, default: []].append(index)
+            }
+        }
 
-            let readySourceKeys = Set(
-                renamableDrafts.compactMap { draft in
-                    activeReadyIDs.contains(draft.id) ? draft.sourceKey : nil
-                }
-            )
+        var isActive = Array(repeating: true, count: renamableDrafts.count)
+        var blockedQueue: [Int] = []
+        for (index, draft) in renamableDrafts.enumerated() {
+            if Task.isCancelled { return [] }
+            guard draft.destinationExists,
+                  let sourceKey = draft.sourceKey,
+                  let destinationKey = draft.destinationKey,
+                  destinationKey != sourceKey else { continue }
+            if activeSourceKeyCounts[destinationKey, default: 0] == 0 {
+                blockedQueue.append(index)
+            }
+        }
 
-            for draft in renamableDrafts {
-                if Task.isCancelled { return [] }
-                guard activeReadyIDs.contains(draft.id) else { continue }
-                guard let sourceKey = draft.sourceKey, let destinationKey = draft.destinationKey else { continue }
+        var head = 0
+        while head < blockedQueue.count {
+            if Task.isCancelled { return [] }
+            let index = blockedQueue[head]
+            head += 1
+            guard isActive[index] else { continue }
 
-                let isBlockedByExistingFile =
-                    draft.destinationExists &&
-                    destinationKey != sourceKey &&
-                    !readySourceKeys.contains(destinationKey)
+            isActive[index] = false
+            let draft = renamableDrafts[index]
+            activeReadyIDs.remove(draft.id)
 
-                if isBlockedByExistingFile {
-                    activeReadyIDs.remove(draft.id)
-                    didChange = true
+            if let sourceKey = draft.sourceKey {
+                let remaining = (activeSourceKeyCounts[sourceKey] ?? 0) - 1
+                activeSourceKeyCounts[sourceKey] = remaining
+                if remaining <= 0, let dependents = dependentsBySourceKey[sourceKey] {
+                    for dependentIndex in dependents where isActive[dependentIndex] {
+                        blockedQueue.append(dependentIndex)
+                    }
                 }
             }
         }

@@ -17,7 +17,7 @@ Both source roots (`AudioMator/`, `AudioMatorTests/`) use Xcode's file-system sy
 | --- | --- | --- |
 | `PRODUCT_BUNDLE_IDENTIFIER` | `com.TheLloydME.AudioMator.Beta` | `com.LloydME.AudioMator` |
 | `MARKETING_VERSION` | `3.0.3` | `3.0.3` |
-| `CURRENT_PROJECT_VERSION` | `3612` | `3612` |
+| `CURRENT_PROJECT_VERSION` | `3613` | `3613` |
 | `MACOSX_DEPLOYMENT_TARGET` | `15.0` | `15.0` |
 | `SDKROOT` / `SUPPORTED_PLATFORMS` | `macosx` | `macosx` |
 | `SWIFT_VERSION` | `5.0` | `5.0` |

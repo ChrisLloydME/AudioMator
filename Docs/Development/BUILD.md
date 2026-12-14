@@ -18,7 +18,7 @@ Environment and project values verified on 2026-12-07:
 | Package pin | Exact published `0.8.5`; [release source](https://github.com/ChrisLloydME/TagLibAudioMetadata/tree/0.8.5), revision `4abb29d4ba73db6abb14079e5a1382b4bdeb9b76` |
 | Package resolution file | `AudioMator.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved` |
 | Update dependency | Exact [Sparkle 2.10.1](https://github.com/sparkle-project/Sparkle/tree/2.10.1), revision `ab7d71291238df6e0492143b120c9b696a35f603` |
-| Marketing version / build | `3.0.3` / `3612` in both app configurations |
+| Marketing version / build | `3.0.3` / `3613` in both app configurations |
 | Bundle identifiers | Debug `com.TheLloydME.AudioMator.Beta`; Release `com.LloydME.AudioMator` |
 | Earlier Debug adoption | [Published 0.8.1 Debug adoption](../Engineering/TAGLIB_081_DEBUG_ADOPTION_2026-11-17.md) |
 

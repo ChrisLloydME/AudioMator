@@ -132,7 +132,7 @@ The exporter also uses a byte budget that counts separators and fails closed rat
 - Destination values are validated before writing.
 - The preview applies the same whitespace trimming as the writer, so a whitespace-only source cannot erase a destination.
 - Invalid destinations and files whose revision cannot be verified are skipped.
-- Total-without-number results are blocked.
+- Clearing a track or disc number while keeping an existing total submits only the changed component and retains the total where the container supports it; containers that cannot represent a total-only layout reject the file safely without writing.
 
 ## Applying a Plan
 

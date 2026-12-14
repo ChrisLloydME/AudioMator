@@ -26,8 +26,8 @@ The `Validation` workflow runs `bash scripts/validate-release.sh --tests-only` o
 | Value | Location | Current value |
 | --- | --- | --- |
 | Marketing version | `MARKETING_VERSION` in `project.pbxproj` | `3.0.3` |
-| Build number | `CURRENT_PROJECT_VERSION` in `project.pbxproj` | `3612` |
-| Release tag | GitHub Releases, in the form `V<version>B<build>` | `V3.0.3B3612` |
+| Build number | `CURRENT_PROJECT_VERSION` in `project.pbxproj` | `3613` |
+| Release tag | GitHub Releases, in the form `V<version>B<build>` | `V3.0.3B3613` |
 
 Increase the numeric build number for every update. Sparkle compares the appcast build with the installed `CFBundleVersion`. Keep the GitHub tag format for users on 3.0.2 and earlier, which still use it to find the first Sparkle release.
 
@@ -37,7 +37,7 @@ Both Debug and Release currently share the same marketing/build values but use d
 
 1. Prepare the release commit on the default branch with the intended version and build. Leave the version tag available for the workflow's draft.
 2. In GitHub Settings, configure the `release` Environment to allow only the `main` branch. Set its `SPARKLE_PRIVATE_KEY` secret from the Base64 export of the existing production signing key, and set its `SPARKLE_PUBLIC_KEY` Environment variable to the matching 32-byte Base64 `SUPublicEDKey` verified from the trusted production build (for example, the shipped build `3610` bundle's `Info.plist`). Remove any repository-level copy of the private key after verifying the Environment secret is configured. Keep a secure backup and reuse the original key across releases. [GitHub Environments](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)
-3. Open **Actions → Draft macOS Release → Run workflow**, choose `main`, and enter the intended tag (for example, `V3.0.3B3612`). The tag must be unused and its build number must exceed the latest stable release. Before building, the workflow checks both tag conditions and validates that `SPARKLE_PUBLIC_KEY` is configured as a valid 32-byte Base64 Ed25519 public key. After the release gate passes, it verifies the tag matches the validated app, stages packaged files and any optional dSYM archive in a per-run-attempt directory under `RUNNER_TEMP`, passes `--expected-public-key "$SPARKLE_PUBLIC_KEY"` to `scripts/package-sparkle-update.py` so packaging fails closed before signing if `SPARKLE_PRIVATE_KEY` does not derive to the pinned production public key, uploads the signed files directly to the draft for the run's commit, and cleans up its staging directory with `always()` after verifying the path scope.
+3. Open **Actions → Draft macOS Release → Run workflow**, choose `main`, and enter the intended tag (for example, `V3.0.3B3613`). The tag must be unused and its build number must exceed the latest stable release. Before building, the workflow checks both tag conditions and validates that `SPARKLE_PUBLIC_KEY` is configured as a valid 32-byte Base64 Ed25519 public key. After the release gate passes, it verifies the tag matches the validated app, stages packaged files and any optional dSYM archive in a per-run-attempt directory under `RUNNER_TEMP`, passes `--expected-public-key "$SPARKLE_PUBLIC_KEY"` to `scripts/package-sparkle-update.py` so packaging fails closed before signing if `SPARKLE_PRIVATE_KEY` does not derive to the pinned production public key, uploads the signed files directly to the draft for the run's commit, and cleans up its staging directory with `always()` after verifying the path scope.
 4. Complete the [staged update checks](#staged-update-checks), review the draft and its notes, then publish it as the latest stable release. The packaged app's feed is `/releases/latest/download/appcast.xml`, and the appcast points to the versioned ZIP on the same release. Confirm both URLs return the generated files after publishing. [GitHub release asset links](https://docs.github.com/en/repositories/releasing-projects-on-github/linking-to-releases)
 
 Enable `upload_dsym` when starting the workflow to keep the matching debug symbols as a separate `AudioMator-<build>-dSYM` Actions artifact for seven days. Download and retain it for crash symbolication. The option is off by default because anyone signed in to GitHub with read access to this public repository can download the artifact. The release draft contains the app ZIP and appcast. [Downloading workflow artifacts](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts)
@@ -61,11 +61,11 @@ sparkle_tools=.deriveddata-codex/SourcePackages/artifacts/sparkle/Sparkle/bin
 
 python3 scripts/package-sparkle-update.py \
   .deriveddata-codex/Build/Products/Release/AudioMator.app \
-  .deriveddata-codex/AudioMator-3612 \
+  .deriveddata-codex/AudioMator-3613 \
   --keychain-account AudioMator-release \
   --expected-public-key '<32-byte-base64-SUPublicEDKey>' \
   --appcast-url 'https://updates.example.com/audiomator/appcast.xml' \
-  --download-url 'https://github.com/ChrisLloydME/AudioMator/releases/download/V3.0.3B3612/AudioMator.3612.zip'
+  --download-url 'https://github.com/ChrisLloydME/AudioMator/releases/download/V3.0.3B3613/AudioMator.3613.zip'
 ```
 
 Replace the example feed URL and `--expected-public-key` placeholder with the real endpoint and production `SUPublicEDKey`. Pass the unsigned Release app with its sibling `AudioMator.app.dSYM` and a new output directory whose parent already exists. The packager checks the arm64 and x86_64 UUIDs against the dSYM, then uses `xcrun strip -S -x` on the main executable in a temporary app copy. When `--expected-public-key` is supplied, it fails closed before modifying `Info.plist` or signing if the signing key does not derive to that exact 32-byte Base64 Ed25519 public key. It embeds the feed URL and public key, checks the bundled Sparkle license against the signing tools' distribution, and signs embedded code before the app. It verifies the signed executable still matches the dSYM. Store the original dSYM with the build number before cleaning the Xcode build products. [Apple's guide to debug symbols](https://developer.apple.com/documentation/xcode/building-your-app-to-include-debugging-information)

@@ -291,9 +291,10 @@ The app does not maintain a per-format write table. It consumes the package's ca
 
 | Error | Meaning | App behavior |
 | --- | --- | --- |
-| `TagLibManagerError.fileChanged` | Source read revision mismatch or expected-version mismatch | Fail closed; report reload/conflict; never retry a commit with a cleared version |
-| `TagLibManagerError.committedButDurabilityUncertain` | Commit observed, directory durability not confirmed | Report success with warning; do not encourage retry |
-| Package verification error | Write completed but readback differed | Failure or warning depending on surface; file may already be changed |
+| `TagLibManagerError.fileChanged` | Source read revision mismatch or expected-version mismatch | Fail closed before replacing the file; report reload/conflict; never retry a commit with a cleared version |
+| Pre-commit staged package verification error | Staged write or readback verification failed before atomic file replacement (for ordinary semantic and raw writes in `TagLibAudioMetadata` 0.8.5) | Fail closed before replacing the original file; report failure with original file bytes unchanged |
+| Post-commit reload failure | Atomic file replacement committed on disk, but the subsequent app-side metadata reload failed | Report committed write with reload warning/recovery guidance; never claim nothing was written or encourage retrying the write |
+| `TagLibManagerError.committedButDurabilityUncertain` | Atomic file replacement committed on disk, but directory durability sync was not confirmed | Report success with warning; do not encourage retry |
 | Cocoa file errors | Permission, missing file, access denied | Failure; ask for folder access when applicable |
 | Cancellation | Task cancelled before irreversible work | Report cancelled; no write |
 

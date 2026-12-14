@@ -105,6 +105,16 @@ struct MetadataFieldTransferDetailView: View {
                 fieldPicker(title: String(localized: "Destination Field"), selection: $store.destination)
             }
             .frame(maxWidth: .infinity)
+
+            if store.operation == .cut,
+               store.source.supportsMultiValueArray,
+               !store.destination.supportsMultiValueArray {
+                Toggle(isOn: $store.allowLossyMultiValueCut) {
+                    Text(String(localized: "Flatten multi-value entries into a single value and delete the source array"))
+                        .font(.caption)
+                }
+                .toggleStyle(.checkbox)
+            }
         }
         .disabled(isApplying)
     }

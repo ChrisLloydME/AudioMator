@@ -34,6 +34,7 @@ nonisolated struct ExchangeCapturedRecord: Sendable, Equatable {
 /// clearing Track Number never touches Total Tracks and vice versa.
 nonisolated enum ExchangeResolvedOperation: Equatable, Sendable {
     case setText(MetadataExchangeField, text: String)
+    case setValues(MetadataExchangeField, values: [String])
     case removeText(MetadataExchangeField)
     case setNumber(MetadataExchangeField, value: Int, literalText: String)
     case removeNumber(MetadataExchangeField)
@@ -444,10 +445,19 @@ nonisolated enum ExchangeWriteTranslator {
         projector: (any AudioMetadataPipeline)?
     ) -> ExchangeFrozenWriteOutcome {
         var edit = SingleFileEditModel(from: reviewedFile)
+        var multiValueFields: [MetadataFieldKey: [String]] = [:]
         for operation in intent.operations {
+            if case .setValues(let field, let values) = operation,
+               let key = field.semanticFieldKey {
+                if field.orderedTransferValues(from: reviewedFile) != values {
+                    multiValueFields[key] = values
+                }
+                continue
+            }
             apply(operation, to: &edit, reviewedFile: reviewedFile)
         }
         var payload = MetadataEditPayload(edit, comparedTo: reviewedFile)
+        payload.multiValueFields = multiValueFields
         payload.explicitComponentRemovals = explicitComponentRemovals(
             for: intent.operations,
             reviewedFile: reviewedFile
@@ -565,6 +575,8 @@ nonisolated enum ExchangeWriteTranslator {
         switch operation {
         case .setText(let field, let text):
             applyText(field, text: text, to: &edit)
+        case .setValues(let field, let values):
+            applyText(field, text: values.joined(separator: "; "), to: &edit)
         case .removeText(let field):
             if field == .contentAdvisory {
                 edit.contentAdvisory = nil

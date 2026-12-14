@@ -218,7 +218,7 @@ Writes are verified per file and are not an all-or-nothing batch transaction.
 
 ### Copy or Cut Metadata Fields
 
-Choose a source field, a destination field, and **Copy** or **Cut**. Each file uses its own source value. Copy keeps the source; Cut clears it in the same save. Files with an empty source are skipped. Files with invalid destinations or unverifiable revisions are skipped. Operations that leave a total without a number retain the total.
+Choose a source field, a destination field, and **Copy** or **Cut**. Each file uses its own source value. Copy keeps the source; Cut clears it in the same save. Transfers between multi-value fields (such as **Artist** → **Album Artist**) preserve all separate values in order instead of flattening them into a single string. When a source field contains multiple separate values and the destination stores only a single value (such as **Title** or **Comment**), **Cut** is blocked by default to avoid losing entries—use **Copy**, or explicitly check the confirmation option to flatten into one value and clear the source array. Files with an empty source are skipped. Files with invalid destinations or unverifiable revisions are skipped. Operations that leave a total without a number retain the total.
 
 ## Renumbering Tracks
 

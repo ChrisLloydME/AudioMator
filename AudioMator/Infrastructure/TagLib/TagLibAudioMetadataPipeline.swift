@@ -587,6 +587,11 @@ private enum MetadataPipelineSupport {
             fields[key] = value
         }
 
+        // Ordered multi-value intents preserve separate entries natively.
+        for (key, values) in edit.multiValueFields {
+            fields[key] = values.isEmpty ? .remove : .values(values)
+        }
+
         let advisory: ExplicitAdvisory? = if edit.contentAdvisoryChanged {
             switch edit.contentAdvisory {
             case nil: .unspecified

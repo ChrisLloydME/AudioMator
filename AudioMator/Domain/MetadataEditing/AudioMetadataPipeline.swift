@@ -64,6 +64,9 @@ struct MetadataEditPayload: Sendable {
     /// Typed MP4-exclusive and role-aware field intents. Values are already
     /// shape-validated by the semantic editor.
     var containerFields: [MetadataFieldKey: MetadataPatchValue]
+    /// Ordered multi-value field intents (such as multi-entry field transfers)
+    /// submitted as `.values([String])` rather than flattened display text.
+    var multiValueFields: [MetadataFieldKey: [String]] = [:]
     var artwork: MetadataArtworkChange
     var changedFields: Set<MetadataFieldKey>
     var contentAdvisoryChanged: Bool
@@ -206,6 +209,7 @@ struct MetadataEditPayload: Sendable {
         }
         if case .unchanged = artwork {} else { fields.insert(.artwork) }
         fields.formUnion(containerFields.keys)
+        fields.formUnion(multiValueFields.keys)
         fields.formUnion(explicitComponentRemovals)
         return fields
     }

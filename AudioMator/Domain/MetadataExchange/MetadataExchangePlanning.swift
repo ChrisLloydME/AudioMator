@@ -160,6 +160,9 @@ nonisolated struct MetadataExchangeWriteEntry: Identifiable, Sendable {
             case .setText(let field, let text):
                 guard effectiveFields.contains(field.semanticFieldKey ?? .title) else { continue }
                 values[field] = field.canonicalImportedValue(text)
+            case .setValues(let field, let array):
+                guard effectiveFields.contains(field.semanticFieldKey ?? .title) else { continue }
+                values[field] = MetadataExchangeField.formattedTransferPreviewValue(for: array)
             case .removeText(let field):
                 guard effectiveFields.contains(field.semanticFieldKey ?? .title) else { continue }
                 values[field] = ""
@@ -1062,6 +1065,15 @@ nonisolated enum MetadataExchangePlanner {
                     field: field,
                     currentValue: field.value(from: file, index: 0, relativeBasePath: nil),
                     importedValue: canonical,
+                    willWrite: effectiveFields.contains(field.semanticFieldKey ?? .title)
+                )
+            case .setValues(let field, let array):
+                change = MetadataExchangeFieldChange(
+                    field: field,
+                    currentValue: MetadataExchangeField.formattedTransferPreviewValue(
+                        for: field.orderedTransferValues(from: file)
+                    ),
+                    importedValue: MetadataExchangeField.formattedTransferPreviewValue(for: array),
                     willWrite: effectiveFields.contains(field.semanticFieldKey ?? .title)
                 )
             case .removeText(let field):

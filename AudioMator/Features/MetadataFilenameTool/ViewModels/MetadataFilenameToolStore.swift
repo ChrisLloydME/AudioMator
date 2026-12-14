@@ -58,6 +58,7 @@ final class MetadataFilenameToolStore: ObservableObject {
     @Published private(set) var fieldTransferSource: MetadataExchangeField = .artist
     @Published private(set) var fieldTransferDestination: MetadataExchangeField = .albumArtist
     @Published private(set) var fieldTransferOperation: MetadataFieldTransferOperation = .copy
+    @Published private(set) var fieldTransferAllowLossyMultiValueCut = false
 
     // MARK: – Seams
 
@@ -176,6 +177,7 @@ final class MetadataFilenameToolStore: ObservableObject {
         fieldTransferSource = .artist
         fieldTransferDestination = .albumArtist
         fieldTransferOperation = .copy
+        fieldTransferAllowLossyMultiValueCut = false
         sourceRevision = UUID()
         activeDispatch = nil
         isApplying = false
@@ -266,16 +268,19 @@ final class MetadataFilenameToolStore: ObservableObject {
     func setFieldTransferOptions(
         source: MetadataExchangeField,
         destination: MetadataExchangeField,
-        operation: MetadataFieldTransferOperation
+        operation: MetadataFieldTransferOperation,
+        allowLossyMultiValueCut: Bool = false
     ) {
         guard
             source != fieldTransferSource
                 || destination != fieldTransferDestination
                 || operation != fieldTransferOperation
+                || allowLossyMultiValueCut != fieldTransferAllowLossyMultiValueCut
         else { return }
         fieldTransferSource = source
         fieldTransferDestination = destination
         fieldTransferOperation = operation
+        fieldTransferAllowLossyMultiValueCut = allowLossyMultiValueCut
         schedulePlanning()
     }
 
@@ -719,6 +724,7 @@ final class MetadataFilenameToolStore: ObservableObject {
             transferSource: fieldTransferSource,
             transferDestination: fieldTransferDestination,
             transferOperation: fieldTransferOperation,
+            allowLossyMultiValueCut: fieldTransferAllowLossyMultiValueCut,
             projector: projector
         )
     }
@@ -743,7 +749,8 @@ final class MetadataFilenameToolStore: ObservableObject {
                 ? sourceRevision : Self.inactiveSourceRevision,
             transferSource: mode == .metadataFieldTransfer ? fieldTransferSource : .title,
             transferDestination: mode == .metadataFieldTransfer ? fieldTransferDestination : .artist,
-            transferOperation: mode == .metadataFieldTransfer ? fieldTransferOperation : .copy
+            transferOperation: mode == .metadataFieldTransfer ? fieldTransferOperation : .copy,
+            allowLossyMultiValueCut: mode == .metadataFieldTransfer ? fieldTransferAllowLossyMultiValueCut : false
         )
     }
 

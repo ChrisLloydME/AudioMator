@@ -128,7 +128,10 @@ enum MetadataConflictResolver {
                 if group.contains(.track) { resolved.trackNumberTextChanged = false }
                 if group.contains(.disc) { resolved.discNumberTextChanged = false }
                 if group.contains(.artwork) { resolved.artwork = .unchanged }
-                for key in group { resolved.containerFields.removeValue(forKey: key) }
+                for key in group {
+                    resolved.containerFields.removeValue(forKey: key)
+                    resolved.multiValueFields.removeValue(forKey: key)
+                }
                 if !converged { discarded.append(label(field)) }
             } else if policy == .mergeNonConflicting {
                 conflicts.append(label(field))

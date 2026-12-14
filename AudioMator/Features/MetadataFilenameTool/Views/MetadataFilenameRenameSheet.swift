@@ -452,21 +452,32 @@ struct MetadataFilenameWindowView: View {
             store.setFieldTransferOptions(
                 source: fieldTransferStore.source,
                 destination: fieldTransferStore.destination,
-                operation: fieldTransferStore.operation
+                operation: fieldTransferStore.operation,
+                allowLossyMultiValueCut: fieldTransferStore.allowLossyMultiValueCut
             )
         }
         .onChange(of: fieldTransferStore.destination) { _, _ in
             store.setFieldTransferOptions(
                 source: fieldTransferStore.source,
                 destination: fieldTransferStore.destination,
-                operation: fieldTransferStore.operation
+                operation: fieldTransferStore.operation,
+                allowLossyMultiValueCut: fieldTransferStore.allowLossyMultiValueCut
             )
         }
         .onChange(of: fieldTransferStore.operation) { _, _ in
             store.setFieldTransferOptions(
                 source: fieldTransferStore.source,
                 destination: fieldTransferStore.destination,
-                operation: fieldTransferStore.operation
+                operation: fieldTransferStore.operation,
+                allowLossyMultiValueCut: fieldTransferStore.allowLossyMultiValueCut
+            )
+        }
+        .onChange(of: fieldTransferStore.allowLossyMultiValueCut) { _, _ in
+            store.setFieldTransferOptions(
+                source: fieldTransferStore.source,
+                destination: fieldTransferStore.destination,
+                operation: fieldTransferStore.operation,
+                allowLossyMultiValueCut: fieldTransferStore.allowLossyMultiValueCut
             )
         }
         .task {

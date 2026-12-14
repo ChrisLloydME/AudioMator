@@ -27,6 +27,7 @@ nonisolated struct MetadataFilenamePlannerInput: Sendable {
     let transferSource: MetadataExchangeField
     let transferDestination: MetadataExchangeField
     let transferOperation: MetadataFieldTransferOperation
+    let allowLossyMultiValueCut: Bool
     /// Adapter used only for deterministic plan-time projection. Optional so
     /// previews stay available when a caller has no projector.
     let projector: (any AudioMetadataPipeline)?
@@ -53,6 +54,7 @@ nonisolated struct MetadataFilenamePlanInputSignature: Hashable, Sendable {
     let transferSource: MetadataExchangeField
     let transferDestination: MetadataExchangeField
     let transferOperation: MetadataFieldTransferOperation
+    let allowLossyMultiValueCut: Bool
 }
 
 /// One typed plan result for exactly one active mode. The store publishes this
@@ -312,6 +314,7 @@ nonisolated struct MetadataFilenamePlannerWorker: MetadataFilenamePlanWorking {
                     destination: input.transferDestination,
                     operation: input.transferOperation,
                     targetFiles: input.targets,
+                    allowLossyMultiValueCut: input.allowLossyMultiValueCut,
                     projector: input.projector
                 )
             )

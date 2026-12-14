@@ -34,6 +34,7 @@ nonisolated enum MetadataFieldTransferPlanner {
         destination: MetadataExchangeField,
         operation: MetadataFieldTransferOperation,
         targetFiles: [AudioFile],
+        allowLossyMultiValueCut: Bool = false,
         projector: (any AudioMetadataPipeline)? = nil
     ) -> MetadataExchangeImportPlan {
         guard source.isWritableMetadataField, destination.isWritableMetadataField else {
@@ -62,6 +63,7 @@ nonisolated enum MetadataFieldTransferPlanner {
                     source: source,
                     destination: destination,
                     operation: operation,
+                    allowLossyMultiValueCut: allowLossyMultiValueCut,
                     projector: projector
                 )
             )
@@ -74,12 +76,14 @@ nonisolated enum MetadataFieldTransferPlanner {
         source: MetadataExchangeField,
         destination: MetadataExchangeField,
         operation: MetadataFieldTransferOperation,
+        allowLossyMultiValueCut: Bool,
         projector: (any AudioMetadataPipeline)?
     ) -> MetadataExchangeImportPreviewRow {
-        let sourceValue = source.value(from: file, index: 0, relativeBasePath: nil)
+        let sourceValues = source.orderedTransferValues(from: file)
+        let isMultiValueSource = sourceValues.count > 1
         // Match the shared writer's text normalization in the preview. In
         // particular, whitespace-only sources must never erase a destination.
-        let normalizedSourceValue = sourceValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        let normalizedSourceValue = sourceValues.joined(separator: "; ")
 
         func row(
             status: MetadataExchangePreviewStatus,
@@ -104,8 +108,39 @@ nonisolated enum MetadataFieldTransferPlanner {
             return row(status: .parseError, message: String(localized: "These separate date fields couldn’t be verified in ID3v2.3 tags. Choose other fields to transfer."))
         }
 
-        guard !normalizedSourceValue.isEmpty else {
+        guard !sourceValues.isEmpty, !normalizedSourceValue.isEmpty else {
             return row(status: .unchanged, message: String(localized: "The source field is empty. This file will be skipped without changes."))
+        }
+
+        // Block lossy Cut by default when the source holds multiple separate
+        // values and the destination stores only a single scalar value.
+        if operation == .cut, isMultiValueSource, !destination.supportsMultiValueArray, !allowLossyMultiValueCut {
+            let sourcePreview = MetadataExchangeField.formattedTransferPreviewValue(for: sourceValues)
+            let destinationCurrent = MetadataExchangeField.formattedTransferPreviewValue(
+                for: destination.orderedTransferValues(from: file)
+            )
+            let blockedChanges = [
+                MetadataExchangeFieldChange(
+                    field: destination,
+                    currentValue: destinationCurrent,
+                    importedValue: normalizedSourceValue,
+                    willWrite: false
+                ),
+                MetadataExchangeFieldChange(
+                    field: source,
+                    currentValue: sourcePreview,
+                    importedValue: "",
+                    willWrite: false,
+                    isExplicitRemoval: true
+                )
+            ]
+            return row(
+                status: .parseError,
+                changes: blockedChanges,
+                message: String(
+                    localized: "\(source.displayName) contains \(sourceValues.count) separate values, but \(destination.displayName) stores a single value. Cut is blocked by default to avoid flattening and deleting the source entries. Use Copy instead, or confirm flattening into a single value."
+                )
+            )
         }
 
         // Resolve the destination as an independent field. Numeric destinations
@@ -131,6 +166,14 @@ nonisolated enum MetadataFieldTransferPlanner {
                 destinationDisplayValue = text
                 operations.append(.setNumber(destination, value: value, literalText: text))
             }
+        } else if isMultiValueSource && destination.supportsMultiValueArray {
+            for entry in sourceValues {
+                if let validationMessage = destination.importedValueValidationMessage(entry) {
+                    return row(status: .parseError, message: validationMessage)
+                }
+            }
+            destinationDisplayValue = MetadataExchangeField.formattedTransferPreviewValue(for: sourceValues)
+            operations.append(.setValues(destination, values: sourceValues))
         } else {
             let canonical = destination.canonicalImportedValue(normalizedSourceValue)
             if destination == .contentAdvisory, ContentAdvisory.fromMetadataText(canonical) == nil {
@@ -213,14 +256,27 @@ nonisolated enum MetadataFieldTransferPlanner {
             case .setText(let field, _):
                 return MetadataExchangeFieldChange(
                     field: field,
-                    currentValue: field.value(from: file, index: 0, relativeBasePath: nil),
+                    currentValue: MetadataExchangeField.formattedTransferPreviewValue(
+                        for: field.orderedTransferValues(from: file)
+                    ),
                     importedValue: destinationDisplayValue,
+                    willWrite: effectiveFields.contains(field.semanticFieldKey ?? .title)
+                )
+            case .setValues(let field, let values):
+                return MetadataExchangeFieldChange(
+                    field: field,
+                    currentValue: MetadataExchangeField.formattedTransferPreviewValue(
+                        for: field.orderedTransferValues(from: file)
+                    ),
+                    importedValue: MetadataExchangeField.formattedTransferPreviewValue(for: values),
                     willWrite: effectiveFields.contains(field.semanticFieldKey ?? .title)
                 )
             case .removeText(let field):
                 return MetadataExchangeFieldChange(
                     field: field,
-                    currentValue: field.value(from: file, index: 0, relativeBasePath: nil),
+                    currentValue: MetadataExchangeField.formattedTransferPreviewValue(
+                        for: field.orderedTransferValues(from: file)
+                    ),
                     importedValue: "",
                     willWrite: effectiveFields.contains(field.semanticFieldKey ?? .title),
                     isExplicitRemoval: true

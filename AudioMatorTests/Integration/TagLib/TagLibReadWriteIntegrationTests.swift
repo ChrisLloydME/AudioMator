@@ -245,6 +245,113 @@ nonisolated final class TagLibReadWriteIntegrationTests: XCTestCase {
     }
 
     @MainActor
+    func testFieldTransferCutPreservesFLACMultiValueArraysBetweenMultiValueFields() async throws {
+        let workingURL = try makeWritableCopy(of: bundledAudioFixtureURL(named: "testAudioFile.flac"))
+        defer { removeTemporaryFixtureDirectory(containing: workingURL) }
+        let pipeline = TagLibAudioMetadataPipeline()
+        _ = try TagLibMetadataManager.applyRawMetadataPatch(
+            RawMetadataPatch(
+                valuesToSet: ["ARTIST": ["First Artist", "Second Artist"]],
+                removingKeys: ["ALBUMARTIST"]
+            ),
+            to: workingURL
+        )
+
+        let baseline = try await pipeline.loadAudioFile(at: workingURL, id: UUID())
+        let plan = MetadataFieldTransferPlanner.makePlan(
+            source: .artist,
+            destination: .albumArtist,
+            operation: .cut,
+            targetFiles: [baseline],
+            projector: pipeline
+        )
+        let row = try XCTUnwrap(plan.rows.first)
+        XCTAssertEqual(row.status, .ready)
+        XCTAssertTrue(
+            row.changes.first?.importedValue.contains("2 values") == true,
+            "Preview should indicate multi-value array transfer, got \(row.changes)"
+        )
+        let entry = try XCTUnwrap(plan.writeEntries.first)
+        let payload = try XCTUnwrap(entry.frozenPayload)
+        XCTAssertEqual(payload.multiValueFields[.albumArtist], ["First Artist", "Second Artist"])
+
+        _ = try pipeline.writeReviewedMetadata(
+            payload,
+            to: workingURL,
+            expectedVersion: try XCTUnwrap(baseline.metadataFileVersion)
+        )
+        let afterMap = try pipeline.rawMetadataValueMap(for: workingURL)
+        XCTAssertNil(afterMap["ARTIST"], "Cut must remove the source ARTIST array")
+        XCTAssertEqual(
+            afterMap["ALBUMARTIST"],
+            ["First Artist", "Second Artist"],
+            "Cut between multi-value fields must preserve exact ordered array entries"
+        )
+    }
+
+    @MainActor
+    func testFieldTransferBlocksLossyMultiValueCutByDefaultAndAllowsExplicitOptInOrCopy() async throws {
+        let workingURL = try makeWritableCopy(of: bundledAudioFixtureURL(named: "testAudioFile.flac"))
+        defer { removeTemporaryFixtureDirectory(containing: workingURL) }
+        let pipeline = TagLibAudioMetadataPipeline()
+        _ = try TagLibMetadataManager.applyRawMetadataPatch(
+            RawMetadataPatch(
+                valuesToSet: ["ARTIST": ["First Artist", "Second Artist"]],
+                removingKeys: ["COMMENT"]
+            ),
+            to: workingURL
+        )
+
+        let baseline = try await pipeline.loadAudioFile(at: workingURL, id: UUID())
+
+        // Default Cut to scalar destination must be blocked with a clear reason.
+        let blockedPlan = MetadataFieldTransferPlanner.makePlan(
+            source: .artist,
+            destination: .comment,
+            operation: .cut,
+            targetFiles: [baseline],
+            projector: pipeline
+        )
+        XCTAssertEqual(blockedPlan.readyCount, 0)
+        XCTAssertTrue(blockedPlan.writeEntries.isEmpty)
+        let blockedRow = try XCTUnwrap(blockedPlan.rows.first)
+        XCTAssertEqual(blockedRow.status, .parseError)
+        XCTAssertTrue(blockedRow.issueMessage?.contains("2 separate values") == true)
+        XCTAssertTrue(blockedRow.issueMessage?.contains("Copy") == true)
+        XCTAssertTrue(blockedRow.changes.allSatisfy { !$0.willWrite })
+
+        // Copy to scalar destination stays allowed without deleting the source array.
+        let copyPlan = MetadataFieldTransferPlanner.makePlan(
+            source: .artist,
+            destination: .comment,
+            operation: .copy,
+            targetFiles: [baseline],
+            projector: pipeline
+        )
+        XCTAssertEqual(copyPlan.readyCount, 1)
+
+        // Explicit opt-in allows flattening and clearing the source array.
+        let confirmedCutPlan = MetadataFieldTransferPlanner.makePlan(
+            source: .artist,
+            destination: .comment,
+            operation: .cut,
+            targetFiles: [baseline],
+            allowLossyMultiValueCut: true,
+            projector: pipeline
+        )
+        XCTAssertEqual(confirmedCutPlan.readyCount, 1)
+        let cutPayload = try XCTUnwrap(confirmedCutPlan.writeEntries.first?.frozenPayload)
+        _ = try pipeline.writeReviewedMetadata(
+            cutPayload,
+            to: workingURL,
+            expectedVersion: try XCTUnwrap(baseline.metadataFileVersion)
+        )
+        let afterMap = try pipeline.rawMetadataValueMap(for: workingURL)
+        XCTAssertNil(afterMap["ARTIST"])
+        XCTAssertEqual(afterMap["COMMENT"], ["First Artist; Second Artist"])
+    }
+
+    @MainActor
     func testMetadataPatchConstructionContainsOnlyChangedIntent() throws {
         let file = AudioFileTestFactory.make(
             title: "Old Title",

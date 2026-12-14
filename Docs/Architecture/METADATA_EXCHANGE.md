@@ -127,6 +127,8 @@ The exporter also uses a byte budget that counts separators and fails closed rat
 
 - Each file uses its own source value.
 - Copy keeps the source; Cut clears it in the same write.
+- Transfers between multi-value-capable fields (for example `ARTIST` → `ALBUMARTIST`) read and submit the exact ordered `[String]` array via `MetadataPatchValue.values` instead of flattening through the display string, and the preview indicates the value count when multiple entries are present.
+- Lossy Cut from a multi-value source (more than one separate entry) into a scalar-only destination (such as `Title` or `Comment`) is blocked by default with an explanation guiding the user to Copy instead; it executes only if the user explicitly confirms flattening into a single value and deleting the source array (the confirmation resets whenever source, destination, or operation changes).
 - Empty sources are skipped.
 - Source and destination must differ and both must be writable.
 - Destination values are validated before writing.

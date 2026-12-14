@@ -155,6 +155,7 @@ enum MetadataConflictResolver {
         pipeline: any AudioMetadataPipeline,
         url: URL
     ) throws -> AudioMetadataWriteResult {
+        let draft = normalizedRawDraft(draft, original: original)
         _ = try validateFileIdentity(url: url, originalFingerprint: originalFingerprint)
         let currentVersion = try pipeline.metadataFileVersion(at: url)
         try validateFallbackVersion(currentVersion, originalVersion: originalVersion, originalFingerprint: originalFingerprint)
@@ -213,6 +214,24 @@ enum MetadataConflictResolver {
             ? try noWriteResult(pipeline: pipeline, url: url, version: snapshot.fileVersion)
             : try pipeline.writeRawMetadataPatch(delta, to: url, expectedVersion: try requiredVersion(snapshot), expectedAudioContent: audioIdentity)
         return addingDiscardWarning(discarded, to: result)
+    }
+
+    nonisolated private static func normalizedRawDraft(
+        _ draft: RawMetadataValueMap,
+        original: MetadataConflictBaseline
+    ) -> RawMetadataValueMap {
+        var normalized: RawMetadataValueMap = [:]
+        for key in draft.keys.sorted() {
+            guard let values = draft[key] else { continue }
+            let canonicalKey = key.hasPrefix("\0")
+                ? key
+                : MetadataFieldRegistry.normalizePropertyMapKey(key)
+            guard !canonicalKey.isEmpty else { continue }
+            if normalized[canonicalKey] == nil || values != original.values[canonicalKey] {
+                normalized[canonicalKey] = values
+            }
+        }
+        return normalized
     }
 
     nonisolated private static func requiredVersion(_ snapshot: MetadataSnapshot) throws -> MetadataFileVersion {

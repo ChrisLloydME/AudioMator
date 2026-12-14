@@ -639,6 +639,61 @@ nonisolated final class MetadataConflictStrategyTests: XCTestCase {
     }
 
     @MainActor
+    func testRawMixedCaseCustomKeyNormalizesAndTriggersConflictProtection() async throws {
+        let original = try await loadedFixture(extra: ["CUSTOMNOTE": ["old-value"]])
+        let store = MetadataEditorStore(metadataPipeline: FixtureConflictPipeline())
+        store.present(targetFiles: [original])
+        for _ in 0..<200 where store.isLoading {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertFalse(store.isLoading)
+
+        // Staging lowercase variant must update the canonical uppercase row without duplicating it.
+        XCTAssertEqual(store.addField(key: "customnote", values: ["user-edit"]), .applied)
+        XCTAssertEqual(store.addField(key: "\0©grp", values: ["bad"]), .rejected(.emptyKey))
+        XCTAssertEqual(store.rows.filter { $0.key.caseInsensitiveCompare("CUSTOMNOTE") == .orderedSame }.map(\.key), ["CUSTOMNOTE"])
+        XCTAssertEqual(store.draftPropertyMaps[original.id]?["CUSTOMNOTE"], ["user-edit"])
+        XCTAssertNil(store.draftPropertyMaps[original.id]?["customnote"])
+
+        // Simulate external in-place edit to CUSTOMNOTE while preserving audio identity.
+        try externalChange(["CUSTOMNOTE": ["disk-edit"]], at: original.url)
+
+        // 1) Store-staged draft must raise a conflict and preserve the external edit.
+        let stagedDraft = try XCTUnwrap(store.draftPropertyMaps[original.id])
+        XCTAssertThrowsError(try saveRaw(stagedDraft, original: original, policy: .mergeNonConflicting)) { error in
+            guard let conflict = error as? MetadataConflictError else {
+                return XCTFail("Expected MetadataConflictError, got \(error)")
+            }
+            XCTAssertEqual(conflict.fields, ["CUSTOMNOTE"])
+        }
+        XCTAssertEqual(try TagLibAudioMetadataPipeline().rawMetadataValueMap(for: original.url)["CUSTOMNOTE"], ["disk-edit"])
+
+        // 2) Defensively, even an unnormalized lowercase draft passed directly to the resolver
+        //    must still detect the conflict and preserve the external edit.
+        var unnormalizedDraft = try XCTUnwrap(original.metadataConflictBaseline?.values)
+        unnormalizedDraft["customnote"] = ["user-edit"]
+        XCTAssertThrowsError(try saveRaw(unnormalizedDraft, original: original, policy: .mergeNonConflicting)) { error in
+            guard let conflict = error as? MetadataConflictError else {
+                return XCTFail("Expected MetadataConflictError, got \(error)")
+            }
+            XCTAssertEqual(conflict.fields, ["CUSTOMNOTE"])
+        }
+        XCTAssertEqual(try TagLibAudioMetadataPipeline().rawMetadataValueMap(for: original.url)["CUSTOMNOTE"], ["disk-edit"])
+
+        // 3) Same-revision Apply cleanly replaces the existing custom value.
+        let fresh = try await TagLibAudioMetadataPipeline().loadAudioFile(at: original.url, id: UUID())
+        let freshStore = MetadataEditorStore(metadataPipeline: FixtureConflictPipeline())
+        freshStore.present(targetFiles: [fresh])
+        for _ in 0..<200 where freshStore.isLoading {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertFalse(freshStore.isLoading)
+        XCTAssertEqual(freshStore.addField(key: "customnote", values: ["final-edit"]), .applied)
+        _ = try saveRaw(try XCTUnwrap(freshStore.draftPropertyMaps[fresh.id]), original: fresh, policy: .mergeNonConflicting)
+        XCTAssertEqual(try TagLibAudioMetadataPipeline().rawMetadataValueMap(for: original.url)["CUSTOMNOTE"], ["final-edit"])
+    }
+
+    @MainActor
     private func waitForInspectorSave(_ viewModel: AudioViewModel) async throws {
         for _ in 0..<300 {
             if viewModel.metadataSaveProgress == nil { return }

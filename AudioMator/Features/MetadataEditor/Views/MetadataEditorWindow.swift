@@ -734,6 +734,7 @@ final class MetadataEditorStore: ObservableObject {
 
     func addField(key: String, values: [String]) -> MetadataFieldCommitOutcome {
         guard isEditable else { return .rejected(.staleDraft) }
+        guard !key.contains("\0") else { return .rejected(.emptyKey) }
         let rawKey = Self.normalizedFieldKey(key)
         guard !rawKey.isEmpty, !rawKey.contains("\0") else { return .rejected(.emptyKey) }
         guard !values.isEmpty else { return .rejected(.emptyValueList) }

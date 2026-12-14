@@ -258,4 +258,15 @@ nonisolated final class MetadataEditorDraftRowsTests: XCTestCase {
         XCTAssertEqual(aliasByID[.init(key: "CATALOGNUMBER", format: "mp4")]?.targetIDs, [firstM4A.id])
         XCTAssertEqual(aliasByID[.init(key: "CATALOG", format: "mp4")]?.targetIDs, [secondM4A.id])
     }
+
+    @MainActor
+    func testCustomRawKeyNormalizationPreservesMP4NativeKeysAndUpdatesExistingRow() {
+        XCTAssertEqual(MetadataFieldSuggestion.resolvedKey(for: "customnote"), "CUSTOMNOTE")
+        XCTAssertEqual(MetadataFieldSuggestion.resolvedKey(for: "  mixedCase_Tag  "), "MIXEDCASE_TAG")
+        XCTAssertEqual(MetadataFieldSuggestion.resolvedKey(for: "\0©grp"), "\0©grp")
+        XCTAssertEqual(
+            MetadataFieldSuggestion.resolvedKey(for: "\0----:com.apple.iTunes:Grouping"),
+            "\0----:com.apple.iTunes:Grouping"
+        )
+    }
 }

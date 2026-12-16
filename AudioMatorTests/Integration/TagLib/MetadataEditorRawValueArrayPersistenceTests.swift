@@ -1659,8 +1659,7 @@ nonisolated final class MetadataEditorRawValueArrayPersistenceTests: XCTestCase 
             XCTAssertNil(afterCGDelete.first { $0.key == "----:com.apple.iTunes:GROUPING" })
         }
 
-        // 3. Editing canonical GROUPING preserves both siblings. Deleting it
-        // is blocked up front while 0.8.5 verifies against the display alias.
+        // 3. Editing and deleting canonical GROUPING preserves both siblings.
         do {
             let url = try makeDisposableFixture("m4a")
             _ = try TagLibMetadataManager.applyMetadataPatch(.init(fields: [.contentGroup: .text("Keep native"), .grouping: .remove]), to: url)
@@ -1698,36 +1697,27 @@ nonisolated final class MetadataEditorRawValueArrayPersistenceTests: XCTestCase 
             XCTAssertEqual(afterUpperEdit.first { $0.key == "----:com.apple.iTunes:Grouping" }?.value, "Mixed")
 
             let reloaded = try await pipeline.loadAudioFile(at: url, id: file.id)
-            let bytesBeforeDelete = try Data(contentsOf: url)
-            let version = try XCTUnwrap(reloaded.metadataFileVersion)
-            XCTAssertThrowsError(
-                try TagLibMetadataManager.applyMetadataPatch(
-                    .init(fields: [.grouping: .remove]), to: url, expectedVersion: version
-                )
-            ) { error in
-                guard case TagLibManagerError.verificationFailed(let failures) = error else {
-                    return XCTFail("Expected Grouping verification failure, got \(error)")
-                }
-                XCTAssertTrue(failures.contains("Patched semantic field grouping remains after removal."))
-            }
-            XCTAssertEqual(try Data(contentsOf: url), bytesBeforeDelete)
+            let beforeItems = try mp4ItemBytes(at: url)
+            let nativeGroup = try XCTUnwrap(beforeItems.first { $0.dropFirst(4).starts(with: [0xA9, 0x67, 0x72, 0x70]) })
+            let mixed = try XCTUnwrap(beforeItems.first { $0.range(of: Data("Grouping".utf8)) != nil })
+            let canonical = try XCTUnwrap(beforeItems.first { $0.range(of: Data("GROUPING".utf8)) != nil })
 
             let deleteStore = MetadataEditorStore(metadataPipeline: pipeline)
             deleteStore.present(targetFiles: [reloaded])
             try await waitUntilLoaded(deleteStore)
             deleteStore.selectedRowIDs = [upperRowID]
-            let generation = deleteStore.draftGeneration
-            XCTAssertEqual(
-                deleteStore.deleteSelectedField(),
-                .rejected(.mp4MixedCaseFreeformBlocked(atomKey: "----:com.apple.iTunes:GROUPING"))
-            )
-            XCTAssertEqual(deleteStore.draftGeneration, generation)
-            XCTAssertFalse(deleteStore.hasUnsavedChanges)
-            XCTAssertEqual(try Data(contentsOf: url), bytesBeforeDelete)
-            let afterUpperDelete = try TagLibMetadataManager.readSnapshot(from: url).structured.mp4Atoms
-            XCTAssertEqual(afterUpperDelete.first { $0.key == "©grp" }?.value, "Keep native")
-            XCTAssertEqual(afterUpperDelete.first { $0.key == "----:com.apple.iTunes:GROUPING" }?.value, "Upper Edited")
-            XCTAssertEqual(afterUpperDelete.first { $0.key == "----:com.apple.iTunes:Grouping" }?.value, "Mixed")
+            XCTAssertEqual(deleteStore.deleteSelectedField(), .applied)
+            try await save(deleteStore, files: [reloaded])
+
+            let afterUpperDelete = try TagLibMetadataManager.readSnapshot(from: url)
+            XCTAssertEqual(afterUpperDelete.structured.mp4Atoms.first { $0.key == "©grp" }?.value, "Keep native")
+            XCTAssertNil(afterUpperDelete.structured.mp4Atoms.first { $0.key == "----:com.apple.iTunes:GROUPING" })
+            XCTAssertEqual(afterUpperDelete.structured.mp4Atoms.first { $0.key == "----:com.apple.iTunes:Grouping" }?.value, "Mixed")
+            XCTAssertEqual(afterUpperDelete.basic.grouping, "Mixed")
+            let afterItems = try mp4ItemBytes(at: url)
+            XCTAssertTrue(afterItems.contains(nativeGroup))
+            XCTAssertTrue(afterItems.contains(mixed))
+            XCTAssertFalse(afterItems.contains(canonical))
         }
     }
 
@@ -2421,6 +2411,30 @@ nonisolated final class MetadataEditorRawValueArrayPersistenceTests: XCTestCase 
     }
 
     // MARK: - Helpers
+
+    /// Walks the fixture's small 32-bit ilst boxes independently of TagLib.
+    private func mp4ItemBytes(at url: URL) throws -> [Data] {
+        let bytes = try Data(contentsOf: url)
+        let ilst = try XCTUnwrap(bytes.range(of: Data("ilst".utf8)))
+        func size(at start: Int) -> Int {
+            bytes[start..<(start + 4)].reduce(0) { ($0 << 8) | Int($1) }
+        }
+        let start = ilst.lowerBound - 4
+        guard start >= 0, size(at: start) >= 8, size(at: start) <= bytes.count - start else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        let end = start + size(at: start)
+        var offset = ilst.upperBound
+        var items: [Data] = []
+        while offset < end {
+            guard end - offset >= 8 else { throw CocoaError(.fileReadCorruptFile) }
+            let count = size(at: offset)
+            guard count >= 8, count <= end - offset else { throw CocoaError(.fileReadCorruptFile) }
+            items.append(bytes.subdata(in: offset..<(offset + count)))
+            offset += count
+        }
+        return items
+    }
 
     private func makeDisposableFixture(_ fileExtension: String) throws -> URL {
         let url = try MetadataTestTokens.makeFixtureCopy(fileExtension: fileExtension)

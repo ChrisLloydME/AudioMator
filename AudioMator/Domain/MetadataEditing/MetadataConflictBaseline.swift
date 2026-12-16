@@ -8,7 +8,13 @@ struct MetadataConflictBaseline: Hashable, Sendable {
     let yearText: String
     let structured: StructuredMetadata
     let mp4EditorFields: [String: MP4MetadataEditorField]
-    let audioContentIdentity: MetadataAudioContentIdentity?
+    private(set) var audioContentIdentity: MetadataAudioContentIdentity?
+
+    nonisolated func bindingAudioContent(_ identity: MetadataAudioContentIdentity) -> Self {
+        var baseline = self
+        baseline.audioContentIdentity = identity
+        return baseline
+    }
 
     nonisolated var editorValues: RawMetadataValueMap {
         var result = values

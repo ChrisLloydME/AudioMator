@@ -22,7 +22,7 @@ The app calls the following public package entry points. Their behavior is owned
 
 | App call site | Package API |
 | --- | --- |
-| `loadAudioFile` | `TagLibMetadataManager.readSnapshot(from:includingAudioContent:)`, `numberingInventory(at:)`, then the app's `AudioFile` loader |
+| `browseAudioFile` / `loadAudioFile` | One `readSnapshot(from:includingAudioContent:)` supplies the app loader with tags and `snapshot.numberingInventory`. Only explicit reload and write readback request continuity during loading. |
 | Conflict baseline/read | `TagLibMetadataManager.readSnapshot(from:includingAudioContent:)`, `fileVersion(at:)` |
 | Semantic write | `TagLibMetadataManager.applyMetadataPatch(_:to:expectedVersion:)` and its audio-content overload (also used by `writeMP4SemanticPatch`) |
 | MP4 editor write | `TagLibMetadataManager.applyMP4MetadataEditorPatch(_:raw:to:expectedVersion:)` |

@@ -1162,7 +1162,7 @@ extension AudioViewModel {
         retryTransientFailures: Bool
     ) async throws -> AudioFile {
         do {
-            return try await metadataPipeline.loadAudioFile(at: url, id: id)
+            return try await metadataPipeline.browseAudioFile(at: url, id: id)
         } catch is CancellationError {
             throw CancellationError()
         } catch {
@@ -1174,7 +1174,7 @@ extension AudioViewModel {
             // contents. Keep the scope alive and retry the read once instead of
             // requiring the user to select the same file again.
             try await Task.sleep(for: .milliseconds(200))
-            return try await metadataPipeline.loadAudioFile(at: url, id: id)
+            return try await metadataPipeline.browseAudioFile(at: url, id: id)
         }
     }
 

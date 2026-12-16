@@ -137,6 +137,51 @@ nonisolated final class TagLibUpgradeContractTests: XCTestCase {
     }
 
     @MainActor
+    func testBrowseUsesOneSnapshotAndBindsAudioContentOnlyAtTheLoadedRevision() async throws {
+        let url = try fixture()
+        _ = try TagLibMetadataManager.applyMetadataPatch(
+            MetadataPatch(numberText: MetadataNumberTextPatch(trackNumberText: "07/12")), to: url
+        )
+        var requests: [Bool] = []
+        let file = try await AudioFile(url: url) { url, includingAudioContent in
+            requests.append(includingAudioContent)
+            return try TagLibMetadataManager.readSnapshot(from: url, includingAudioContent: includingAudioContent)
+        }
+        XCTAssertEqual(requests, [false])
+        XCTAssertEqual(file.trackNumberText, "07/12")
+        XCTAssertEqual(file.trackTotal, 12)
+        let observation = try XCTUnwrap(file.observation)
+        XCTAssertNil(observation.conflictBaseline.audioContentIdentity)
+
+        let pipeline = TagLibAudioMetadataPipeline()
+        let browsed = try await pipeline.browseAudioFile(at: url, id: file.id)
+        XCTAssertNil(browsed.metadataConflictBaseline?.audioContentIdentity)
+        let identity = try XCTUnwrap(MetadataConflictResolver.captureAudioContent(for: observation, pipeline: pipeline))
+        let baseline = observation.conflictBaseline.bindingAudioContent(identity)
+        XCTAssertEqual(baseline.audioContentIdentity, try pipeline.conflictSnapshot(for: url).audioContentIdentity)
+        XCTAssertEqual(baseline.values, observation.conflictBaseline.values)
+        XCTAssertEqual(try pipeline.metadataFileVersion(at: url), observation.version)
+
+        // Change the revision in place so entry identity alone cannot reject it.
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1_234_567)],
+                                              ofItemAtPath: url.path)
+        XCTAssertNotEqual(try pipeline.metadataFileVersion(at: url), observation.version)
+        XCTAssertThrowsError(try MetadataConflictResolver.captureAudioContent(for: observation, pipeline: pipeline)) {
+            guard case TagLibManagerError.fileChanged = $0 else { return XCTFail("Unexpected error: \($0)") }
+        }
+        XCTAssertNil(file.metadataConflictBaseline?.audioContentIdentity)
+        var edit = SingleFileEditModel(from: file)
+        edit.title = "Must reload first"
+        let bytes = try Data(contentsOf: url)
+        XCTAssertThrowsError(try MetadataConflictResolver.writeMetadata(
+            MetadataEditPayload(edit, comparedTo: file), original: observation.conflictBaseline,
+            originalFingerprint: observation.fingerprint, originalVersion: observation.version,
+            policy: .mergeNonConflicting, pipeline: pipeline, url: url
+        ))
+        XCTAssertEqual(try Data(contentsOf: url), bytes)
+    }
+
+    @MainActor
     func testLongFilenameCanSaveWithAnExactVersion() async throws {
         let original = try fixture()
         let url = original.deletingLastPathComponent()

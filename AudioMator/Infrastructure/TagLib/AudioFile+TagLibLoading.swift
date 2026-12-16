@@ -70,7 +70,12 @@ extension AudioFile {
         return ""
     }
 
-    nonisolated init(url: URL, id: UUID = UUID()) async throws {
+    nonisolated init(
+        url: URL,
+        id: UUID = UUID(),
+        includingAudioContent: Bool = false,
+        readSnapshot: (URL, Bool) throws -> MetadataSnapshot = TagLibMetadataManager.readSnapshot(from:includingAudioContent:)
+    ) async throws {
         self.id = id
         self.url = url
 
@@ -78,17 +83,14 @@ extension AudioFile {
         //
         // A failed source read must remain a load failure so import and rescan recovery can react.
         let fingerprint = try AudioFileFingerprint.capture(at: url)
-        let snapshot = try TagLibMetadataManager.readSnapshot(from: url, includingAudioContent: true)
+        let snapshot = try readSnapshot(url, includingAudioContent)
         let tag = snapshot.basic
 
-        let numberingInventory = try? TagLibMetadataManager.numberingInventory(at: url)
-        if let version = numberingInventory?.fileVersion, version != snapshot.fileVersion {
-            throw TagLibManagerError.fileChanged
-        }
+        let numberingInventory = snapshot.numberingInventory
         let trackPair = TagLibNumberingProjection.pair(number: tag.track, total: tag.trackTotal,
-            text: tag.trackNumberText, inventory: numberingInventory?.track)
+            text: tag.trackNumberText, inventory: numberingInventory.track)
         let discPair = TagLibNumberingProjection.pair(number: tag.disc, total: tag.discTotal,
-            text: tag.discNumberText, inventory: numberingInventory?.disc)
+            text: tag.discNumberText, inventory: numberingInventory.disc)
 
         self.title       = tag.title
         self.artist      = tag.artist

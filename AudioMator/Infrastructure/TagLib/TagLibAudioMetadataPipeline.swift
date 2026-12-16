@@ -46,12 +46,20 @@ struct TagLibAudioMetadataPipeline: AudioMetadataPipeline {
     }
 
     nonisolated func loadAudioFile(at url: URL, id: UUID) async throws -> AudioFile {
+        try await loadAudioFile(at: url, id: id, includingAudioContent: true)
+    }
+
+    nonisolated func browseAudioFile(at url: URL, id: UUID) async throws -> AudioFile {
+        try await loadAudioFile(at: url, id: id, includingAudioContent: false)
+    }
+
+    nonisolated private func loadAudioFile(at url: URL, id: UUID, includingAudioContent: Bool) async throws -> AudioFile {
         do {
-            return try await AudioFile(url: url, id: id)
+            return try await AudioFile(url: url, id: id, includingAudioContent: includingAudioContent)
         } catch TagLibManagerError.fileChanged {
             // A read is safe to retry once; a commit must never be retried this way.
             try Task.checkCancellation()
-            return try await AudioFile(url: url, id: id)
+            return try await AudioFile(url: url, id: id, includingAudioContent: includingAudioContent)
         }
     }
 

@@ -59,6 +59,23 @@ enum MetadataConflictResolver {
         }
     }
 
+    /// Collect continuity for an existing observation without adopting a new revision.
+    nonisolated static func captureAudioContent(
+        for observation: AudioFile.Observation,
+        pipeline: any AudioMetadataPipeline
+    ) throws -> MetadataAudioContentIdentity? {
+        if let identity = observation.conflictBaseline.audioContentIdentity { return identity }
+        guard try pipeline.metadataFileVersion(at: observation.url) == observation.version else {
+            throw TagLibManagerError.fileChanged
+        }
+        let snapshot = try currentSnapshot(
+            pipeline: pipeline, url: observation.url, originalFingerprint: observation.fingerprint,
+            originalVersion: observation.version, original: observation.conflictBaseline
+        )
+        guard snapshot.fileVersion == observation.version else { throw TagLibManagerError.fileChanged }
+        return snapshot.audioContentIdentity
+    }
+
     nonisolated static func currentSnapshot(
         pipeline: any AudioMetadataPipeline,
         url: URL,

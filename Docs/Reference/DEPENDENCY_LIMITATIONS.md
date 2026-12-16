@@ -38,7 +38,7 @@ Typed Album, Artist, Catalog and Genre Store IDs accept nonnegative Swift `Int` 
 
 ## Audio Continuity
 
-Loading opts into the package's optional `audioContentIdentity`. Automatic conflict rebases require equal, non-nil baseline and current tokens and commit with both the baseline token and exact current version. An unchanged exact version may still save normally; two absent tokens never establish continuity. The package does not provide a token for MP4 or M4A. The token is package-owned and opaque to the app; its derivation, cost and layout coverage are package responsibilities.
+Quick Import and watched-folder loading obtain numbering inventory from the same metadata snapshot and skip the package's optional `audioContentIdentity`. Inspector selection and Metadata Editor read it when establishing an edit baseline and can bind it only to the same loaded revision. A change between import and that capture requires reload. Explicit reload and write readback may collect the token with the new observation. Automatic conflict rebases require equal, non-nil baseline and current tokens and commit with both the baseline token and exact current version. An unchanged exact version may still save normally; two absent tokens never establish continuity. The package does not provide a token for MP4 or M4A. The token is package-owned and opaque to the app; its derivation, cost and layout coverage are package responsibilities.
 
 Reviewed write authorization requires a nonoptional `MetadataFileVersion`; a
 load that cannot supply one produces no writable target. The app no longer has

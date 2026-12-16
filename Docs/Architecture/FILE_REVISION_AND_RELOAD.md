@@ -25,7 +25,7 @@ A conflict therefore does not prove that tags changed. It proves that the app ca
 1. Never retry a failed commit with `expectedVersion: nil` or by accepting the current version. That can overwrite concurrent edits.
 2. Never trust a basic tag projection as proof that native metadata is unchanged.
 3. Never substitute a different file that "looks the same" after a move, replacement, or delete.
-4. A semantic snapshot cannot prove audio identity. Replacements that change filesystem identity are refused even under priority policies. In-place replacement is rejected when the package audio token changes; unavailable tokens require explicit reload after a revision change. Metadata Editor baseline refresh uses the same check.
+4. Browse and import defer encoded-audio hashing. Inspector selection and Metadata Editor acquire the optional identity for the loaded revision. If the file changed before that baseline could be bound, reload before saving. A semantic snapshot cannot prove audio identity. Replacements that change filesystem identity are refused even under priority policies. In-place replacement is rejected when the package audio token changes; unavailable tokens require explicit reload after a revision change. Metadata Editor baseline refresh uses the same check.
 5. When the original device or inode is unavailable, every known identity component must still match. Size, modification time, and the original package version must remain unchanged. Editing an unchanged revision is permitted; automatic rebasing and refreshing an editor baseline to a changed revision are refused until an explicit reload. A fresh snapshot/version pair alone cannot establish continuity with the original file.
 
 ## Where Revision Checks Happen

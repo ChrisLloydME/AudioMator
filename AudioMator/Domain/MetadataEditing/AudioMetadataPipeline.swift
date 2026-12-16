@@ -248,6 +248,7 @@ typealias RawMetadataValueMap = [String: [String]]
 protocol AudioMetadataPipeline: Sendable {
     nonisolated var requiresTransactionalDirectoryAccess: Bool { get }
     nonisolated func loadAudioFile(at url: URL, id: UUID) async throws -> AudioFile
+    nonisolated func browseAudioFile(at url: URL, id: UUID) async throws -> AudioFile
     nonisolated func conflictSnapshot(for url: URL) throws -> MetadataSnapshot
     nonisolated func metadataFileVersion(at url: URL) throws -> MetadataFileVersion
     nonisolated func rawMetadataDumpText(for url: URL) -> String?
@@ -324,6 +325,10 @@ protocol AudioMetadataPipeline: Sendable {
 }
 
 extension AudioMetadataPipeline {
+    nonisolated func browseAudioFile(at url: URL, id: UUID) async throws -> AudioFile {
+        try await loadAudioFile(at: url, id: id)
+    }
+
     nonisolated func writeMP4EditorPatch(
         _ fields: [MetadataFieldKey: MetadataPatchValue],
         raw: RawMetadataPatch,

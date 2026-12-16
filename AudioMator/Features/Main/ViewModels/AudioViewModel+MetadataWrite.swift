@@ -30,7 +30,7 @@ nonisolated func unsupportedMetadataWriteFields(
 /// revision authority.
 private struct InspectorWritePlan: Sendable {
     enum Route: Sendable {
-        case draft(ReviewedMetadataDraft)
+        case draft(ReviewedMetadataDraft, Task<[UUID: MetadataAudioContentIdentity], Never>?)
         case strict(ReviewedMetadataWrite)
         case rejected(String)
     }
@@ -227,7 +227,7 @@ extension AudioViewModel {
         var conflictAwareWrites: [ReviewedMetadataWrite] = []
         for plan in plans {
             switch plan.route {
-            case .draft(let draft): conflictAwareWrites.append(draft.write)
+            case .draft(let draft, _): conflictAwareWrites.append(draft.write)
             case .strict(let write): strictWrites.append(write)
             case .rejected: break
             }
@@ -388,7 +388,7 @@ extension AudioViewModel {
                 write: write,
                 baseline: baseline,
                 policy: policy
-            )))
+            ), inspectorAudioContent))
         }
         return plan(.strict(write))
     }
@@ -402,7 +402,14 @@ extension AudioViewModel {
             return .failure(message)
         case .strict(let write):
             return await executeReviewedMetadataWrite(write, publication: publication)
-        case .draft(let draft):
+        case .draft(let draft, let capture):
+            if let capture, let snapshotID = plan.sourceSnapshotID,
+               let identity = await capture.value[snapshotID] {
+                let bound = ReviewedMetadataDraft(
+                    write: draft.write, baseline: draft.baseline.bindingAudioContent(identity), policy: draft.policy
+                )
+                return await executeReviewedDraftMetadataWrite(bound, publication: publication)
+            }
             return await executeReviewedDraftMetadataWrite(draft, publication: publication)
         }
     }

@@ -1,5 +1,6 @@
 import AVFoundation
 import CoreMedia
+import CoreServices
 import Foundation
 import TagLibAudioMetadata
 
@@ -68,6 +69,32 @@ extension AudioFile {
         }
 
         return ""
+    }
+
+    /// FLAC STREAMINFO may omit the sample count. AVURLAsset and AVAudioFile
+    /// can report zero in that case even when AVAudioFile can decode the stream.
+    @concurrent
+    private static func decodedFLACDuration(at url: URL) async throws -> Double? {
+        let file = try AVAudioFile(forReading: url)
+        guard file.fileFormat.streamDescription.pointee.mFormatID == kAudioFormatFLAC,
+              file.processingFormat.sampleRate > 0 else { return nil }
+        if file.length > 0 {
+            return Double(file.length) / file.processingFormat.sampleRate
+        }
+        guard let pcm = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: 16_384) else {
+            return nil
+        }
+        var frames: Int64 = 0
+        repeat {
+            try Task.checkCancellation()
+            do {
+                try file.read(into: pcm)
+            } catch let error as NSError where error.domain == NSOSStatusErrorDomain && error.code == Int(eofErr) {
+                break
+            }
+            frames += Int64(pcm.frameLength)
+        } while pcm.frameLength > 0
+        return Double(frames) / file.processingFormat.sampleRate
     }
 
     nonisolated init(
@@ -178,6 +205,11 @@ extension AudioFile {
                 durationSeconds = seconds
             }
         }
+        if durationSeconds <= 0, ["flac", "oga", "ogg"].contains(url.pathExtension.lowercased()),
+           let decodedDuration = try? await Self.decodedFLACDuration(at: url) {
+            durationSeconds = decodedDuration
+        }
+        try Task.checkCancellation()
         self.duration = durationSeconds
 
         var bitrateKbps = tag.bitrate

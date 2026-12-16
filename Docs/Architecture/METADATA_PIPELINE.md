@@ -2,7 +2,7 @@
 
 This document describes how AudioMator reads metadata into application state, turns edits into writes, and interprets the result. It is the reference for changes to `Domain/MetadataEditing`, `Infrastructure/TagLib`, and the write extensions under `Features/Main/ViewModels`.
 
-AudioMator pins published `TagLibAudioMetadata` **0.8.5** (revision `4abb29d4ba73db6abb14079e5a1382b4bdeb9b76`) through the normal Xcode project and committed `Package.resolved`; there is no local override in normal builds. The shared contract is **`AM-TLAM-MAPPING-2.2`** (see [Metadata Mapping Specification](METADATA_MAPPING_SPEC.md)); current restrictions are in [Dependency Limitations](../Reference/DEPENDENCY_LIMITATIONS.md).
+AudioMator pins published `TagLibAudioMetadata` **0.8.6** (revision `3bda42a922d01c9493b4a870cc88f8168d7e5a9f`) through the normal Xcode project and committed `Package.resolved`; there is no local override in normal builds. The shared contract is **`AM-TLAM-MAPPING-2.2`** (see [Metadata Mapping Specification](METADATA_MAPPING_SPEC.md)); current restrictions are in [Dependency Limitations](../Reference/DEPENDENCY_LIMITATIONS.md).
 
 ## Boundary Summary
 
@@ -240,6 +240,8 @@ The package owns:
 - the opaque expected-version guard,
 - durability reporting.
 
+The package pins the parent directory descriptor before staging and revalidates the directory path, staged entry and destination entry just before committing with `renameat` relative to that descriptor. The process-local transaction lock serializes cooperating package callers. A separate process can still change an entry between the final check and the rename because POSIX does not combine the revision check with replacement. See [Security and Data Integrity](../Security/SECURITY_AND_DATA_INTEGRITY.md).
+
 AudioMator interprets the returned `warnings` and commit status:
 
 - normal warnings are surfaced in the HUD and save issue log,
@@ -292,7 +294,7 @@ The app does not maintain a per-format write table. It consumes the package's ca
 | Error | Meaning | App behavior |
 | --- | --- | --- |
 | `TagLibManagerError.fileChanged` | Source read revision mismatch or expected-version mismatch | Fail closed before replacing the file; report reload/conflict; never retry a commit with a cleared version |
-| Pre-commit staged package verification error | Staged write or readback verification failed before atomic file replacement (for ordinary semantic and raw writes in `TagLibAudioMetadata` 0.8.5) | Fail closed before replacing the original file; report failure with original file bytes unchanged |
+| Pre-commit staged package verification error | Staged write or readback verification failed before atomic file replacement (for ordinary semantic and raw writes in `TagLibAudioMetadata` 0.8.6) | Fail closed before replacing the original file; report failure with original file bytes unchanged |
 | Post-commit reload failure | Atomic file replacement committed on disk, but the subsequent app-side metadata reload failed | Report committed write with reload warning/recovery guidance; never claim nothing was written or encourage retrying the write |
 | `TagLibManagerError.committedButDurabilityUncertain` | Atomic file replacement committed on disk, but directory durability sync was not confirmed | Report success with warning; do not encourage retry |
 | Cocoa file errors | Permission, missing file, access denied | Failure; ask for folder access when applicable |

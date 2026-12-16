@@ -63,6 +63,19 @@ struct TagLibAudioMetadataPipeline: AudioMetadataPipeline {
         }
     }
 
+    nonisolated static func readArtwork(for file: AudioFile) throws -> Data? {
+        guard let version = file.metadataFileVersion, let summary = file.artworkSummary else { return nil }
+        guard try TagLibMetadataManager.fileVersion(at: file.url) == version else {
+            throw TagLibManagerError.fileChanged
+        }
+        let tag = try TagLibMetadataManager.readMetadataResult(from: file.url)
+        guard try TagLibMetadataManager.fileVersion(at: file.url) == version,
+              let data = tag.artworkData, ArtworkContentSummary(data) == summary else {
+            throw TagLibManagerError.fileChanged
+        }
+        return data
+    }
+
     nonisolated func conflictSnapshot(for url: URL) throws -> MetadataSnapshot {
         try TagLibMetadataManager.readSnapshot(from: url, includingAudioContent: true)
     }

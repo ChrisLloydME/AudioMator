@@ -208,7 +208,7 @@ struct InspectorPane: View {
 
     private func hasArtwork(for file: AudioFile) -> Bool {
         switch currentEdit(for: file)?.artworkEditAction ?? .unchanged {
-        case .unchanged: return file.artworkData != nil
+        case .unchanged: return file.artworkSummary != nil
         case .replace: return true
         case .remove: return false
         }

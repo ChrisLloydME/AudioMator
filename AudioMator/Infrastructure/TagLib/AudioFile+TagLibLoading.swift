@@ -230,7 +230,7 @@ extension AudioFile {
 
         // MARK: – Artwork via the same authoritative editable metadata source
 
-        self.artworkData = tag.artworkData
+        self.artworkSummary = tag.artworkData.map(ArtworkContentSummary.init)
 
         // AVFoundation reads above can suspend. Never publish metadata from one
         // revision paired with the fingerprint of a later revision.

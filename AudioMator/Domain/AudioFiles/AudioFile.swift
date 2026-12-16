@@ -87,7 +87,7 @@ struct AudioFile: Identifiable, Sendable {
     let format: String
 
     // MARK: – Artwork
-    let artworkData: Data?
+    let artworkSummary: ArtworkContentSummary?
     // The only write-authorizing value. Nil means this snapshot carries no
     // authority (display projection, failed readback, or recovery block).
     let observation: Observation?
@@ -201,7 +201,7 @@ struct AudioFile: Identifiable, Sendable {
         sampleRate: Double,
         channels: Int,
         format: String,
-        artworkData: Data?,
+        artworkSummary: ArtworkContentSummary?,
         date: String = "",
         originalReleaseDate: String = "",
         advisoryRawValue: String? = nil,
@@ -263,7 +263,7 @@ struct AudioFile: Identifiable, Sendable {
         self.sampleRate = sampleRate
         self.channels = channels
         self.format = format
-        self.artworkData = artworkData
+        self.artworkSummary = artworkSummary
         self.observation = observation
         self.requiresMetadataRefreshBeforeWriting = requiresMetadataRefreshBeforeWriting
     }
@@ -316,7 +316,7 @@ struct AudioFile: Identifiable, Sendable {
             sampleRate: sampleRate,
             channels: channels,
             format: format,
-            artworkData: artworkData,
+            artworkSummary: artworkSummary,
             date: date,
             originalReleaseDate: originalReleaseDate,
             advisoryRawValue: advisoryRawValue,

@@ -7,6 +7,9 @@ struct MetadataConflictBaseline: Hashable, Sendable {
     let values: RawMetadataValueMap
     let yearText: String
     let structured: StructuredMetadata
+    let artwork: [EmbeddedArtworkSummary]
+    let id3PictureContents: [ArtworkContentSummary?]
+    let asfPictureContents: [ArtworkContentSummary?]
     let mp4EditorFields: [String: MP4MetadataEditorField]
     private(set) var audioContentIdentity: MetadataAudioContentIdentity?
 
@@ -44,7 +47,30 @@ struct MetadataConflictBaseline: Hashable, Sendable {
             guard !key.isEmpty else { return }
             result[key, default: []].append(contentsOf: entry.values.isEmpty ? [entry.value] : entry.values)
         }
-        structured = snapshot.structured
+        var metadata = snapshot.structured
+        artwork = metadata.artwork.map {
+            EmbeddedArtworkSummary(
+                container: $0.container, pictureType: $0.pictureType, pictureTypeCode: $0.pictureTypeCode,
+                mimeType: $0.mimeType, description: $0.description, content: ArtworkContentSummary($0.data)
+            )
+        }
+        metadata.artwork = []
+
+        // The native inspection projections can also contain copies of these images.
+        var id3Pictures: [ArtworkContentSummary?] = []
+        for index in metadata.id3v2Frames.indices where metadata.id3v2Frames[index].frameID == "APIC" {
+            id3Pictures.append(metadata.id3v2Frames[index].data.map(ArtworkContentSummary.init))
+            metadata.id3v2Frames[index].data = nil
+        }
+        id3PictureContents = id3Pictures
+
+        var asfPictures: [ArtworkContentSummary?] = []
+        for index in metadata.asfAttributes.indices where metadata.asfAttributes[index].key == "WM/Picture" {
+            asfPictures.append(metadata.asfAttributes[index].data.map(ArtworkContentSummary.init))
+            metadata.asfAttributes[index].data = nil
+        }
+        asfPictureContents = asfPictures
+        structured = metadata
         mp4EditorFields = Dictionary(uniqueKeysWithValues: snapshot.editableMP4Fields.map {
             (MetadataEditorDraftKey.native($0.atomKey), $0)
         })

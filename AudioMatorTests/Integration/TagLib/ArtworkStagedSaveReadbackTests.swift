@@ -60,7 +60,7 @@ nonisolated final class ArtworkStagedSaveReadbackTests: XCTestCase {
             try await saveFinished(viewModel)
 
             let saved = try await pipeline.loadAudioFile(at: url, id: file.id)
-            XCTAssertEqual(saved.artworkData, expectedPNG, "Artwork PNG bytes must round-trip (\(fileExtension))")
+            XCTAssertEqual(try TagLibAudioMetadataPipeline.readArtwork(for: saved), expectedPNG, "Artwork PNG bytes must round-trip (\(fileExtension))")
             XCTAssertEqual(saved.title, "Artwork Save Title", "Unrelated edit must persist (\(fileExtension))")
             XCTAssertEqual(saved.album, originalAlbum, "Unrelated fields must survive (\(fileExtension))")
             XCTAssertNotEqual(originalBytes, try Data(contentsOf: url), "Save must have written the file")
@@ -76,12 +76,48 @@ nonisolated final class ArtworkStagedSaveReadbackTests: XCTestCase {
             viewModel.saveInspectorEdits()
             try await saveFinished(viewModel)
             let cleared = try await pipeline.loadAudioFile(at: url, id: file.id)
-            XCTAssertNil(cleared.artworkData, "Clear must round-trip removal (\(fileExtension))")
+            XCTAssertNil(cleared.artworkSummary, "Clear must round-trip removal (\(fileExtension))")
             XCTAssertEqual(cleared.title, "Artwork Save Title", fileExtension)
 
             // Keep the original title meaningful in the failure output.
             XCTAssertEqual(originalTitle.isEmpty, true, fileExtension)
         }
+    }
+
+    @MainActor
+    func testEmbeddedArtworkSummariesDetectConflictsAndPreviewRejectsStaleRevision() async throws {
+        let url = try MetadataTestTokens.makeFixtureCopy(fileExtension: "flac")
+        defer { MetadataTestTokens.removeFixtureCopy(at: url) }
+        let image = Self.tinyPNGData
+        _ = try TagLibMetadataManager.applyMetadataPatch(
+            MetadataPatch(artwork: .replace([StructuredArtwork(mimeType: "image/png", data: image)])), to: url
+        )
+        let file = try await pipeline.loadAudioFile(at: url, id: UUID())
+        let baseline = try XCTUnwrap(file.metadataConflictBaseline)
+        XCTAssertEqual(file.artworkSummary, ArtworkContentSummary(image))
+        XCTAssertTrue(baseline.structured.artwork.isEmpty)
+        XCTAssertEqual(baseline.artwork.map(\.content), [ArtworkContentSummary(image)])
+        XCTAssertEqual(try TagLibAudioMetadataPipeline.readArtwork(for: file), image)
+
+        var bytes = try Data(contentsOf: url)
+        let range = try XCTUnwrap(bytes.range(of: image))
+        bytes[range.upperBound - 1] ^= 1
+        try bytes.write(to: url) // In-place, same audio and file entry, different artwork.
+        XCTAssertThrowsError(try TagLibAudioMetadataPipeline.readArtwork(for: file))
+
+        let reloaded = try await pipeline.browseAudioFile(at: url, id: file.id)
+        XCTAssertNotEqual(reloaded.snapshotID, file.snapshotID)
+        XCTAssertNotEqual(reloaded.artworkSummary, file.artworkSummary)
+        XCTAssertEqual(try TagLibAudioMetadataPipeline.readArtwork(for: reloaded), bytes.subdata(in: range))
+
+        var edit = SingleFileEditModel(from: file)
+        edit.artworkEditAction = .remove
+        XCTAssertThrowsError(try MetadataConflictResolver.writeMetadata(
+            MetadataEditPayload(edit, comparedTo: file), original: baseline,
+            originalFingerprint: XCTUnwrap(file.fileFingerprint), originalVersion: XCTUnwrap(file.metadataFileVersion),
+            policy: .mergeNonConflicting, pipeline: pipeline, url: url
+        )) { XCTAssertTrue($0 is MetadataConflictError, "Unexpected error: \($0)") }
+        XCTAssertEqual(try Data(contentsOf: url), bytes)
     }
 
     @MainActor

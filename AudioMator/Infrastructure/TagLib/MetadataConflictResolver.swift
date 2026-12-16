@@ -365,10 +365,14 @@ enum MetadataConflictResolver {
         let new = current.structured
         guard old.id3v2Frames.filter(relevantFrame) == new.id3v2Frames.filter(relevantFrame),
               old.mp4Atoms.filter(relevantAtom) == new.mp4Atoms.filter(relevantAtom),
-              old.asfAttributes == new.asfAttributes else { return false }
+              old.asfAttributes == new.asfAttributes,
+              original.asfPictureContents == current.asfPictureContents else { return false }
         // ASF registry mappings do not enumerate every native alias. Comparing
         // all attributes is conservative and avoids guessing affected roles.
-        if fields.contains(.artwork) && old.artwork != new.artwork { return false }
+        if fields.contains(.artwork),
+           original.artwork != current.artwork || original.id3PictureContents != current.id3PictureContents {
+            return false
+        }
         if fields.contains(.comment) && old.comments != new.comments { return false }
         if fields.contains(.lyrics) && old.lyrics != new.lyrics { return false }
         return true
@@ -383,5 +387,7 @@ enum MetadataConflictResolver {
         return original.structured.id3v2Frames == current.structured.id3v2Frames
             && original.structured.mp4Atoms == current.structured.mp4Atoms
             && original.structured.asfAttributes == current.structured.asfAttributes
+            && original.id3PictureContents == current.id3PictureContents
+            && original.asfPictureContents == current.asfPictureContents
     }
 }

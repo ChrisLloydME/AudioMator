@@ -49,7 +49,7 @@ flowchart TD
     G --> I[technical fallback if TagLib values missing]
     H --> I
     I --> J[duration, bitrate, sample rate, channels, format]
-    J --> K[artwork bytes from snapshot]
+    J --> K[embedded artwork summaries from snapshot]
     K --> L{fingerprint and fileVersion still equal?}
     L -->|yes| return AudioFile
     L -->|no| M[throw TagLibManagerError.fileChanged]
@@ -60,10 +60,10 @@ Key rules:
 - The TagLib snapshot is the **editable-tag authority**. AVFoundation supplies display-only credits and technical fallbacks.
 - Credits (`TEXT`) are read through AVFoundation only when the snapshot does not establish presence/absence: MP3/MP2/WAV/AIFF/AIF/TTA when an ID3 `TEXT` frame exists, and other formats whose ID3 frames are not exposed. MP4 and Ogg-family containers skip the credits read; unknown extensions fall back to the AVFoundation read.
 - Technical values fall back to AVFoundation only when the TagLib value is non-positive or missing.
-- Artwork bytes come from the snapshot's editable projection.
+- The loader retains the editable cover's byte count and SHA-256 digest. Multi-selection compares these summaries without rereading covers.
 - The loader captures a fingerprint before the read and revalidates the fingerprint and the package file version after all awaits. A mismatch throws `fileChanged`; the adapter retries a **read** once, never a write.
 - On success the loader is the only production route that constructs the write-authorizing observation (`AudioFile.Observation`): requested ID, lexical URL, nonoptional package version, conflict baseline, and the verified fingerprint, all from that one read. A display or rename/recovery projection carries no observation; metadata writes require a coherent observation plus a clear recovery decision.
-- The snapshot also stores a `MetadataConflictBaseline` containing the raw value map, structured ID3/MP4/ASF/artwork/comment/lyrics projections, and optional package audio-content identity. `TagLibNumberingProjection` converts the package number inventory into displayed number/total/text.
+- The snapshot also stores a `MetadataConflictBaseline` containing the raw value map, structured ID3/MP4/ASF/comment/lyrics projections, ordered artwork descriptors and image digests, and optional package audio-content identity. `TagLibNumberingProjection` converts the package number inventory into displayed number/total/text.
 
 ### Reviewed writes and commit admission
 
@@ -143,6 +143,8 @@ The date picker preserves the stored fractional digits when reopening a seconds-
 `ContentAdvisory` has three values (`notExplicit`, `explicit`, `clean`) and the draft may be unset. The adapter maps unset to `.unspecified` only when the advisory changed; unchanged advisory is never submitted. Raw non-advisory values are preserved by the package.
 
 ### Artwork
+
+Inspector preview reads one selected cover on demand off the main actor. The read requires the observed file version and a matching digest. The existing eight-entry thumbnail cache uses immutable snapshot IDs, so reloading a file uses a new entry. The library and conflict baselines retain no embedded image payload; package snapshots still extract pictures transiently.
 
 `ArtworkEditAction` is `unchanged`, `replace(PendingArtwork)`, or `remove`. Replacement carries bytes and a MIME type; the adapter converts it into a `MetadataArtworkPatch` with one `StructuredArtwork` entry, or `.removeAll`.
 

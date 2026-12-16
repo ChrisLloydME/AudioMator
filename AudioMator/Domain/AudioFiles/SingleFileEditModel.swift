@@ -339,7 +339,7 @@ nonisolated struct SingleFileEditModel {
         case .replace:
             return true
         case .remove:
-            return hasMetadataChanges || file.artworkData != nil
+            return hasMetadataChanges || file.artworkSummary != nil
         }
     }
 
@@ -410,7 +410,7 @@ nonisolated struct SingleFileEditModel {
         case .replace:
             lines.append(String(localized: "Artwork: changed"))
         case .remove:
-            if file.artworkData != nil {
+            if file.artworkSummary != nil {
                 lines.append(String(localized: "Artwork: removed"))
             }
         }
@@ -728,7 +728,7 @@ enum MultiFileExplicitEditState: Hashable, Identifiable {
 
 enum MultiFileArtworkState {
     case none
-    case shared(Data)
+    case shared(AudioFile.ID)
     case mixed
 }
 
@@ -742,7 +742,7 @@ struct MultiFileEditModel {
     var explicitEditState: MultiFileExplicitEditState
     var artworkEditAction: ArtworkEditAction
 
-    init(files: [AudioFile], artworkState: MultiFileArtworkState? = nil) {
+    init(files: [AudioFile]) {
         var values = SingleFileEditModel()
         var mixedTextFields = Set<MultiFileEditableTextField>()
 
@@ -776,7 +776,7 @@ struct MultiFileEditModel {
         self.modifiedContainerFields = []
         self.mixedTextFields = mixedTextFields
         self.initialContentAdvisory = initialContentAdvisory
-        self.initialArtworkState = artworkState ?? MultiFileEditModel.resolveArtworkState(for: files)
+        self.initialArtworkState = MultiFileEditModel.resolveArtworkState(for: files)
         self.explicitEditState = .keepExisting
         self.artworkEditAction = .unchanged
     }
@@ -940,12 +940,12 @@ struct MultiFileEditModel {
 
     private static func resolveArtworkState(for files: [AudioFile]) -> MultiFileArtworkState {
         guard let firstFile = files.first else { return .none }
-        guard let firstArtworkData = firstFile.artworkData else {
-            return files.allSatisfy({ $0.artworkData == nil }) ? .none : .mixed
+        guard let firstArtworkSummary = firstFile.artworkSummary else {
+            return files.allSatisfy({ $0.artworkSummary == nil }) ? .none : .mixed
         }
 
-        return files.dropFirst().allSatisfy({ $0.artworkData == firstArtworkData })
-            ? .shared(firstArtworkData)
+        return files.dropFirst().allSatisfy({ $0.artworkSummary == firstArtworkSummary })
+            ? .shared(firstFile.id)
             : .mixed
     }
 }

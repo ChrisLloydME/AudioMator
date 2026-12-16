@@ -5,7 +5,16 @@ import SwiftUI
 
 struct InspectorArtworkSource: Sendable {
     let id: UUID
-    let data: Data
+    let load: @Sendable () -> Data?
+
+    nonisolated init(id: UUID, data: Data) {
+        self.init(id: id) { data }
+    }
+
+    nonisolated init(id: UUID, load: @escaping @Sendable () -> Data?) {
+        self.id = id
+        self.load = load
+    }
 }
 
 /// Keeps image work out of selection handling and SwiftUI body evaluation.
@@ -45,8 +54,8 @@ final class InspectorArtworkPreview: ObservableObject {
 
         let decode = decode
         let worker = Task.detached(priority: .userInitiated) {
-            guard !Task.isCancelled else { return nil as CGImage? }
-            return await decode(source.data)
+            guard !Task.isCancelled, let data = source.load(), !Task.isCancelled else { return nil as CGImage? }
+            return await decode(data)
         }
         self.worker = worker
         completion = Task { [weak self] in

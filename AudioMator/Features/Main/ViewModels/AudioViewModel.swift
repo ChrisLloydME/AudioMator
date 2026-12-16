@@ -176,7 +176,6 @@ final class AudioViewModel: ObservableObject, LRCLIBLyricsWriting {
     private(set) var inspectorAudioContent: Task<[UUID: MetadataAudioContentIdentity], Never>?
     private var isPublishingInspectorDraft = false
     let inspectorArtworkPreview = InspectorArtworkPreview()
-    private let inspectorArtworkComparisons = InspectorArtworkComparisonCache()
     @Published var metadataWriteHUD: MetadataWriteHUD?
     @Published var artworkLookupSession: ArtworkLookupSession?
     @Published var metadataSaveProgress: MetadataSaveProgress?
@@ -603,10 +602,7 @@ final class AudioViewModel: ObservableObject, LRCLIBLyricsWriting {
 
         edit = nil
         editSourceFileID = nil
-        multiEdit = MultiFileEditModel(
-            files: baselines,
-            artworkState: inspectorArtworkComparisons.resolve(baselines)
-        )
+        multiEdit = MultiFileEditModel(files: baselines)
     }
 
     /// Detached pending-review session for captured targets that disappeared
@@ -838,8 +834,7 @@ final class AudioViewModel: ObservableObject, LRCLIBLyricsWriting {
         multiEdit = InspectorDraftDelta.reappliedMultiDraft(
             readbackFiles: files,
             live: live,
-            submitted: submitted,
-            artworkState: inspectorArtworkComparisons.resolve(files)
+            submitted: submitted
         )
     }
 

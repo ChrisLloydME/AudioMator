@@ -142,7 +142,7 @@ Committed fixtures live in `AudioMatorTests/Fixtures` and are copied to temporar
 - Artwork: `testCover.jpg`.
 - Metadata exchange: ten `aurora-*.flac` files (byte-identical copies of the FLAC fixture, verified by SHA-256) plus pipe/tab/comma/semicolon text fixtures and an expected-output file.
 
-There are no committed AIFF or Opus fixtures. Artwork write/clear coverage is limited to MP3, M4A, and FLAC.
+There are no committed AIFF or Opus fixtures. Artwork write/clear coverage is limited to MP3, M4A, and FLAC. Inspector artwork tests also cover summary-only multi-selection, stale preview rejection on reload and conflicts when an embedded image changes in place.
 
 ## Network Tests
 

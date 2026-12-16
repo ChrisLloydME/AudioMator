@@ -7,55 +7,23 @@ import XCTest
 
 nonisolated final class InspectorArtworkPreviewTests: XCTestCase {
     @MainActor
-    func testLargeSharedSelectionDoesNotThrashPairCacheWhenExtendedOrAnchorChanges() {
-        var comparisons = 0
-        let cache = InspectorArtworkComparisonCache {
-            comparisons += 1
-            return $0 == $1
+    func testLargeSharedSelectionUsesOnlySummariesAndDetectsMiddleByteChanges() {
+        let bytes = Data(repeating: 1, count: 4_096)
+        let original = AudioFileTestFactory.make(artworkData: bytes)
+        var files = [original] + (0..<3_000).map { _ in AudioFileTestFactory.make(artworkData: bytes) }
+        guard case .shared(original.id) = MultiFileEditModel(files: files).initialArtworkState else {
+            return XCTFail("Expected shared artwork without disk reads")
         }
-        var files = (0..<3_000).map { _ in
-            AudioFileTestFactory.make(artworkData: Data(repeating: 1, count: 4_096))
-        }
-        guard case .shared = cache.resolve(files) else { return XCTFail("Expected shared artwork") }
-        XCTAssertEqual(comparisons, files.count - 1)
-        guard case .shared = cache.resolve(files) else { return XCTFail("Expected cached shared artwork") }
-        XCTAssertEqual(comparisons, files.count - 1)
-        guard case .shared = cache.resolve(Array(files.dropFirst())) else { return XCTFail("Expected shared artwork with another anchor") }
-        XCTAssertEqual(comparisons, files.count - 1)
-        files.append(AudioFileTestFactory.make(artworkData: Data(repeating: 1, count: 4_096)))
-        guard case .shared = cache.resolve(files) else { return XCTFail("Expected extended shared artwork") }
-        XCTAssertEqual(comparisons, files.count - 1)
-        let previous = files[1]
-        var changed = Data(repeating: 1, count: 4_096)
+        var changed = bytes
         changed[2_048] = 2
-        files[1] = AudioFileTestFactory.make(id: previous.id, url: previous.url, artworkData: changed)
-        guard case .mixed = cache.resolve(files) else { return XCTFail("A new snapshot must compare the complete bytes") }
-        XCTAssertEqual(comparisons, files.count)
-    }
-
-    @MainActor
-    func testExtendedMultiSelectionReusesExactArtworkComparisonsAndDetectsSameIDReload() {
-        var comparisons = 0
-        let cache = InspectorArtworkComparisonCache {
-            comparisons += 1
-            return $0 == $1
+        files[0] = AudioFileTestFactory.make(id: original.id, url: original.url, artworkData: changed)
+        guard case .mixed = MultiFileEditModel(files: files).initialArtworkState else {
+            return XCTFail("Expected mixed artwork after a same-size, same-ID change")
         }
-        let first = AudioFileTestFactory.make(artworkData: Data(repeating: 1, count: 4096))
-        let second = AudioFileTestFactory.make(artworkData: Data(repeating: 1, count: 4096))
-        let third = AudioFileTestFactory.make(artworkData: Data(repeating: 1, count: 4096))
-        guard case .shared = cache.resolve([first, second]) else { return XCTFail("Expected shared artwork") }
-        guard case .shared = cache.resolve([first, second, third]) else { return XCTFail("Expected shared artwork") }
-        XCTAssertEqual(comparisons, 2)
-        guard case .shared = cache.resolve([first, second]) else { return XCTFail("Expected cached shared artwork") }
-        XCTAssertEqual(comparisons, 2)
-
-        var changed = Data(repeating: 1, count: 4096)
-        changed[2049] = 2
-        let reloaded = AudioFileTestFactory.make(id: second.id, url: second.url, artworkData: changed)
-        guard case .mixed = cache.resolve([first, reloaded]) else { return XCTFail("Exact bytes must detect changed artwork") }
-        XCTAssertEqual(comparisons, 3)
-        guard case .mixed = cache.resolve([first, reloaded]) else { return XCTFail("Expected cached mixed artwork") }
-        XCTAssertEqual(comparisons, 3)
+        files[0] = AudioFileTestFactory.make(id: original.id, url: original.url)
+        guard case .mixed = MultiFileEditModel(files: files).initialArtworkState else {
+            return XCTFail("Expected mixed artwork when a cover is missing")
+        }
     }
 
     @MainActor
@@ -100,16 +68,18 @@ nonisolated final class InspectorArtworkPreviewTests: XCTestCase {
     @MainActor
     func testNewSnapshotForSameFileInvalidatesPreview() async throws {
         let fileID = UUID()
-        let original = AudioFileTestFactory.make(id: fileID, artworkData: try makePNG(width: 16, height: 16))
-        let refreshed = AudioFileTestFactory.make(id: fileID, artworkData: try makePNG(width: 32, height: 32))
+        let original = AudioFileTestFactory.make(id: fileID)
+        let originalPNG = try makePNG(width: 16, height: 16)
+        let refreshed = AudioFileTestFactory.make(id: fileID)
+        let refreshedPNG = try makePNG(width: 32, height: 32)
         XCTAssertNotEqual(original.snapshotID, refreshed.snapshotID)
         let copy = original
         XCTAssertEqual(copy.snapshotID, original.snapshotID)
         let preview = InspectorArtworkPreview()
-        preview.update(InspectorArtworkSource(id: original.snapshotID, data: try XCTUnwrap(original.artworkData)))
+        preview.update(InspectorArtworkSource(id: original.snapshotID, data: originalPNG))
         try await waitUntil { preview.image != nil }
         let previousImage = preview.image
-        preview.update(InspectorArtworkSource(id: refreshed.snapshotID, data: try XCTUnwrap(refreshed.artworkData)))
+        preview.update(InspectorArtworkSource(id: refreshed.snapshotID, data: refreshedPNG))
         XCTAssertNil(preview.image)
         try await waitUntil { preview.image != nil }
         XCTAssertFalse(preview.image === previousImage)

@@ -687,7 +687,7 @@ nonisolated final class TagLibReadWriteIntegrationTests: XCTestCase {
         }
 
         let untouched = try await pipeline.loadAudioFile(at: workingURL, id: UUID())
-        XCTAssertNil(untouched.artworkData)
+        XCTAssertNil(untouched.artworkSummary)
         XCTAssertTrue(try coverLines().isEmpty)
 
         let jpeg = try Data(contentsOf: bundledArtworkFixtureURL(named: "testCover.jpg"))
@@ -710,7 +710,7 @@ nonisolated final class TagLibReadWriteIntegrationTests: XCTestCase {
         func checkCovers() async throws -> AudioFile {
             XCTAssertEqual(try coverLines(), expectedLines)
             let file = try await pipeline.loadAudioFile(at: workingURL, id: untouched.id)
-            XCTAssertEqual(file.artworkData, jpeg)
+            XCTAssertEqual(try TagLibAudioMetadataPipeline.readArtwork(for: file), jpeg)
             let artwork = try pipeline.conflictSnapshot(for: workingURL).structured.artwork
             XCTAssertEqual(artwork.map(\.data), [jpeg, png])
             return file
@@ -738,7 +738,7 @@ nonisolated final class TagLibReadWriteIntegrationTests: XCTestCase {
         _ = try TagLibMetadataManager.applyMetadataPatch(MetadataPatch(artwork: .removeAll), to: workingURL)
         XCTAssertTrue(try coverLines().isEmpty)
         let cleared = try await pipeline.loadAudioFile(at: workingURL, id: untouched.id)
-        XCTAssertNil(cleared.artworkData)
+        XCTAssertNil(cleared.artworkSummary)
     }
 
     @MainActor
@@ -1000,8 +1000,8 @@ nonisolated final class TagLibReadWriteIntegrationTests: XCTestCase {
             )
 
             let withArtwork = try await pipeline.loadAudioFile(at: workingURL, id: baseline.id)
-            XCTAssertNotNil(withArtwork.artworkData, fixtureName)
-            XCTAssertEqual(withArtwork.artworkData, artworkData, "Artwork bytes should round-trip for \(fixtureName)")
+            XCTAssertNotNil(withArtwork.artworkSummary, fixtureName)
+            XCTAssertEqual(try TagLibAudioMetadataPipeline.readArtwork(for: withArtwork), artworkData, "Artwork bytes should round-trip for \(fixtureName)")
 
             edit = SingleFileEditModel(from: withArtwork)
             edit.artworkEditAction = .remove
@@ -1011,7 +1011,7 @@ nonisolated final class TagLibReadWriteIntegrationTests: XCTestCase {
                 expectedVersion: withArtwork.metadataFileVersion
             )
             let withoutArtwork = try await pipeline.loadAudioFile(at: workingURL, id: baseline.id)
-            XCTAssertNil(withoutArtwork.artworkData, fixtureName)
+            XCTAssertNil(withoutArtwork.artworkSummary, fixtureName)
         }
     }
 

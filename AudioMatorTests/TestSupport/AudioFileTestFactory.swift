@@ -217,7 +217,7 @@ enum AudioFileTestFactory {
             sampleRate: 0,
             channels: 0,
             format: "",
-            artworkData: artworkData,
+            artworkSummary: artworkData.map(ArtworkContentSummary.init),
             date: date,
             originalReleaseDate: originalReleaseDate,
             advisoryRawValue: advisoryRawValue,

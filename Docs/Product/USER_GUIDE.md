@@ -160,7 +160,7 @@ Settings → Conflicts controls what happens when a file changes on disk while a
 
 Track number/total tracks, disc number/total discs, and artwork are handled as groups. Preview-based tools, online write plans, track renumbering, lyrics application, and Erase All Tags keep stricter revision requirements and are not affected by this setting.
 
-Automatic conflict merging applies only to formats that supply a verifiable audio-content continuity token (currently native FLAC and supported WAV/AIFF layouts). For formats without a continuity token (such as MP3, M4A, Ogg, Opus, or legacy-prefixed FLAC), AudioMator fails closed when a file changes on disk and requires **Reload from Disk** under every strategy.
+Automatic conflict merging requires matching audio-content continuity tokens. Supported layouts include native and ID3v2-prefixed FLAC, MP3, MP4/M4A with AAC or ALAC, Ogg Vorbis and Opus, WAV, and AIFF. If the audio layout cannot be verified, or the file changes before the original token is captured for editing, use **Reload from Disk**.
 
 ### Reload from Disk
 

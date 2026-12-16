@@ -38,7 +38,7 @@ Typed Album, Artist, Catalog and Genre Store IDs accept nonnegative Swift `Int` 
 
 ## Audio Continuity
 
-Quick Import and watched-folder loading obtain numbering inventory from the same metadata snapshot and skip the package's optional `audioContentIdentity`. Inspector selection and Metadata Editor read it when establishing an edit baseline and can bind it only to the same loaded revision. A change between import and that capture requires reload. Explicit reload and write readback may collect the token with the new observation. Automatic conflict rebases require equal, non-nil baseline and current tokens and commit with both the baseline token and exact current version. An unchanged exact version may still save normally; two absent tokens never establish continuity. The package does not provide a token for MP4 or M4A. The token is package-owned and opaque to the app; its derivation, cost and layout coverage are package responsibilities.
+Quick Import and watched-folder loading obtain numbering inventory from the same metadata snapshot and skip the package's optional `audioContentIdentity`. Inspector selection and Metadata Editor read it when establishing an edit baseline and can bind it only to the same loaded revision. A change between import and that capture requires reload. Explicit reload and write readback may collect the token with the new observation. Automatic conflict rebases require equal, non-nil baseline and current tokens and commit with both the baseline token and exact current version. An unchanged exact version may still save normally; two absent tokens never establish continuity. The 0.8.6 token covers native or ID3v2-prefixed FLAC, MPEG audio, MP4/M4A with AAC or ALAC, Ogg Vorbis and Opus, and supported RIFF WAVE and AIFF/AIFF-C layouts. Raw AAC, ASF, and layouts whose encoded-audio boundaries cannot be verified yield no token. The token is package-owned and opaque to the app; its derivation, cost and layout coverage are package responsibilities.
 
 Reviewed write authorization requires a nonoptional `MetadataFileVersion`; a
 load that cannot supply one produces no writable target. The app no longer has
@@ -46,7 +46,7 @@ any nil-revision write path: the removed mixed helper and its optional expected
 version forwarding are gone. Such a file stays readable and must be reviewed
 again after a coherent reread.
 
-`MetadataFileVersion` remains an opaque revision token. Package support is limited by format and layout, so automatic rebases are unavailable whenever either snapshot lacks a token. Whole-file hashes are not used as a fallback. Current app integration coverage includes the same-inode content-replacement regression; it does not prove continuity for every container. WAV, AIFF/AIFF-C and native FLAC have been reported for the current pin, but the app treats continuity as optional and format-dependent rather than assumed.
+`MetadataFileVersion` remains an opaque revision token. Package support is limited by format and layout, so automatic rebases are unavailable whenever either snapshot lacks a token. Whole-file hashes are not used as a fallback. App integration tests cover same-entry non-conflicting tag edits and encoded audio mutations on MP3, AAC/M4A, and Ogg Vorbis. Continuity remains optional for each file.
 
 ## Number Text and Normalization
 

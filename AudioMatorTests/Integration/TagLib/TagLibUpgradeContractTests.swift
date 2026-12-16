@@ -89,7 +89,7 @@ nonisolated final class TagLibUpgradeContractTests: XCTestCase {
 
     @MainActor
     func testUnavailableAudioIdentityRequiresReloadAfterRevisionChange() async throws {
-        let url = try fixture(extension: "m4a")
+        let url = try fixture(extension: "aac")
         let pipeline = TagLibAudioMetadataPipeline()
         let file = try await pipeline.loadAudioFile(at: url, id: UUID())
         let baseline = try XCTUnwrap(file.metadataConflictBaseline)
@@ -111,6 +111,114 @@ nonisolated final class TagLibUpgradeContractTests: XCTestCase {
                 originalVersion: try XCTUnwrap(file.metadataFileVersion), policy: policy, pipeline: pipeline, url: url
             ))
             XCTAssertEqual(try Data(contentsOf: url), bytes)
+        }
+    }
+
+    @MainActor
+    func testExpandedAudioIdentityMergesSameEntryExternalTagChanges() async throws {
+        let pipeline = TagLibAudioMetadataPipeline()
+        for ext in ["mp3", "m4a", "ogg"] {
+            let url = try fixture(extension: ext)
+            let file = try await pipeline.browseAudioFile(at: url, id: UUID())
+            let observation = try XCTUnwrap(file.observation)
+            let token = try XCTUnwrap(MetadataConflictResolver.captureAudioContent(for: observation, pipeline: pipeline), ext)
+            let original = observation.conflictBaseline.bindingAudioContent(token)
+
+            // The other editor saves on a copy. Publish its bytes into the same file entry.
+            let copy = url.deletingLastPathComponent().appendingPathComponent("external.\(ext)")
+            try FileManager.default.copyItem(at: url, to: copy)
+            let externalArtist = "External Artist"
+            _ = try TagLibMetadataManager.applyMetadataPatch(
+                MetadataPatch(fields: [.artist: .text(externalArtist)]), to: copy
+            )
+            try Data(contentsOf: copy).write(to: url)
+            XCTAssertEqual(try AudioFileFingerprint.capture(at: url).fileNumber, observation.fingerprint.fileNumber, ext)
+            let external = try pipeline.conflictSnapshot(for: url)
+            XCTAssertNotEqual(external.fileVersion, observation.version, ext)
+            XCTAssertEqual(external.audioContentIdentity, token, ext)
+            XCTAssertEqual(external.basic.artist, externalArtist, ext)
+
+            var draft = SingleFileEditModel(from: file)
+            draft.title = "AudioMator Title"
+            _ = try MetadataConflictResolver.writeMetadata(
+                MetadataEditPayload(draft, comparedTo: file), original: original,
+                originalFingerprint: observation.fingerprint, originalVersion: observation.version,
+                policy: .mergeNonConflicting, pipeline: pipeline, url: url
+            )
+            let saved = try pipeline.conflictSnapshot(for: url)
+            XCTAssertEqual(saved.basic.artist, externalArtist, ext)
+            XCTAssertEqual(saved.basic.title, draft.title, ext)
+            XCTAssertEqual(saved.audioContentIdentity, token, ext)
+        }
+    }
+
+    @MainActor
+    func testExpandedAudioIdentityRejectsChangedEncodedAudioInSameEntry() async throws {
+        let pipeline = TagLibAudioMetadataPipeline()
+        for ext in ["mp3", "m4a", "ogg"] {
+            let url = try fixture(extension: ext)
+            let file = try await pipeline.browseAudioFile(at: url, id: UUID())
+            let observation = try XCTUnwrap(file.observation)
+            let token = try XCTUnwrap(MetadataConflictResolver.captureAudioContent(for: observation, pipeline: pipeline), ext)
+            let original = observation.conflictBaseline.bindingAudioContent(token)
+
+            var bytes = try Data(contentsOf: url)
+            try Self.changeEncodedAudio(in: &bytes, extension: ext)
+            try bytes.write(to: url)
+            XCTAssertEqual(try AudioFileFingerprint.capture(at: url).fileNumber, observation.fingerprint.fileNumber, ext)
+            let current = try pipeline.conflictSnapshot(for: url)
+            XCTAssertNotEqual(current.fileVersion, observation.version, ext)
+            XCTAssertNotEqual(try XCTUnwrap(current.audioContentIdentity, ext), token, ext)
+            XCTAssertEqual(current.basic.title, file.title, ext)
+            XCTAssertEqual(current.basic.artist, file.artist, ext)
+
+            var draft = SingleFileEditModel(from: file)
+            draft.title = "Must not save over changed audio"
+            for policy in MetadataConflictPolicy.allCases {
+                XCTAssertThrowsError(try MetadataConflictResolver.writeMetadata(
+                    MetadataEditPayload(draft, comparedTo: file), original: original,
+                    originalFingerprint: observation.fingerprint, originalVersion: observation.version,
+                    policy: policy, pipeline: pipeline, url: url
+                ), ext)
+                XCTAssertEqual(try Data(contentsOf: url), bytes, ext)
+            }
+        }
+    }
+
+    /// MP3 and M4A offsets are in the second encoded packet of the committed
+    /// fixture (from ffprobe packet positions). They leave container headers intact.
+    private static func changeEncodedAudio(in bytes: inout Data, extension ext: String) throws {
+        switch ext {
+        case "mp3":
+            XCTAssertEqual(bytes[25_859], 0x55)
+            bytes[25_859] ^= 1
+        case "m4a":
+            XCTAssertEqual(bytes[56], 0x14)
+            bytes[56] ^= 1
+        case "ogg":
+            // Recompute the final Vorbis audio page checksum so the package can
+            // still establish audio continuity evidence for this changed stream.
+            let capture = try XCTUnwrap(bytes.range(of: Data("OggS".utf8), options: .backwards))
+            let page = capture.lowerBound
+            guard bytes.count - page >= 27, bytes[page + 5] & 4 != 0 else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+            let payload = page + 27 + Int(bytes[page + 26])
+            guard payload < bytes.count else { throw CocoaError(.fileReadCorruptFile) }
+            bytes[payload + (bytes.count - payload) / 2] ^= 1
+            bytes.replaceSubrange((page + 22)..<(page + 26), with: repeatElement(UInt8.zero, count: 4))
+            var crc: UInt32 = 0
+            for byte in bytes[page...] {
+                crc ^= UInt32(byte) << 24
+                for _ in 0..<8 {
+                    crc = (crc << 1) ^ (crc & 0x8000_0000 == 0 ? 0 : 0x04C1_1DB7)
+                }
+            }
+            for offset in 0..<4 {
+                bytes[page + 22 + offset] = UInt8(truncatingIfNeeded: crc >> (8 * offset))
+            }
+        default:
+            throw CocoaError(.featureUnsupported)
         }
     }
 

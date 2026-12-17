@@ -8,6 +8,8 @@ This document covers two filesystem/metadata operations: renaming files from tem
 
 `makeFileRenamePlan(template:targetFiles:)` in `Domain/Rename/FileRenameTemplate.swift` renders each file's base name from the template, preserves the original extension, sanitizes unsafe characters, and produces a `FileRenamePlan` with per-row status.
 
+The filename comparison uses the shared [conversion preview layout](METADATA_EXCHANGE.md#planning).
+
 Statuses include:
 
 - `ready`,

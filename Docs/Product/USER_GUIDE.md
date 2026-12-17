@@ -203,6 +203,8 @@ Templates use `{{field}}` placeholders. Filename and text templates support `{{t
 
 Every mode builds a preview plan before applying changes. The preview identifies unmatched, ambiguous, invalid, unchanged, and writable rows. Files changed since the preview are rejected inside the file mutation reservation. There is no Refresh Preview button.
 
+Scroll the conversion page to review the preview. Comparison tables and text output grow as rows are added or text wraps. The CSV export preview shows up to 24 rows and scrolls horizontally when its columns exceed the available width.
+
 In **Filename to Metadata**, date fields accept freeform text such as `Spring 2024`. If the filename can be split in more than one valid way, its preview shows **Ambiguous Match** and skips that file. Adjust the template with more specific fixed text between fields, then review the new preview before applying.
 
 ### Text and CSV rules

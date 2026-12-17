@@ -22,7 +22,13 @@ struct MetadataTextExportPreviewList: View {
             .frame(maxWidth: .infinity, minHeight: 280)
         } else {
             MetadataConverterPreviewCard(title: "Text Lines", symbolName: "text.alignleft") {
-                MetadataTextExportPreviewAppKitList(rows: plan.rows)
+                LazyVStack(spacing: 0) {
+                    ForEach(plan.rows.indices, id: \.self) { index in
+                        ConverterPreviewRow(showsSeparator: index > 0) {
+                            MetadataExchangeAppKitRowFactory.textExportRow(plan.rows[index])
+                        }
+                    }
+                }
             }
         }
     }
@@ -81,58 +87,16 @@ struct MetadataExchangeImportPreviewList: View {
             .frame(maxWidth: .infinity, minHeight: 280)
         } else {
             MetadataConverterPreviewCard(title: "Metadata Comparison", symbolName: "arrow.left.arrow.right") {
-                MetadataExchangeImportPreviewAppKitList(
-                    rows: plan.rows,
-                    newValueTitle: isFieldTransfer ? String(localized: "New Value") : L10n.string("Imported")
-                )
+                let newValueTitle = isFieldTransfer ? String(localized: "New Value") : L10n.string("Imported")
+                LazyVStack(spacing: 0) {
+                    ForEach(plan.rows.indices, id: \.self) { index in
+                        ConverterPreviewRow(showsSeparator: index > 0) {
+                            MetadataExchangeAppKitRowFactory.importGroup(plan.rows[index], newValueTitle: newValueTitle)
+                        }
+                    }
+                }
             }
         }
-    }
-}
-
-private struct MetadataTextExportPreviewAppKitList: NSViewRepresentable {
-    let rows: [MetadataTextExportRow]
-
-    final class Coordinator {
-        var lastRows: [MetadataTextExportRow]?
-    }
-
-    func makeCoordinator() -> Coordinator {
-        Coordinator()
-    }
-
-    func makeNSView(context: Context) -> MetadataExchangePreviewContainerView {
-        MetadataExchangePreviewContainerView(estimatedRowHeight: 40)
-    }
-
-    func updateNSView(_ nsView: MetadataExchangePreviewContainerView, context: Context) {
-        if let lastRows = context.coordinator.lastRows,
-           Self.rowsEqual(lastRows, rows) {
-            return
-        }
-        context.coordinator.lastRows = rows
-        let capturedRows = rows
-        nsView.updateRows(
-            count: capturedRows.count,
-            makeRowView: { index in
-                MetadataExchangeAppKitRowFactory.textExportRow(capturedRows[index])
-            },
-            makeDividerView: {
-                MetadataExchangeAppKitRowFactory.divider()
-            }
-        )
-    }
-
-    private static func rowsEqual(_ lhs: [MetadataTextExportRow], _ rhs: [MetadataTextExportRow]) -> Bool {
-        guard lhs.count == rhs.count else { return false }
-        for index in lhs.indices {
-            if lhs[index].id != rhs[index].id
-                || lhs[index].fileName != rhs[index].fileName
-                || lhs[index].output != rhs[index].output {
-                return false
-            }
-        }
-        return true
     }
 }
 
@@ -173,82 +137,6 @@ private struct MetadataCSVExportPreviewAppKitList: NSViewRepresentable {
         scrollView.documentView = stack
     }
 }
-
-private struct MetadataExchangeImportPreviewAppKitList: NSViewRepresentable {
-    let rows: [MetadataExchangeImportPreviewRow]
-    let newValueTitle: String
-
-    final class Coordinator {
-        var lastRows: [MetadataExchangeImportPreviewRow]?
-        var lastNewValueTitle: String?
-    }
-
-    func makeCoordinator() -> Coordinator {
-        Coordinator()
-    }
-
-    func makeNSView(context: Context) -> MetadataExchangePreviewContainerView {
-        MetadataExchangePreviewContainerView(estimatedRowHeight: 112)
-    }
-
-    func updateNSView(_ nsView: MetadataExchangePreviewContainerView, context: Context) {
-        if context.coordinator.lastNewValueTitle == newValueTitle,
-           let lastRows = context.coordinator.lastRows,
-           Self.rowsEqual(lastRows, rows) {
-            return
-        }
-        context.coordinator.lastRows = rows
-        context.coordinator.lastNewValueTitle = newValueTitle
-        let capturedRows = rows
-        let capturedNewValueTitle = newValueTitle
-        nsView.updateRows(
-            count: capturedRows.count,
-            makeRowView: { index in
-                MetadataExchangeAppKitRowFactory.importGroup(
-                    capturedRows[index],
-                    newValueTitle: capturedNewValueTitle
-                )
-            },
-            makeDividerView: {
-                MetadataExchangeAppKitRowFactory.divider()
-            }
-        )
-    }
-
-    private static func rowsEqual(
-        _ lhs: [MetadataExchangeImportPreviewRow],
-        _ rhs: [MetadataExchangeImportPreviewRow]
-    ) -> Bool {
-        guard lhs.count == rhs.count else { return false }
-        for index in lhs.indices {
-            let left = lhs[index]
-            let right = rhs[index]
-            if left.id != right.id
-                || left.fileID != right.fileID
-                || left.fileName != right.fileName
-                || left.externalRecord != right.externalRecord
-                || left.status != right.status
-                || left.issueMessage != right.issueMessage
-                || left.changes.count != right.changes.count {
-                return false
-            }
-            for changeIndex in left.changes.indices {
-                let leftChange = left.changes[changeIndex]
-                let rightChange = right.changes[changeIndex]
-                if leftChange.field != rightChange.field
-                    || leftChange.currentValue != rightChange.currentValue
-                    || leftChange.importedValue != rightChange.importedValue
-                    || leftChange.willWrite != rightChange.willWrite
-                    || leftChange.isExplicitRemoval != rightChange.isExplicitRemoval {
-                    return false
-                }
-            }
-        }
-        return true
-    }
-}
-
-final class MetadataExchangePreviewContainerView: ConverterVirtualizedPreviewTableContainerView {}
 
 private enum MetadataExchangeAppKitRowFactory {
     static func textExportRow(_ row: MetadataTextExportRow) -> NSView {

@@ -37,31 +37,17 @@ nonisolated final class MetadataExchangePreviewLayoutTests: XCTestCase {
         let window = makeLayoutWindow(contentView: host, size: NSSize(width: 860, height: 720))
         defer { window.contentView = nil }
 
-        let container = try XCTUnwrap(findSubview(ofType: MetadataExchangePreviewContainerView.self, in: host))
-
-        // Exercise live AppKit updateConstraints + layout display cycles and width resize.
-        container.invalidateIntrinsicContentSize()
-        pumpLayout(window: window, contentView: host)
+        // Exercise live AppKit layout cycles across window sizes.
         window.setContentSize(NSSize(width: 920, height: 720))
         pumpLayout(window: window, contentView: host)
         window.setContentSize(NSSize(width: 860, height: 720))
         pumpLayout(window: window, contentView: host)
 
-        XCTAssertGreaterThan(container.bounds.width, 700)
-        // White inner card preserves the Preview box's minimum height instead of shrinking.
-        XCTAssertGreaterThanOrEqual(container.bounds.height, 240)
-        // Rendered row stays compact and pinned to the top of the card.
-        XCTAssertEqual(container.tableView.numberOfRows, 1)
-        let rowRect = container.tableView.rect(ofRow: 0)
-        XCTAssertLessThan(rowRect.height, 200)
-        XCTAssertEqual(rowRect.minY, 0, accuracy: 1.0)
-        let rowFrameInContainer = container.convert(rowRect, from: container.tableView)
-        XCTAssertEqual(rowFrameInContainer.maxY, container.bounds.height, accuracy: 2.0)
-
-        let cell = try XCTUnwrap(container.tableView.view(atColumn: 0, row: 0, makeIfNecessary: false))
-        let group = try XCTUnwrap(findSubview(ofType: NSStackView.self, in: cell))
-        let heading = try XCTUnwrap(group.arrangedSubviews.first)
-        XCTAssertLessThan(heading.frame.height, 80)
+        XCTAssertEqual(descendants(of: NSScrollView.self, in: host).count, 1)
+        let row = try XCTUnwrap(descendants(of: ConverterPreviewRowView.self, in: host).first)
+        XCTAssertGreaterThan(row.bounds.width, 700)
+        XCTAssertLessThan(row.bounds.height, 200)
+        XCTAssertGreaterThan(row.bounds.height, 0)
     }
 
     @MainActor
@@ -86,22 +72,11 @@ nonisolated final class MetadataExchangePreviewLayoutTests: XCTestCase {
         let window = makeLayoutWindow(contentView: host, size: NSSize(width: 796, height: 400))
         defer { window.contentView = nil }
 
-        let container = try XCTUnwrap(findSubview(ofType: MetadataExchangePreviewContainerView.self, in: host))
-        container.invalidateIntrinsicContentSize()
-        pumpLayout(window: window, contentView: host)
-
-        XCTAssertEqual(container.bounds.width, 796, accuracy: 2.0)
-        XCTAssertGreaterThanOrEqual(container.bounds.height, 240)
-        XCTAssertEqual(container.tableView.numberOfRows, 1)
-        let rowRect = container.tableView.rect(ofRow: 0)
-        XCTAssertLessThan(rowRect.height, 120)
-        let rowFrameInContainer = container.convert(rowRect, from: container.tableView)
-        XCTAssertEqual(rowFrameInContainer.maxY, container.bounds.height, accuracy: 2.0)
-
-        let cell = try XCTUnwrap(container.tableView.view(atColumn: 0, row: 0, makeIfNecessary: false))
-        let group = try XCTUnwrap(findSubview(ofType: NSStackView.self, in: cell))
-        let heading = try XCTUnwrap(group.arrangedSubviews.first)
-        XCTAssertLessThan(heading.frame.height, 80)
+        XCTAssertTrue(descendants(of: NSScrollView.self, in: host).isEmpty)
+        let row = try XCTUnwrap(descendants(of: ConverterPreviewRowView.self, in: host).first)
+        XCTAssertEqual(row.bounds.width, 796, accuracy: 2)
+        XCTAssertLessThan(row.bounds.height, 120)
+        XCTAssertGreaterThan(row.bounds.height, 0)
     }
 
     @MainActor
@@ -155,7 +130,6 @@ nonisolated final class MetadataExchangePreviewLayoutTests: XCTestCase {
         let longHost = NSHostingView(
             rootView: MetadataExchangeImportPreviewList(plan: longPlan, isFieldTransfer: true)
                 .frame(maxWidth: .infinity, minHeight: 280, alignment: .topLeading)
-                .frame(width: 796)
         )
         let longWindow = makeLayoutWindow(contentView: longHost, size: NSSize(width: 796, height: 600))
         defer { longWindow.contentView = nil }
@@ -170,16 +144,18 @@ nonisolated final class MetadataExchangePreviewLayoutTests: XCTestCase {
         let manyWindow = makeLayoutWindow(contentView: manyHost, size: NSSize(width: 796, height: 600))
         defer { manyWindow.contentView = nil }
 
-        let shortContainer = try XCTUnwrap(findSubview(ofType: MetadataExchangePreviewContainerView.self, in: shortHost))
-        let longContainer = try XCTUnwrap(findSubview(ofType: MetadataExchangePreviewContainerView.self, in: longHost))
-        let manyContainer = try XCTUnwrap(findSubview(ofType: MetadataExchangePreviewContainerView.self, in: manyHost))
+        let shortRow = try XCTUnwrap(descendants(of: ConverterPreviewRowView.self, in: shortHost).first)
+        let longRow = try XCTUnwrap(descendants(of: ConverterPreviewRowView.self, in: longHost).first)
+        let wideHeight = longRow.bounds.height
+        XCTAssertGreaterThan(wideHeight, shortRow.bounds.height + 30)
+        longWindow.setContentSize(NSSize(width: 640, height: 600))
+        pumpLayout(window: longWindow, contentView: longHost)
+        XCTAssertGreaterThan(longRow.bounds.height, wideHeight)
 
-        let shortHeight = shortContainer.tableView.rect(ofRow: 0).maxY
-        let longHeight = longContainer.tableView.rect(ofRow: 0).maxY
-        XCTAssertGreaterThan(longHeight, shortHeight + 30)
-        XCTAssertGreaterThan(manyContainer.bounds.height, 450)
-        let manyContentHeight = manyContainer.tableView.rect(ofRow: manyContainer.tableView.numberOfRows - 1).maxY
-        XCTAssertGreaterThanOrEqual(manyContentHeight, manyContainer.bounds.height - 2.0)
+        let scrollViews = descendants(of: NSScrollView.self, in: manyHost)
+        XCTAssertEqual(scrollViews.count, 1)
+        let document = try XCTUnwrap(scrollViews.first?.documentView)
+        XCTAssertGreaterThan(document.bounds.height, 450)
     }
 
     @MainActor
@@ -203,26 +179,15 @@ nonisolated final class MetadataExchangePreviewLayoutTests: XCTestCase {
         let window = makeLayoutWindow(contentView: host, size: NSSize(width: 796, height: 420))
         defer { window.contentView = nil }
 
-        let container = try XCTUnwrap(findSubview(ofType: MetadataFilenamePreviewContainerView.self, in: host))
-        container.invalidateIntrinsicContentSize()
-        pumpLayout(window: window, contentView: host)
-
-        XCTAssertEqual(container.bounds.width, 796, accuracy: 2.0)
-        XCTAssertGreaterThanOrEqual(container.bounds.height, 260)
-        XCTAssertEqual(container.tableView.numberOfRows, 1)
-        let rowRect = container.tableView.rect(ofRow: 0)
-        XCTAssertLessThan(rowRect.height, 220)
-        let rowFrameInContainer = container.convert(rowRect, from: container.tableView)
-        XCTAssertEqual(rowFrameInContainer.maxY, container.bounds.height, accuracy: 2.0)
-
-        let cell = try XCTUnwrap(container.tableView.view(atColumn: 0, row: 0, makeIfNecessary: false))
-        let group = try XCTUnwrap(findSubview(ofType: NSStackView.self, in: cell))
-        let heading = try XCTUnwrap(group.arrangedSubviews.first)
-        XCTAssertLessThan(heading.frame.height, 80)
+        XCTAssertTrue(descendants(of: NSScrollView.self, in: host).isEmpty)
+        let row = try XCTUnwrap(descendants(of: ConverterPreviewRowView.self, in: host).first)
+        XCTAssertEqual(row.bounds.width, 796, accuracy: 2)
+        XCTAssertLessThan(row.bounds.height, 220)
+        XCTAssertGreaterThan(row.bounds.height, 0)
     }
 
     @MainActor
-    func testLargeConverterPreviewsVirtualizeRowCreationAndCapViewportHeight() throws {
+    func testLargeConverterPreviewsUseThePageScrollViewAndBuildRowsLazily() throws {
         let count = 2_000
         let files = (0..<count).map { index in
             AudioFileTestFactory.make(
@@ -251,24 +216,7 @@ nonisolated final class MetadataExchangePreviewLayoutTests: XCTestCase {
         let importWindow = makeLayoutWindow(contentView: importHost, size: NSSize(width: 796, height: 640))
         defer { importWindow.contentView = nil }
 
-        let importContainer = try XCTUnwrap(findSubview(ofType: MetadataExchangePreviewContainerView.self, in: importHost))
-        XCTAssertEqual(importContainer.tableView.numberOfRows, count)
-        XCTAssertTrue(importContainer.scrollView.hasVerticalScroller)
-        XCTAssertEqual(
-            importContainer.intrinsicContentSize.height,
-            ConverterVirtualizedPreviewTableContainerView.maximumViewportHeight,
-            accuracy: 1.0
-        )
-        XCTAssertLessThanOrEqual(
-            importContainer.bounds.height,
-            ConverterVirtualizedPreviewTableContainerView.maximumViewportHeight + 2.0
-        )
-        XCTAssertGreaterThan(importContainer.createdRowViewCount, 0)
-        XCTAssertLessThan(
-            importContainer.createdRowViewCount,
-            100,
-            "Import preview must virtualize rows instead of instantiating all \(count) rows (created \(importContainer.createdRowViewCount))"
-        )
+        try assertLargePreviewUsesOuterScroll(in: importHost)
 
         // 2. Text Export preview (2,000 rows)
         let exportPlan = MetadataExchangePlanner.makeTextExportPlan(
@@ -285,13 +233,7 @@ nonisolated final class MetadataExchangePreviewLayoutTests: XCTestCase {
         let exportWindow = makeLayoutWindow(contentView: exportHost, size: NSSize(width: 796, height: 640))
         defer { exportWindow.contentView = nil }
 
-        let exportContainer = try XCTUnwrap(findSubview(ofType: MetadataExchangePreviewContainerView.self, in: exportHost))
-        XCTAssertEqual(exportContainer.tableView.numberOfRows, count)
-        XCTAssertLessThan(
-            exportContainer.createdRowViewCount,
-            100,
-            "Text export preview must virtualize rows (created \(exportContainer.createdRowViewCount))"
-        )
+        try assertLargePreviewUsesOuterScroll(in: exportHost)
 
         // 3. Rename preview (2,000 rows)
         let renameRows = files.enumerated().map { index, file in
@@ -305,23 +247,50 @@ nonisolated final class MetadataExchangePreviewLayoutTests: XCTestCase {
                 status: .ready
             )
         }
+        let endOfPreview = "End of rename preview"
+        var scrollToEnd: (() -> Void)?
         let renameHost = NSHostingView(
-            rootView: ScrollView {
-                MetadataFilenameRenamePreviewList(rows: renameRows)
-                    .frame(maxWidth: .infinity, minHeight: 300, alignment: .topLeading)
+            rootView: ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(spacing: 0) {
+                        MetadataFilenameRenamePreviewList(rows: renameRows)
+                            .frame(maxWidth: .infinity, minHeight: 300, alignment: .topLeading)
+                        Color.clear.frame(height: 0).id(endOfPreview)
+                    }
+                }
+                .onAppear {
+                    scrollToEnd = { proxy.scrollTo(endOfPreview, anchor: .bottom) }
+                }
             }
             .frame(width: 796, height: 640)
         )
         let renameWindow = makeLayoutWindow(contentView: renameHost, size: NSSize(width: 796, height: 640))
         defer { renameWindow.contentView = nil }
 
-        let renameContainer = try XCTUnwrap(findSubview(ofType: MetadataFilenamePreviewContainerView.self, in: renameHost))
-        XCTAssertEqual(renameContainer.tableView.numberOfRows, count)
-        XCTAssertLessThan(
-            renameContainer.createdRowViewCount,
-            100,
-            "Rename preview must virtualize rows (created \(renameContainer.createdRowViewCount))"
-        )
+        try assertLargePreviewUsesOuterScroll(in: renameHost)
+
+        try XCTUnwrap(scrollToEnd)()
+        pumpLayout(window: renameWindow, contentView: renameHost)
+
+        let lastFilename = try XCTUnwrap(descendants(of: NSTextField.self, in: renameHost).first {
+            $0.stringValue == renameRows.last?.previewName
+        })
+        XCTAssertFalse(lastFilename.visibleRect.isEmpty)
+    }
+
+    @MainActor
+    private func assertLargePreviewUsesOuterScroll(
+        in host: NSView,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) throws {
+        let scrollViews = descendants(of: NSScrollView.self, in: host)
+        XCTAssertEqual(scrollViews.count, 1, file: file, line: line)
+        let document = try XCTUnwrap(scrollViews.first?.documentView, file: file, line: line)
+        XCTAssertGreaterThan(document.bounds.height, 10_000, file: file, line: line)
+        let renderedRows = descendants(of: ConverterPreviewRowView.self, in: host)
+        XCTAssertGreaterThan(renderedRows.count, 0, file: file, line: line)
+        XCTAssertLessThan(renderedRows.count, 100, file: file, line: line)
     }
 
     @MainActor
@@ -346,15 +315,9 @@ nonisolated final class MetadataExchangePreviewLayoutTests: XCTestCase {
     }
 
     @MainActor
-    private func findSubview<T: NSView>(ofType type: T.Type, in root: NSView) -> T? {
-        if let match = root as? T {
-            return match
-        }
-        for child in root.subviews {
-            if let match = findSubview(ofType: type, in: child) {
-                return match
-            }
-        }
-        return nil
+    private func descendants<T: NSView>(of type: T.Type, in root: NSView) -> [T] {
+        let children = root.subviews.flatMap { descendants(of: type, in: $0) }
+        guard let match = root as? T else { return children }
+        return [match] + children
     }
 }

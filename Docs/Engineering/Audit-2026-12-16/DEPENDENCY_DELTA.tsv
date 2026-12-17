@@ -1,0 +1,58 @@
+Review state	Change	Path relative to TagLibAudioMetadata
+reviewed delta and assertions	M	CHANGELOG.md
+reviewed delta and assertions	M	README.md
+reviewed delta	M	Sources/CTagLibBridge/Internal/TLBridgeTransactions.hpp
+reviewed delta	M	Sources/CTagLibBridge/Internal/TLContainerExtractors.inc
+reviewed delta	M	Sources/CTagLibBridge/Internal/TLTagLibHeaders.hpp
+reviewed delta	M	Sources/CTagLibBridge/Internal/TLUnifiedExtraction.inc
+reviewed delta	M	Sources/CTagLibBridge/TLBridgeTransactions.mm
+reviewed delta	M	Sources/CTagLibBridgeInternalAPI/include/TagLibMetadataExtractor+Internal.h
+reviewed delta	M	Sources/TagLibAudioMetadata/MetadataAudioContentIdentity.swift
+reviewed delta	M	Sources/TagLibAudioMetadata/MetadataNumberInventory.swift
+reviewed delta	M	Sources/TagLibAudioMetadata/MetadataSnapshotPatch.swift
+reviewed delta	M	Sources/TagLibAudioMetadata/Models/MetadataSnapshot.swift
+reviewed delta	A	Sources/TagLibAudioMetadata/Reads/AudioContent/FLACAudioContent.swift
+reviewed	A	Sources/TagLibAudioMetadata/Reads/AudioContent/MP4AudioContent.swift
+reviewed	A	Sources/TagLibAudioMetadata/Reads/AudioContent/MPEGAudioContent.swift
+reviewed	A	Sources/TagLibAudioMetadata/Reads/AudioContent/OggAudioContent.swift
+reviewed delta	M	Sources/TagLibAudioMetadata/Storage/MetadataFileIdentity.swift
+reviewed delta	M	Sources/TagLibAudioMetadata/Storage/MetadataFileTransaction.swift
+reviewed delta	M	Tests/TagLibAudioMetadataTests/Audio/README.md
+fixture inspected	A	Tests/TagLibAudioMetadataTests/Audio/identity-faststart-aac.m4a
+fixture inspected	A	Tests/TagLibAudioMetadataTests/Audio/identity-faststart-alac.m4a
+fixture inspected	A	Tests/TagLibAudioMetadataTests/Audio/unknown-samples.flac
+fixture inspected	A	Tests/TagLibAudioMetadataTests/Audio/unknown-samples.oga
+reviewed delta	M	Tests/TagLibAudioMetadataTests/ContractSystem/ContractBridgeAndEncodingTests.swift
+reviewed delta	M	Tests/TagLibAudioMetadataTests/Integration/IndependentOggProbe.swift
+reviewed delta	M	Tests/TagLibAudioMetadataTests/Integration/MP4MetadataEditorTests.swift
+reviewed delta	A	Tests/TagLibAudioMetadataTests/Integration/SnapshotNumberingInventoryTests.swift
+reviewed delta	A	Tests/TagLibAudioMetadataTests/Integration/UnknownFLACSampleCountTests.swift
+reviewed delta	M	Tests/TagLibAudioMetadataTests/Transactions/AudioContentIdentityTests.swift
+reviewed delta	A	Tests/TagLibAudioMetadataTests/Transactions/ExpandedAudioContentIdentityTests.swift
+reviewed delta	M	Tests/TagLibAudioMetadataTests/Transactions/SameFileTransactionTests.swift
+reviewed delta and assertions	M	docs/README.md
+reviewed delta and assertions	M	docs/explanation/ARCHITECTURE.md
+reviewed delta and assertions	M	docs/explanation/AUDIO_CONTENT_CONTINUITY.md
+reviewed delta and assertions	M	docs/explanation/PRESERVATION.md
+reviewed delta and assertions	M	docs/explanation/TRANSACTIONS.md
+reviewed delta and assertions	M	docs/guide/GETTING_STARTED.md
+reviewed delta and assertions	M	docs/guide/READING.md
+reviewed delta and assertions	M	docs/guide/WRITING.md
+reviewed delta and assertions	M	docs/operations/DEVELOPMENT.md
+reviewed delta and assertions	M	docs/operations/INSTALLATION.md
+reviewed delta and assertions	M	docs/operations/MAPPING_TEST_STRATEGY.md
+reviewed delta and assertions	M	docs/operations/MIGRATION.md
+reviewed delta and assertions	M	docs/operations/STATUS.md
+reviewed delta and assertions	M	docs/operations/TESTING.md
+reviewed delta and assertions	M	docs/operations/THIRD_PARTY_NOTICES.md
+reviewed delta and assertions	M	docs/records/README.md
+reviewed delta and assertions	A	docs/records/verification/VER-2026-12-16-debug-gate.md
+reviewed delta and assertions	M	docs/reference/BRIDGE.md
+reviewed delta and assertions	M	docs/reference/FORMATS.md
+reviewed delta and assertions	M	docs/reference/MAPPING_SPEC.md
+reviewed delta and assertions	M	docs/reference/MODELS.md
+reviewed delta and assertions	M	docs/reference/WRITE_VALIDATION.md
+reviewed delta	M	scripts/calibrate-test-system.py
+reviewed delta	M	scripts/package-test-system/public-surface-inventory.json
+reviewed delta	M	scripts/package-test-system/scenario-assertions.json
+reviewed delta	M	scripts/tests/test_package_test_system.py

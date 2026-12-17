@@ -1,0 +1,162 @@
+Review state	Change	Path
+reviewed delta	M	AGENTS.md
+reviewed	M	AudioMator.xcodeproj/project.pbxproj
+reviewed	M	AudioMator.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
+reviewed delta	M	AudioMator/App/AudioMatorApp.swift
+reviewed delta	M	AudioMator/Core/FileSystem/QuickImportPathIndex.swift
+reviewed delta	M	AudioMator/Core/FileSystem/QuickImportScopeLeases.swift
+reviewed	M	AudioMator/Core/Legal/LicenseDisclosure.swift
+reviewed	A	AudioMator/Domain/AudioFiles/ArtworkContentSummary.swift
+reviewed delta	M	AudioMator/Domain/AudioFiles/AudioFile.swift
+reviewed delta	M	AudioMator/Domain/AudioFiles/SingleFileEditModel+MetadataPipeline.swift
+reviewed delta	M	AudioMator/Domain/AudioFiles/SingleFileEditModel.swift
+reviewed delta	M	AudioMator/Domain/MetadataEditing/AudioMetadataPipeline.swift
+reviewed delta	M	AudioMator/Domain/MetadataEditing/InspectorDraftSession.swift
+reviewed	M	AudioMator/Domain/MetadataEditing/MetadataConflictBaseline.swift
+reviewed delta	M	AudioMator/Domain/MetadataEditing/MetadataEditorDraftKey.swift
+reviewed delta	M	AudioMator/Domain/MetadataExchange/MetadataExchangeCSV.swift
+reviewed delta	M	AudioMator/Domain/MetadataExchange/MetadataExchangeIntent.swift
+reviewed delta	M	AudioMator/Domain/MetadataExchange/MetadataExchangeModels.swift
+reviewed delta	M	AudioMator/Domain/MetadataExchange/MetadataExchangePlanning.swift
+reviewed delta	M	AudioMator/Domain/MetadataExchange/MetadataFieldTransfer.swift
+reviewed	M	AudioMator/Domain/Rename/FileRenamePlanCore.swift
+reviewed delta	M	AudioMator/Domain/Rename/FileRenameTemplate.swift
+reviewed delta	M	AudioMator/Domain/TrackRenumber/TrackRenumberPlan.swift
+reviewed delta	M	AudioMator/Features/LRCLIBLyricsBrowser/ViewModels/LRCLIBLyricsBrowserStore.swift
+reviewed delta	M	AudioMator/Features/LRCLIBLyricsBrowser/ViewModels/LRCLIBLyricsWriteIntent.swift
+reviewed	M	AudioMator/Features/Main/Application/ReviewedMetadataDraft.swift
+reviewed	M	AudioMator/Features/Main/Presentation/InspectorArtworkPreview.swift
+reviewed delta	M	AudioMator/Features/Main/ViewModels/ArtworkTransfer.swift
+reviewed delta	M	AudioMator/Features/Main/ViewModels/AudioViewModel+FileRename.swift
+reviewed	M	AudioMator/Features/Main/ViewModels/AudioViewModel+InspectorArtwork.swift
+reviewed delta	M	AudioMator/Features/Main/ViewModels/AudioViewModel+LRCLIBLyricsWrite.swift
+reviewed delta	M	AudioMator/Features/Main/ViewModels/AudioViewModel+MetadataWrite.swift
+reviewed delta	M	AudioMator/Features/Main/ViewModels/AudioViewModel+QuickImport.swift
+reviewed delta	M	AudioMator/Features/Main/ViewModels/AudioViewModel+RenameJournal.swift
+reviewed delta	M	AudioMator/Features/Main/ViewModels/AudioViewModel.swift
+reviewed delta	D	AudioMator/Features/Main/ViewModels/InspectorArtworkComparisonCache.swift
+reviewed delta	M	AudioMator/Features/Main/ViewModels/SaveIssueLogStore.swift
+reviewed delta	M	AudioMator/Features/Main/Views/ContentPane.swift
+reviewed delta	M	AudioMator/Features/Main/Views/ContentView.swift
+reviewed delta	M	AudioMator/Features/Main/Views/InspectorPane.swift
+reviewed delta	M	AudioMator/Features/Main/Views/MiddleListTable.swift
+reviewed delta	M	AudioMator/Features/MetadataEditor/MetadataFieldSuggestion.swift
+reviewed delta	M	AudioMator/Features/MetadataEditor/Views/MetadataEditorSession.swift
+reviewed delta	M	AudioMator/Features/MetadataEditor/Views/MetadataEditorWindow.swift
+reviewed	M	AudioMator/Features/MetadataFilenameTool/ViewModels/MetadataFieldTransferStore.swift
+reviewed delta	M	AudioMator/Features/MetadataFilenameTool/ViewModels/MetadataFilenamePlannerWorker.swift
+reviewed delta	M	AudioMator/Features/MetadataFilenameTool/ViewModels/MetadataFilenameToolStore.swift
+reviewed delta	M	AudioMator/Features/MetadataFilenameTool/Views/MetadataExchangePreviewLists.swift
+reviewed delta	M	AudioMator/Features/MetadataFilenameTool/Views/MetadataFieldTransferDetailView.swift
+reviewed delta	M	AudioMator/Features/MetadataFilenameTool/Views/MetadataFilenamePreviewLists.swift
+reviewed delta	M	AudioMator/Features/MetadataFilenameTool/Views/MetadataFilenameRenameSheet.swift
+reviewed delta	M	AudioMator/Features/MusicBrainzBrowser/ViewModels/MusicBrainzTaggingWorkbenchStore.swift
+reviewed delta	M	AudioMator/Features/MusicBrainzBrowser/Views/MusicBrainzMetadataDetailView.swift
+reviewed	M	AudioMator/Features/OnlineMetadataBrowser/OnlineMetadataActivationStore.swift
+reviewed	M	AudioMator/Features/OnlineMetadataBrowser/ViewModels/OnlineMetadataBrowserSessionModel.swift
+reviewed	M	AudioMator/Features/OnlineMetadataBrowser/ViewModels/OnlineMetadataRoutingController.swift
+reviewed delta	M	AudioMator/Features/OnlineMetadataBrowser/Views/OnlineMetadataBrowserView.swift
+reviewed	M	AudioMator/Features/Settings/Views/ConflictSettingsTab.swift
+reviewed delta	M	AudioMator/Features/Settings/Views/SettingsView.swift
+reviewed delta	M	AudioMator/Features/iTunesBrowser/ViewModels/iTunesBrowserStore.swift
+reviewed delta	M	AudioMator/Features/iTunesBrowser/ViewModels/iTunesTaggingWorkbenchStore.swift
+reviewed delta	M	AudioMator/Features/iTunesBrowser/Views/iTunesBrowserDetailViews.swift
+reviewed delta	M	AudioMator/Features/iTunesBrowser/Views/iTunesBrowserSearchComponents.swift
+reviewed	M	AudioMator/Infrastructure/FileSystem/BookmarkCollectionPersistence.swift
+reviewed delta	M	AudioMator/Infrastructure/FileSystem/DirectoryMonitor.swift
+reviewed	M	AudioMator/Infrastructure/FileSystem/FileAccessGrantStore.swift
+reviewed delta	M	AudioMator/Infrastructure/FileSystem/RenameTransactionService.swift
+reviewed	M	AudioMator/Infrastructure/FileSystem/WatchedFolderStore.swift
+reviewed delta	M	AudioMator/Infrastructure/MusicBrainz/MusicBrainzProviderLuceneQueryBuilder.swift
+reviewed delta	M	AudioMator/Infrastructure/MusicBrainz/MusicBrainzRequestScheduling.swift
+reviewed	M	AudioMator/Infrastructure/TagLib/AudioFile+TagLibLoading.swift
+reviewed	M	AudioMator/Infrastructure/TagLib/MetadataConflictResolver.swift
+reviewed delta	M	AudioMator/Infrastructure/TagLib/TagLibAudioMetadataPipeline.swift
+reviewed delta	M	AudioMator/Infrastructure/iTunes/iTunesClient.swift
+reviewed delta	M	AudioMator/Infrastructure/iTunes/iTunesProviderCore.swift
+reviewed delta	M	AudioMatorTests/Application/MetadataEditing/ArtworkHandoffOwnershipTests.swift
+reviewed delta	M	AudioMatorTests/Application/MetadataEditing/InspectorDirtyStateTests.swift
+reviewed delta	M	AudioMatorTests/Application/MetadataEditing/InspectorDraftSessionTests.swift
+reviewed delta	M	AudioMatorTests/Application/MetadataEditing/MetadataConflictStrategyTests.swift
+reviewed delta	M	AudioMatorTests/Application/MetadataEditing/MetadataEditorRawValueArrayTests.swift
+reviewed delta	M	AudioMatorTests/Application/MetadataEditing/MetadataEditorSessionTests.swift
+reviewed delta	M	AudioMatorTests/Application/MetadataEditing/TrackRenumberRoundTripTests.swift
+reviewed delta	M	AudioMatorTests/Application/MetadataExchange/MetadataExchangeTests.swift
+reviewed delta	M	AudioMatorTests/Application/MetadataExchange/MetadataFilenameConverterPlanTests.swift
+reviewed delta	M	AudioMatorTests/Application/Rename/FileRenameTemplateTests.swift
+reviewed delta	M	AudioMatorTests/Application/Rename/RenameRefreshSafetyTests.swift
+reviewed delta	M	AudioMatorTests/Application/WatchedFolders/DirectoryMonitorIdentityTests.swift
+reviewed delta	M	AudioMatorTests/Application/WatchedFolders/FileAccessGrantStoreTests.swift
+reviewed delta	M	AudioMatorTests/Application/WatchedFolders/WatchedFolderRefreshOrderingTests.swift
+reviewed delta	M	AudioMatorTests/Concurrency/QuickImportProgressiveIndexTests.swift
+fixture inspected	A	AudioMatorTests/Fixtures/Audio/unknownSampleCount.flac
+fixture inspected	A	AudioMatorTests/Fixtures/Audio/unknownSampleCount.oga
+reviewed delta	M	AudioMatorTests/Integration/Network/LRCLIBLyricsTests.swift
+reviewed delta	M	AudioMatorTests/Integration/Network/OnlineMetadataRoutingTests.swift
+reviewed delta	M	AudioMatorTests/Integration/Network/ProviderNetworkFaultTests.swift
+reviewed delta	M	AudioMatorTests/Integration/Network/ProviderSearchRestartTests.swift
+reviewed delta	M	AudioMatorTests/Integration/Network/iTunesStorefrontScopingTests.swift
+reviewed delta	M	AudioMatorTests/Integration/TagLib/ArtworkStagedSaveReadbackTests.swift
+reviewed delta	M	AudioMatorTests/Integration/TagLib/MetadataEditorRawValueArrayPersistenceTests.swift
+reviewed delta	M	AudioMatorTests/Integration/TagLib/MetadataSaveJourneyTests.swift
+reviewed delta	M	AudioMatorTests/Integration/TagLib/TagLibDateMappingIntegrationTests.swift
+reviewed delta	M	AudioMatorTests/Integration/TagLib/TagLibMappingContractIntegrationTests.swift
+reviewed delta	M	AudioMatorTests/Integration/TagLib/TagLibReadWriteIntegrationTests.swift
+reviewed delta	M	AudioMatorTests/Integration/TagLib/TagLibUpgradeContractTests.swift
+reviewed	A	AudioMatorTests/Integration/TagLib/UnknownFLACSampleCountTests.swift
+reviewed delta	M	AudioMatorTests/OnlineMetadataPlanSnapshotTests.swift
+reviewed delta	M	AudioMatorTests/Performance/MainMetadataFlowPerformanceTests.swift
+reviewed delta	M	AudioMatorTests/Performance/OnlineMetadataWorkbenchPerformanceTests.swift
+reviewed delta	M	AudioMatorTests/TestSupport/AudioFileTestFactory.swift
+reviewed delta	M	AudioMatorTests/TestSupport/LRCLIBLyricsTestSupport.swift
+reviewed delta	M	AudioMatorTests/Unit/Core/MusicBrainzLuceneQueryBuilderTests.swift
+reviewed delta	M	AudioMatorTests/Unit/Core/SaveIssueLogStoreTests.swift
+reviewed delta	M	AudioMatorTests/Unit/Core/TestHostIsolationTests.swift
+reviewed delta	M	AudioMatorTests/Unit/Presentation/InspectorArtworkPreviewTests.swift
+reviewed delta	M	AudioMatorTests/Unit/Presentation/MetadataEditorDraftRowsTests.swift
+reviewed delta	M	AudioMatorTests/Unit/Presentation/MetadataExchangePreviewLayoutTests.swift
+reviewed delta	M	AudioMatorTests/Unit/Presentation/MetadataFilenameStatusPresentationTests.swift
+reviewed delta	M	AudioMatorTests/Unit/Presentation/MetadataRawValuePresentationTests.swift
+reviewed delta	M	AudioMatorTests/Unit/Presentation/MiddleListSelectionTests.swift
+reviewed	M	Config/AudioMator.entitlements
+reviewed delta	M	Docs/ACKNOWLEDGEMENTS_AND_PRIVACY.md
+reviewed delta	M	Docs/Architecture/Decisions/0005-metadata-mapping-compatibility-contract.md
+reviewed delta	M	Docs/Architecture/Decisions/README.md
+reviewed delta	M	Docs/Architecture/FILE_REVISION_AND_RELOAD.md
+reviewed delta	M	Docs/Architecture/METADATA_EXCHANGE.md
+reviewed delta	M	Docs/Architecture/METADATA_MAPPING_SPEC.md
+reviewed delta	M	Docs/Architecture/METADATA_PIPELINE.md
+reviewed delta	M	Docs/Architecture/ONLINE_METADATA.md
+reviewed delta	M	Docs/Architecture/OVERVIEW.md
+reviewed delta	M	Docs/Architecture/RENAME_AND_RENUMBERING.md
+reviewed delta	M	Docs/Architecture/STATE_AND_MUTATION_MODEL.md
+reviewed delta	M	Docs/Development/BUILD.md
+reviewed delta	M	Docs/Development/METADATA_TEST_STRATEGY.md
+reviewed delta	M	Docs/Development/RELEASE.md
+reviewed delta	M	Docs/Development/TESTING.md
+historical checked as evidence	A	Docs/Engineering/Audit-2026-12-13/COVERAGE.md
+historical checked as evidence	A	Docs/Engineering/Audit-2026-12-13/FINDINGS.md
+historical checked as evidence	A	Docs/Engineering/Audit-2026-12-13/INVENTORY.tsv
+historical harness adapted statically and exercised	A	Docs/Engineering/Audit-2026-12-13/Probe.swift
+historical checked as evidence	A	Docs/Engineering/Audit-2026-12-13/REPORT.md
+historical checked as evidence	A	Docs/Engineering/Audit-2026-12-13/TRIAGE.md
+historical checked as evidence	A	Docs/Engineering/Audit-2026-12-13/VERIFICATION.md
+historical harness adapted statically and exercised	A	Docs/Engineering/Audit-2026-12-13/build-probe.zsh
+reviewed delta	M	Docs/Product/OVERVIEW.md
+reviewed delta	M	Docs/Product/TROUBLESHOOTING.md
+reviewed delta	M	Docs/Product/USER_GUIDE.md
+reviewed delta	M	Docs/Reference/CONFIGURATION.md
+reviewed delta	M	Docs/Reference/DEPENDENCY_LIMITATIONS.md
+reviewed delta	M	Docs/Reference/METADATA_FIELD_MAPPING_TABLE.md
+reviewed delta	M	Docs/Reference/PROJECT_STRUCTURE.md
+reviewed delta	M	Docs/Security/SECURITY_AND_DATA_INTEGRITY.md
+reviewed delta	M	Docs/THIRD_PARTY_NOTICES.md
+reviewed delta	M	README.md
+reviewed delta	M	SECURITY.md
+reviewed delta	M	Tests/AudioMatorCoreLogicTests/AudioMatorCoreLogicTests.swift
+reviewed delta	M	Tests/AudioMatorCoreLogicTests/Concurrency/MusicBrainzRequestSchedulingTests.swift
+reviewed delta	M	Tests/AudioMatorCoreLogicTests/QuickImportPathIndexTests.swift
+reviewed delta	M	Tests/AudioMatorCoreLogicTests/QuickImportScopeLeasesTests.swift
+reviewed	M	scripts/prune-app-bundles.sh
+reviewed delta	M	scripts/tests/test_package_sparkle_update.py
+reviewed	A	scripts/tests/test_prune_app_bundles.py

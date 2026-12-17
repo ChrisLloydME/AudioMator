@@ -249,9 +249,10 @@ nonisolated final class TagLibReadWriteIntegrationTests: XCTestCase {
         let workingURL = try makeWritableCopy(of: bundledAudioFixtureURL(named: "testAudioFile.flac"))
         defer { removeTemporaryFixtureDirectory(containing: workingURL) }
         let pipeline = TagLibAudioMetadataPipeline()
+        let originalValues = ["First Artist", "Second Artist", "Second Artist"]
         _ = try TagLibMetadataManager.applyRawMetadataPatch(
             RawMetadataPatch(
-                valuesToSet: ["ARTIST": ["First Artist", "Second Artist"]],
+                valuesToSet: ["ARTIST": originalValues],
                 removingKeys: ["ALBUMARTIST"]
             ),
             to: workingURL
@@ -268,12 +269,12 @@ nonisolated final class TagLibReadWriteIntegrationTests: XCTestCase {
         let row = try XCTUnwrap(plan.rows.first)
         XCTAssertEqual(row.status, .ready)
         XCTAssertTrue(
-            row.changes.first?.importedValue.contains("2 values") == true,
+            row.changes.first?.importedValue.contains("3 values") == true,
             "Preview should indicate multi-value array transfer, got \(row.changes)"
         )
         let entry = try XCTUnwrap(plan.writeEntries.first)
         let payload = try XCTUnwrap(entry.frozenPayload)
-        XCTAssertEqual(payload.multiValueFields[.albumArtist], ["First Artist", "Second Artist"])
+        XCTAssertEqual(payload.multiValueFields[.albumArtist], originalValues)
 
         _ = try pipeline.writeReviewedMetadata(
             payload,
@@ -284,9 +285,31 @@ nonisolated final class TagLibReadWriteIntegrationTests: XCTestCase {
         XCTAssertNil(afterMap["ARTIST"], "Cut must remove the source ARTIST array")
         XCTAssertEqual(
             afterMap["ALBUMARTIST"],
-            ["First Artist", "Second Artist"],
+            originalValues,
             "Cut between multi-value fields must preserve exact ordered array entries"
         )
+    }
+
+    @MainActor
+    func testFieldTransferRejectsSourceArrayWhenEncoderWouldTrimEntries() async throws {
+        let url = try makeWritableCopy(of: bundledAudioFixtureURL(named: "testAudioFile.flac"))
+        defer { removeTemporaryFixtureDirectory(containing: url) }
+        _ = try TagLibMetadataManager.applyRawMetadataPatch(
+            RawMetadataPatch(valuesToSet: ["ARTIST": [" Padded Artist "], "ALBUMARTIST": ["Keep"]]),
+            to: url
+        )
+        let pipeline = TagLibAudioMetadataPipeline()
+        let file = try await pipeline.loadAudioFile(at: url, id: UUID())
+        for operation in MetadataFieldTransferOperation.allCases {
+            let plan = MetadataFieldTransferPlanner.makePlan(
+                source: .artist, destination: .albumArtist, operation: operation, targetFiles: [file], projector: pipeline
+            )
+            XCTAssertEqual(plan.rows.first?.status, .parseError)
+            XCTAssertTrue(plan.writeEntries.isEmpty)
+        }
+        let raw = try pipeline.rawMetadataValueMap(for: url)
+        XCTAssertEqual(raw["ARTIST"], [" Padded Artist "])
+        XCTAssertEqual(raw["ALBUMARTIST"], ["Keep"])
     }
 
     @MainActor

@@ -127,12 +127,12 @@ The exporter also uses a byte budget that counts separators and fails closed rat
 
 - Each file uses its own source value.
 - Copy keeps the source; Cut clears it in the same write.
-- Transfers between multi-value-capable fields (for example `ARTIST` → `ALBUMARTIST`) read and submit the exact ordered `[String]` array via `MetadataPatchValue.values`, including singleton arrays. Only exact ordered equality can omit the destination write. If the destination array cannot be read, the plan requires an explicit array write and rejects the transfer if that write cannot be prepared. The preview indicates the value count when multiple entries are present.
+- Transfers between multi-value-capable fields (for example `ARTIST` → `ALBUMARTIST`) read and submit the exact ordered `[String]` array via `MetadataPatchValue.values`, including singleton arrays and repeated entries. The transfer is rejected if the source array cannot be read or if writing it would trim or drop an entry. Only exact ordered equality can omit the destination write. If the destination array cannot be read, the plan requires an explicit array write and rejects the transfer if that write cannot be prepared. The preview indicates the value count when multiple entries are present.
 - Lossy Cut from a multi-value source (more than one separate entry) into a scalar-only destination (such as `Title` or `Comment`) is blocked by default with an explanation guiding the user to Copy instead; it executes only if the user explicitly confirms flattening into a single value and deleting the source array (the confirmation resets whenever source, destination, or operation changes).
 - Empty sources are skipped.
 - Source and destination must differ and both must be writable.
 - Destination values are validated before writing.
-- The preview applies the same whitespace trimming as the writer, so a whitespace-only source cannot erase a destination.
+- The planner skips whitespace-only sources. Scalar transfers trim the copied text before preview and writing.
 - Invalid destinations and files whose revision cannot be verified are skipped.
 - Clearing a track or disc number while keeping an existing total submits only the changed component and retains the total where the container supports it; containers that cannot represent a total-only layout reject the file safely without writing.
 

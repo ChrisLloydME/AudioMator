@@ -167,13 +167,25 @@ nonisolated enum MetadataFieldTransferPlanner {
                 operations.append(.setNumber(destination, value: value, literalText: text))
             }
         } else if destination.supportsMultiValueArray {
-            for entry in sourceValues {
+            let values: [String]
+            if source.supportsMultiValueArray {
+                guard let exact = source.exactTransferValues(from: file), !exact.isEmpty else {
+                    return row(
+                        status: .parseError,
+                        message: String(localized: "The exact values in the source field couldn’t be verified.")
+                    )
+                }
+                values = exact
+            } else {
+                values = sourceValues
+            }
+            for entry in values {
                 if let validationMessage = destination.importedValueValidationMessage(entry) {
                     return row(status: .parseError, message: validationMessage)
                 }
             }
-            destinationDisplayValue = MetadataExchangeField.formattedTransferPreviewValue(for: sourceValues)
-            operations.append(.setValues(destination, values: sourceValues))
+            destinationDisplayValue = MetadataExchangeField.formattedTransferPreviewValue(for: values)
+            operations.append(.setValues(destination, values: values))
         } else {
             let canonical = destination.canonicalImportedValue(normalizedSourceValue)
             if destination == .contentAdvisory, ContentAdvisory.fromMetadataText(canonical) == nil {

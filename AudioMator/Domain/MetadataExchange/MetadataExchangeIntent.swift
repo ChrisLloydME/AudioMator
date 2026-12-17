@@ -452,6 +452,13 @@ nonisolated enum ExchangeWriteTranslator {
                     return .rejected(String(localized: "The destination does not support ordered values."))
                 }
                 if field.exactTransferValues(from: reviewedFile) != values {
+                    // The semantic values encoder trims entries and drops blanks.
+                    // Reject rather than transferring a different array.
+                    guard values.allSatisfy({
+                        !$0.isEmpty && $0 == $0.trimmingCharacters(in: .whitespacesAndNewlines)
+                    }) else {
+                        return .rejected(String(localized: "The destination can’t preserve leading or trailing spaces or blank entries in this transfer."))
+                    }
                     multiValueFields[key] = values
                 }
                 continue

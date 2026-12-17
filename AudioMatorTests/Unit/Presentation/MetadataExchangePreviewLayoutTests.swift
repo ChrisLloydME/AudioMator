@@ -8,19 +8,19 @@ nonisolated final class MetadataExchangePreviewLayoutTests: XCTestCase {
     func testFieldTransferSingleUnchangedRowTopAlignsInsideFullHeightCard() throws {
         let file = AudioFileTestFactory.make(
             url: URL(fileURLWithPath: "/tmp/The Weeknd - Hong Kong (feat. 王菲季候風).flac"),
-            artist: "The Weeknd",
-            albumArtist: "The Weeknd"
+            title: "The Weeknd",
+            comment: "The Weeknd"
         )
         let plan = MetadataFieldTransferPlanner.makePlan(
-            source: .artist,
-            destination: .albumArtist,
+            source: .title,
+            destination: .comment,
             operation: .copy,
             targetFiles: [file]
         )
 
         let store = MetadataFieldTransferStore()
-        store.source = .artist
-        store.destination = .albumArtist
+        store.source = .title
+        store.destination = .comment
         store.operation = .copy
 
         let host = NSHostingView(
@@ -120,7 +120,7 @@ nonisolated final class MetadataExchangePreviewLayoutTests: XCTestCase {
         let manyFiles = (1...5).map { index in
             AudioFileTestFactory.make(
                 url: URL(fileURLWithPath: "/tmp/Track-\(index).flac"),
-                artist: "Artist \(index)",
+                title: "Track \(index)",
                 albumArtist: "Old Album Artist \(index)"
             )
         }
@@ -138,7 +138,7 @@ nonisolated final class MetadataExchangePreviewLayoutTests: XCTestCase {
             targetFiles: [longFile]
         )
         let manyPlan = MetadataFieldTransferPlanner.makePlan(
-            source: .artist,
+            source: .title,
             destination: .albumArtist,
             operation: .copy,
             targetFiles: manyFiles

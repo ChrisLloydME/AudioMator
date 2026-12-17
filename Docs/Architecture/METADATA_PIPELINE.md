@@ -310,7 +310,7 @@ Changed number text is validated centrally before semantic writes through `Metad
 ## Known Gaps and Unverified Areas
 
 - The package's internal representation and verification logic were not audited in this repository; the app documents the interface it consumes.
-- Positive coverage for a package-emitted text-normalization warning remains limited; the app no longer renders a normalization warning itself.
+- The app pipeline supplies the MP4 number-text normalization warning described above. Coverage of package-emitted normalization warnings remains limited.
 - Multi-artwork write behavior is not claimed; only single-cover replacement is exercised.
 - Network-volume and file-provider durability characteristics are not measured.
 

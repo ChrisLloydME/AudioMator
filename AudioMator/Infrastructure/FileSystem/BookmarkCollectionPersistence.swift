@@ -4,6 +4,11 @@ import Foundation
 ///
 /// `bookmarkData` is the refreshed bookmark when the stored bookmark reported
 /// itself stale, and the stored data otherwise.
+struct UnresolvedBookmark: Identifiable {
+    let id: UUID
+    let displayName: String
+}
+
 struct ResolvedBookmark {
     let id: UUID
     let displayName: String
@@ -94,7 +99,8 @@ struct BookmarkCollectionPersistence<Record: Codable & Identifiable> where Recor
     private let bookmarkCoder: BookmarkCoder
     private let recordDisplayName: (Record) -> String
     private let recordBookmarkData: (Record) -> Data
-    private let makeRecord: (UUID, String, Data) -> Record
+    private let makeRecord: (UUID, String, Data, String) -> Record
+    private let recordPath: (Record) -> String?
 
     private var unresolvedRecords: [Record] = []
     private(set) var loadState: BookmarkCollectionLoadState = .notLoaded
@@ -103,10 +109,12 @@ struct BookmarkCollectionPersistence<Record: Codable & Identifiable> where Recor
         unresolvedRecords.count
     }
 
-    var unresolvedDisplayNames: [String] {
+    var unresolvedBookmarks: [UnresolvedBookmark] {
         unresolvedRecords.map { record in
             let name = recordDisplayName(record).trimmingCharacters(in: .whitespacesAndNewlines)
-            return name.isEmpty ? String(localized: "Saved Folder") : name
+            return UnresolvedBookmark(
+                id: record.id, displayName: name.isEmpty ? String(localized: "Saved Folder") : name
+            )
         }
     }
 
@@ -118,7 +126,8 @@ struct BookmarkCollectionPersistence<Record: Codable & Identifiable> where Recor
         bookmarkCoder: BookmarkCoder = .live,
         recordDisplayName: @escaping (Record) -> String,
         recordBookmarkData: @escaping (Record) -> Data,
-        makeRecord: @escaping (UUID, String, Data) -> Record
+        recordPath: @escaping (Record) -> String?,
+        makeRecord: @escaping (UUID, String, Data, String) -> Record
     ) {
         self.userDefaults = userDefaults
         self.storageKey = storageKey
@@ -127,6 +136,7 @@ struct BookmarkCollectionPersistence<Record: Codable & Identifiable> where Recor
         self.bookmarkCoder = bookmarkCoder
         self.recordDisplayName = recordDisplayName
         self.recordBookmarkData = recordBookmarkData
+        self.recordPath = recordPath
         self.makeRecord = makeRecord
     }
 
@@ -166,9 +176,10 @@ struct BookmarkCollectionPersistence<Record: Codable & Identifiable> where Recor
                             bookmarkData: bookmarkData
                         )
                     )
-                    refreshedRecords.append(makeRecord(record.id, displayName, bookmarkData))
+                    let path = url.standardizedFileURL.path
+                    refreshedRecords.append(makeRecord(record.id, displayName, bookmarkData, path))
 
-                    if isStale || displayName != storedDisplayName {
+                    if isStale || displayName != storedDisplayName || path != recordPath(record) {
                         needsSave = true
                     }
                 } catch {
@@ -189,13 +200,30 @@ struct BookmarkCollectionPersistence<Record: Codable & Identifiable> where Recor
         }
     }
 
-    /// Saves `records`, retaining previously unresolved records unless the
-    /// caller supplied a record for the same identifier.
-    mutating func save(_ records: [Record]) -> Bool {
+    /// Retire unresolved records only after the replacement collection is saved.
+    mutating func save(
+        _ records: [Record],
+        reauthorizing ids: Set<UUID> = [],
+        forgetting forgottenID: UUID? = nil
+    ) -> Bool {
         guard prepareForSave() else { return false }
         let resolvedIDs = Set(records.map(\.id))
-        let combinedRecords = records + unresolvedRecords.filter { !resolvedIDs.contains($0.id) }
-        return saveRecords(combinedRecords)
+        let replacements = records.filter { ids.contains($0.id) }
+        let paths = Set(replacements.compactMap(recordPath))
+        let legacyByName = Dictionary(grouping: unresolvedRecords.filter { recordPath($0) == nil }, by: recordDisplayName)
+        let replacementsByName = Dictionary(grouping: replacements, by: recordDisplayName)
+        let remaining = unresolvedRecords.filter { record in
+            guard record.id != forgottenID, !resolvedIDs.contains(record.id) else { return false }
+            if let path = recordPath(record) {
+                return !paths.contains(path)
+            }
+            // Old records have no saved path. Match only an unambiguous name.
+            let name = recordDisplayName(record)
+            return legacyByName[name]?.count != 1 || replacementsByName[name]?.count != 1
+        }
+        guard saveRecords(records + remaining) else { return false }
+        unresolvedRecords = remaining
+        return true
     }
 
     func makeBookmarkData(for url: URL) throws -> Data {
@@ -214,20 +242,10 @@ struct BookmarkCollectionPersistence<Record: Codable & Identifiable> where Recor
     }
 
     private mutating func prepareForSave() -> Bool {
-        guard loadState == .notLoaded else { return loadState != .corrupt }
-        guard let data = userDefaults.data(forKey: storageKey) else {
-            loadState = .empty
-            return true
+        if loadState == .notLoaded {
+            _ = load()
         }
-        do {
-            let records = try JSONDecoder().decode([Record].self, from: data)
-            loadState = records.isEmpty ? .empty : .loaded
-            return true
-        } catch {
-            loadState = .corrupt
-            quarantineCorruptData(data)
-            return false
-        }
+        return loadState != .corrupt
     }
 
     private func quarantineCorruptData(_ data: Data) {

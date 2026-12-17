@@ -311,24 +311,7 @@ final class AudioViewModel: ObservableObject, LRCLIBLyricsWriting {
         let restoredFileAccessGrants = fileAccessGrantStore.loadGrants()
         self.fileAccessGrants = restoredFileAccessGrants
 
-        if watchedFolderStore.loadState == .corrupt {
-            bookmarkPersistenceWarnings.append(
-                String(localized: "Your watched folder list couldn’t be loaded. The saved list has been kept and won’t be overwritten.")
-            )
-        } else if !watchedFolderStore.unresolvedDisplayNames.isEmpty {
-            bookmarkPersistenceWarnings.append(
-                Self.unresolvedWatchedFoldersWarningMessage(for: watchedFolderStore.unresolvedDisplayNames)
-            )
-        }
-        if fileAccessGrantStore.loadState == .corrupt {
-            bookmarkPersistenceWarnings.append(
-                String(localized: "Your saved folder permissions couldn’t be loaded. The saved records have been kept and won’t be overwritten.")
-            )
-        } else if !fileAccessGrantStore.unresolvedDisplayNames.isEmpty {
-            bookmarkPersistenceWarnings.append(
-                Self.unresolvedFileAccessGrantsWarningMessage(for: fileAccessGrantStore.unresolvedDisplayNames)
-            )
-        }
+        refreshBookmarkPersistenceWarnings()
 
         for grant in restoredFileAccessGrants {
             beginAccessingFileAccessGrant(grant)
@@ -1145,7 +1128,7 @@ final class AudioViewModel: ObservableObject, LRCLIBLyricsWriting {
         }
 
         watchedFolders.append(contentsOf: addedFolders)
-        guard persistWatchedFolders() else {
+        guard persistWatchedFolders(reauthorizing: Set(addedFolders.map(\.id))) else {
             let addedIDs = Set(addedFolders.map(\.id))
             watchedFolders.removeAll { addedIDs.contains($0.id) }
             presentMetadataWriteHUD(
@@ -1177,6 +1160,40 @@ final class AudioViewModel: ObservableObject, LRCLIBLyricsWriting {
             return String(localized: "Access to “\(firstName)” couldn’t be saved for future use.")
         }
         return String(localized: "Access to \(displayNames.count) selected folders couldn’t be saved for future use.")
+    }
+
+    var unresolvedWatchedBookmarks: [UnresolvedBookmark] { watchedFolderStore.unresolvedBookmarks }
+    var unresolvedPermissionBookmarks: [UnresolvedBookmark] { fileAccessGrantStore.unresolvedBookmarks }
+
+    func forgetUnresolvedBookmark(_ id: UUID, watched: Bool) -> Bool {
+        let saved = watched
+            ? watchedFolderStore.saveFolders(watchedFolders, forgetting: id)
+            : fileAccessGrantStore.saveGrants(fileAccessGrants, forgetting: id)
+        if saved { refreshBookmarkPersistenceWarnings() }
+        return saved
+    }
+
+    private func refreshBookmarkPersistenceWarnings() {
+        var warnings: [String] = []
+        if watchedFolderStore.loadState == .corrupt {
+            warnings.append(
+                String(localized: "Your watched folder list couldn’t be loaded. The saved list has been kept and won’t be overwritten.")
+            )
+        } else if !watchedFolderStore.unresolvedDisplayNames.isEmpty {
+            warnings.append(
+                Self.unresolvedWatchedFoldersWarningMessage(for: watchedFolderStore.unresolvedDisplayNames)
+            )
+        }
+        if fileAccessGrantStore.loadState == .corrupt {
+            warnings.append(
+                String(localized: "Your saved folder permissions couldn’t be loaded. The saved records have been kept and won’t be overwritten.")
+            )
+        } else if !fileAccessGrantStore.unresolvedDisplayNames.isEmpty {
+            warnings.append(
+                Self.unresolvedFileAccessGrantsWarningMessage(for: fileAccessGrantStore.unresolvedDisplayNames)
+            )
+        }
+        bookmarkPersistenceWarnings = warnings
     }
 
     nonisolated static func unresolvedWatchedFoldersWarningMessage(for displayNames: [String]) -> String {
@@ -2257,12 +2274,13 @@ final class AudioViewModel: ObservableObject, LRCLIBLyricsWriting {
         fileAccessGrants.append(grant)
         fileAccessGrants.sort { Self.compareURLs($0.url, $1.url) }
         securityScopedFileAccessGrantURLs[grant.id] = normalizedURL
-        guard fileAccessGrantStore.saveGrants(fileAccessGrants) else {
+        guard fileAccessGrantStore.saveGrants(fileAccessGrants, reauthorizing: [grant.id]) else {
             fileAccessGrants.removeAll { $0.id == grant.id }
             securityScopedFileAccessGrantURLs.removeValue(forKey: grant.id)?
                 .stopAccessingSecurityScopedResource()
             throw CocoaError(.fileWriteUnknown)
         }
+        refreshBookmarkPersistenceWarnings()
         return grant
     }
 
@@ -2472,8 +2490,10 @@ final class AudioViewModel: ObservableObject, LRCLIBLyricsWriting {
     }
 
     @discardableResult
-    private func persistWatchedFolders() -> Bool {
-        watchedFolderStore.saveFolders(watchedFolders)
+    private func persistWatchedFolders(reauthorizing ids: Set<UUID> = []) -> Bool {
+        let saved = watchedFolderStore.saveFolders(watchedFolders, reauthorizing: ids)
+        if saved { refreshBookmarkPersistenceWarnings() }
+        return saved
     }
 
     nonisolated enum FolderScanErrorDisposition: Equatable {

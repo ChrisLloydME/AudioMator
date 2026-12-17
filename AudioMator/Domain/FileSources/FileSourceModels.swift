@@ -34,6 +34,7 @@ nonisolated struct WatchedFolderRecord: Codable, Identifiable, Sendable {
     let id: UUID
     let displayName: String
     let bookmarkData: Data
+    var lastKnownPath: String? = nil
 }
 
 nonisolated struct WatchedFolder: Identifiable, Equatable, Sendable {
@@ -47,6 +48,7 @@ nonisolated struct FileAccessGrantRecord: Codable, Identifiable, Sendable {
     let id: UUID
     let displayName: String
     let bookmarkData: Data
+    var lastKnownPath: String? = nil
 }
 
 nonisolated struct FileAccessGrant: Identifiable, Equatable, Sendable {

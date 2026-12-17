@@ -8,7 +8,8 @@ final class WatchedFolderStore {
 
     var loadState: BookmarkCollectionLoadState { persistence.loadState }
     var unresolvedRecordCount: Int { persistence.unresolvedRecordCount }
-    var unresolvedDisplayNames: [String] { persistence.unresolvedDisplayNames }
+    var unresolvedBookmarks: [UnresolvedBookmark] { persistence.unresolvedBookmarks }
+    var unresolvedDisplayNames: [String] { unresolvedBookmarks.map(\.displayName) }
 
     init(
         userDefaults: UserDefaults = .standard,
@@ -23,7 +24,8 @@ final class WatchedFolderStore {
             bookmarkCoder: bookmarkCoder,
             recordDisplayName: { $0.displayName },
             recordBookmarkData: { $0.bookmarkData },
-            makeRecord: { WatchedFolderRecord(id: $0, displayName: $1, bookmarkData: $2) }
+            recordPath: { $0.lastKnownPath },
+            makeRecord: { WatchedFolderRecord(id: $0, displayName: $1, bookmarkData: $2, lastKnownPath: $3) }
         )
     }
 
@@ -39,15 +41,22 @@ final class WatchedFolderStore {
     }
 
     @discardableResult
-    func saveFolders(_ folders: [WatchedFolder]) -> Bool {
+    func saveFolders(
+        _ folders: [WatchedFolder],
+        reauthorizing ids: Set<UUID> = [],
+        forgetting forgottenID: UUID? = nil
+    ) -> Bool {
         persistence.save(
             folders.map {
                 WatchedFolderRecord(
                     id: $0.id,
                     displayName: $0.displayName,
-                    bookmarkData: $0.bookmarkData
+                    bookmarkData: $0.bookmarkData,
+                    lastKnownPath: $0.url.standardizedFileURL.path
                 )
-            }
+            },
+            reauthorizing: ids,
+            forgetting: forgottenID
         )
     }
 

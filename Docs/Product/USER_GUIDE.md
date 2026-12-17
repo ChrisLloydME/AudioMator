@@ -24,7 +24,7 @@ A file that is replaced, moved, or has its containing folder replaced while it i
 
 1. Choose **Add Folder…** in the sidebar, **Add Watched Folder…** from the Edit menu, or the add button in Settings → Folders.
 2. Choose one or more folders.
-3. AudioMator stores security-scoped bookmarks so the folders are restored on later launches.
+3. AudioMator stores security-scoped bookmarks so the folders are restored on later launches. In Settings → File Access, reauthorize an unavailable folder or use Forget to remove its saved record.
 
 Watched folders scan recursively, skipping hidden files and package descendants. In the sidebar, each watched folder expands to show its actual on-disk subfolder hierarchy (excluding hidden folders and packages), built from file paths so navigation works even when every track is untagged. Nested subfolders can be expanded and selected independently. Selecting a watched folder root shows all audio files under that root, including descendant folders; selecting a subfolder scopes the middle list to only the audio files inside that subfolder and its descendants. Current Session (Quick Import) and **All Watched Files** remain flat lists.
 

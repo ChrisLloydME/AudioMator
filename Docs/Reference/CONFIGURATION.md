@@ -198,9 +198,9 @@ All app preferences use `UserDefaults.standard` except when running as the test 
 
 | Key | Content |
 | --- | --- |
-| `watchedFolderRecords` | JSON `[WatchedFolderRecord]` with security-scoped bookmark data |
+| `watchedFolderRecords` | JSON `[WatchedFolderRecord]` with security-scoped bookmark data and optional last known path |
 | `watchedFolderRecords.corruptBackup` | Quarantined corrupt bookmark payload |
-| `fileAccessGrantRecords` | JSON `[FileAccessGrantRecord]` with bookmark data |
+| `fileAccessGrantRecords` | JSON `[FileAccessGrantRecord]` with bookmark data and optional last known path |
 | `fileAccessGrantRecords.corruptBackup` | Quarantined corrupt grant payload |
 | `metadata.conflictPolicy` | `MetadataConflictPolicy` raw value; default `mergeNonConflicting` |
 | `middleList.visibleColumns` | Ordered visible column raw values |

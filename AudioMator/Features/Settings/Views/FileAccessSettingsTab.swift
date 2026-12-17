@@ -28,6 +28,7 @@ struct FileAccessSettingsTab: View {
 
     @State private var selectedFileAccessGrantIDs: Set<FileAccessGrant.ID> = []
     @State private var watchedFolderSelection = WatchedFolderSettingsSelection()
+    @State private var forgetBookmarkFailed = false
     @State private var authorizationError: String?
     @State private var isFileAccessInfoPresented = false
     @State private var pendingRenameRecoveryAction: RenameRecoveryPendingAction?
@@ -80,6 +81,16 @@ struct FileAccessSettingsTab: View {
                     Text(warning)
                         .foregroundStyle(.secondary)
                 }
+                ForEach(viewModel.unresolvedWatchedBookmarks) { bookmark in
+                    unresolvedBookmarkRow(bookmark, watched: true)
+                }
+                ForEach(viewModel.unresolvedPermissionBookmarks) { bookmark in
+                    unresolvedBookmarkRow(bookmark, watched: false)
+                }
+                if forgetBookmarkFailed {
+                    Text(String(localized: "The saved folder record couldn’t be removed."))
+                        .foregroundStyle(.red)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         } label: {
@@ -87,6 +98,18 @@ struct FileAccessSettingsTab: View {
                 String(localized: "Saved Folder Access Needs Attention"),
                 systemImage: "exclamationmark.triangle"
             )
+        }
+    }
+
+    private func unresolvedBookmarkRow(_ bookmark: UnresolvedBookmark, watched: Bool) -> some View {
+        HStack {
+            Text(watched
+                ? String(localized: "Watched folder: \(bookmark.displayName)")
+                : String(localized: "Folder permission: \(bookmark.displayName)"))
+            Spacer()
+            Button(String(localized: "Forget")) {
+                forgetBookmarkFailed = !viewModel.forgetUnresolvedBookmark(bookmark.id, watched: watched)
+            }
         }
     }
 

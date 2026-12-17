@@ -8,7 +8,8 @@ final class FileAccessGrantStore {
 
     var loadState: BookmarkCollectionLoadState { persistence.loadState }
     var unresolvedRecordCount: Int { persistence.unresolvedRecordCount }
-    var unresolvedDisplayNames: [String] { persistence.unresolvedDisplayNames }
+    var unresolvedBookmarks: [UnresolvedBookmark] { persistence.unresolvedBookmarks }
+    var unresolvedDisplayNames: [String] { unresolvedBookmarks.map(\.displayName) }
 
     init(
         userDefaults: UserDefaults = .standard,
@@ -23,7 +24,8 @@ final class FileAccessGrantStore {
             bookmarkCoder: bookmarkCoder,
             recordDisplayName: { $0.displayName },
             recordBookmarkData: { $0.bookmarkData },
-            makeRecord: { FileAccessGrantRecord(id: $0, displayName: $1, bookmarkData: $2) }
+            recordPath: { $0.lastKnownPath },
+            makeRecord: { FileAccessGrantRecord(id: $0, displayName: $1, bookmarkData: $2, lastKnownPath: $3) }
         )
     }
 
@@ -39,15 +41,22 @@ final class FileAccessGrantStore {
     }
 
     @discardableResult
-    func saveGrants(_ grants: [FileAccessGrant]) -> Bool {
+    func saveGrants(
+        _ grants: [FileAccessGrant],
+        reauthorizing ids: Set<UUID> = [],
+        forgetting forgottenID: UUID? = nil
+    ) -> Bool {
         persistence.save(
             grants.map {
                 FileAccessGrantRecord(
                     id: $0.id,
                     displayName: $0.displayName,
-                    bookmarkData: $0.bookmarkData
+                    bookmarkData: $0.bookmarkData,
+                    lastKnownPath: $0.url.standardizedFileURL.path
                 )
-            }
+            },
+            reauthorizing: ids,
+            forgetting: forgottenID
         )
     }
 

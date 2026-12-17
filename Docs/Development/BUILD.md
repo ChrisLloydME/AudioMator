@@ -81,7 +81,7 @@ Behavior:
 - On a compile failure, keeps the Xcode exit status (for example 65) and prints no completed marker. The recognized `actool`/`AppIcon.icon` crash markers add diagnostic advice but no longer convert the run to success.
 - A failed log capture returns nonzero even when compilation completed, because an uncaptured log is not valid evidence.
 - Only when both `xcodebuild` and log capture succeed does it print `CODEX_BUILD_COMPLETED` and exit 0.
-- Does not prune. It never removes alternate derived-data directories or app bundles. `scripts/prune-app-bundles.sh` (supporting `--dry-run`) remains available as an explicit maintainer cleanup restricted to non-canonical `.deriveddata*` roots and disposable build outputs while preserving canonical Debug/Release `AudioMator.app` bundles and `.xcarchive` contents; it is not invoked by this helper.
+- Does not prune. It never removes alternate derived-data directories or app bundles. `scripts/prune-app-bundles.sh` (supporting `--dry-run`) remains available as an explicit maintainer cleanup restricted to non-canonical `.deriveddata*` roots and disposable build outputs while preserving canonical Debug/Release `AudioMator.app` bundles and `.xcarchive` contents. The cleanup preserves any alternate derived-data root containing an archive and reports the reason in dry-run output.
 - Accepts only `--force`; any other argument prints usage and exits 2. The old undocumented `--full` alias was removed (commit `dcae77f3`).
 
 The script does **not** run tests, archive, sign, notarize, or package.

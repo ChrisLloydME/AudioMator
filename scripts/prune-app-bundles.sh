@@ -33,6 +33,14 @@ while IFS= read -r derived_data_path; do
   if [[ -z "${derived_data_path}" || "${derived_data_path}" == "${KEEP_DERIVED_DATA}" ]]; then
     continue
   fi
+  if ! archive_path="$(find "${derived_data_path}" -iname '*.xcarchive' -print -quit)"; then
+    echo "Preserving ${derived_data_path}: could not check for archives."
+    continue
+  fi
+  if [[ -n "${archive_path}" ]]; then
+    echo "Preserving ${derived_data_path}: contains archive ${archive_path}"
+    continue
+  fi
   TARGETS+=("${derived_data_path}")
 done < <(find "${ROOT_DIR}" -maxdepth 1 -name '.deriveddata*' -type d -prune | sort)
 

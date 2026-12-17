@@ -111,5 +111,23 @@ class PruneAppBundlesTests(unittest.TestCase):
         self.assertIn("Nothing to prune.", second_run.stdout)
 
 
+    def test_preserves_alternate_derived_data_containing_an_archive(self) -> None:
+        root = self._make_staging_repo()
+        derived = root / ".deriveddata-old"
+        archive = derived / "Archives/Keep.xcarchive"
+        archived_app = self._make_bundle(archive / "Products/Applications/AudioMator.app")
+        marker = archived_app / "Contents/Info.plist"
+        expected_bytes = marker.read_bytes()
+        script = root / "scripts/prune-app-bundles.sh"
+
+        for flags in (["--dry-run"], []):
+            with self.subTest(flags=flags):
+                run = subprocess.run(
+                    ["bash", str(script), *flags], check=True, capture_output=True, text=True
+                )
+                self.assertIn(f"Preserving {derived}: contains archive {archive}", run.stdout)
+                self.assertEqual(marker.read_bytes(), expected_bytes)
+
+
 if __name__ == "__main__":
     unittest.main()

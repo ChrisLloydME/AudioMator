@@ -7,29 +7,27 @@ extension AudioViewModel {
 
     private var inspectorArtworkSource: InspectorArtworkSource? {
         let action: ArtworkEditAction
-        let originalData: Data?
-        let originalID: UUID?
+        let original: AudioFile?
         if selectedAudioIDs.count == 1 {
-            guard let id = selectedAudioIDs.first, let file = inspectorEditSourceFilesByID[id] else { return nil }
+            guard let id = selectedAudioIDs.first else { return nil }
             action = edit?.artworkEditAction ?? .unchanged
-            originalData = file.artworkData
-            originalID = file.snapshotID
+            original = inspectorEditSourceFilesByID[id]
         } else {
             guard !selectedAudioIDs.isEmpty, let multiEdit else { return nil }
             action = multiEdit.artworkEditAction
-            if case .shared(let data) = multiEdit.initialArtworkState {
-                originalData = data
-                originalID = inspectorEditSourceFilesByID.values.first?.snapshotID
+            if case .shared(let id) = multiEdit.initialArtworkState {
+                original = inspectorEditSourceFilesByID[id]
             } else {
-                originalData = nil
-                originalID = nil
+                original = nil
             }
         }
 
         switch action {
         case .unchanged:
-            guard let data = originalData, let id = originalID else { return nil }
-            return InspectorArtworkSource(id: id, data: data)
+            guard let original, original.artworkSummary != nil else { return nil }
+            return InspectorArtworkSource(id: original.snapshotID) {
+                try? TagLibAudioMetadataPipeline.readArtwork(for: original)
+            }
         case .replace(let artwork):
             return InspectorArtworkSource(id: artwork.id, data: artwork.data)
         case .remove:

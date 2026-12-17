@@ -59,6 +59,23 @@ enum MetadataConflictResolver {
         }
     }
 
+    /// Collect continuity for an existing observation without adopting a new revision.
+    nonisolated static func captureAudioContent(
+        for observation: AudioFile.Observation,
+        pipeline: any AudioMetadataPipeline
+    ) throws -> MetadataAudioContentIdentity? {
+        if let identity = observation.conflictBaseline.audioContentIdentity { return identity }
+        guard try pipeline.metadataFileVersion(at: observation.url) == observation.version else {
+            throw TagLibManagerError.fileChanged
+        }
+        let snapshot = try currentSnapshot(
+            pipeline: pipeline, url: observation.url, originalFingerprint: observation.fingerprint,
+            originalVersion: observation.version, original: observation.conflictBaseline
+        )
+        guard snapshot.fileVersion == observation.version else { throw TagLibManagerError.fileChanged }
+        return snapshot.audioContentIdentity
+    }
+
     nonisolated static func currentSnapshot(
         pipeline: any AudioMetadataPipeline,
         url: URL,
@@ -98,8 +115,8 @@ enum MetadataConflictResolver {
             }
             return try pipeline.writeMetadata(edit, to: url, expectedVersion: originalVersion)
         }
-        let snapshot = try currentSnapshot(pipeline: pipeline, url: url, originalFingerprint: originalFingerprint, originalVersion: originalVersion, original: original)
         guard policy != .requireReload else { throw TagLibManagerError.fileChanged }
+        let snapshot = try currentSnapshot(pipeline: pipeline, url: url, originalFingerprint: originalFingerprint, originalVersion: originalVersion, original: original)
         let audioIdentity = try verifiedAudioIdentity(original: original, snapshot: snapshot)
         let current = MetadataConflictBaseline(snapshot)
         let patch = try TagLibAudioMetadataPipeline.metadataPatchForWrite(from: edit)
@@ -128,7 +145,10 @@ enum MetadataConflictResolver {
                 if group.contains(.track) { resolved.trackNumberTextChanged = false }
                 if group.contains(.disc) { resolved.discNumberTextChanged = false }
                 if group.contains(.artwork) { resolved.artwork = .unchanged }
-                for key in group { resolved.containerFields.removeValue(forKey: key) }
+                for key in group {
+                    resolved.containerFields.removeValue(forKey: key)
+                    resolved.multiValueFields.removeValue(forKey: key)
+                }
                 if !converged { discarded.append(label(field)) }
             } else if policy == .mergeNonConflicting {
                 conflicts.append(label(field))
@@ -137,8 +157,7 @@ enum MetadataConflictResolver {
         guard conflicts.isEmpty else { throw MetadataConflictError(fields: conflicts) }
         let resolvedPatch = try TagLibAudioMetadataPipeline.metadataPatchForWrite(from: resolved)
         let result: AudioMetadataWriteResult
-        if resolvedPatch.fields.isEmpty, resolvedPatch.explicitAdvisory == nil,
-           resolvedPatch.artwork == .unchanged {
+        if resolvedPatch.isEmpty {
             result = try noWriteResult(pipeline: pipeline, url: url, version: snapshot.fileVersion)
         } else {
             result = try pipeline.writeMetadata(resolved, to: url, expectedVersion: try requiredVersion(snapshot), expectedAudioContent: audioIdentity)
@@ -155,6 +174,7 @@ enum MetadataConflictResolver {
         pipeline: any AudioMetadataPipeline,
         url: URL
     ) throws -> AudioMetadataWriteResult {
+        let draft = normalizedRawDraft(draft, original: original)
         _ = try validateFileIdentity(url: url, originalFingerprint: originalFingerprint)
         let currentVersion = try pipeline.metadataFileVersion(at: url)
         try validateFallbackVersion(currentVersion, originalVersion: originalVersion, originalFingerprint: originalFingerprint)
@@ -213,6 +233,24 @@ enum MetadataConflictResolver {
             ? try noWriteResult(pipeline: pipeline, url: url, version: snapshot.fileVersion)
             : try pipeline.writeRawMetadataPatch(delta, to: url, expectedVersion: try requiredVersion(snapshot), expectedAudioContent: audioIdentity)
         return addingDiscardWarning(discarded, to: result)
+    }
+
+    nonisolated private static func normalizedRawDraft(
+        _ draft: RawMetadataValueMap,
+        original: MetadataConflictBaseline
+    ) -> RawMetadataValueMap {
+        var normalized: RawMetadataValueMap = [:]
+        for key in draft.keys.sorted() {
+            guard let values = draft[key] else { continue }
+            let canonicalKey = key.hasPrefix("\0")
+                ? key
+                : MetadataFieldRegistry.normalizePropertyMapKey(key)
+            guard !canonicalKey.isEmpty else { continue }
+            if normalized[canonicalKey] == nil || values != original.values[canonicalKey] {
+                normalized[canonicalKey] = values
+            }
+        }
+        return normalized
     }
 
     nonisolated private static func requiredVersion(_ snapshot: MetadataSnapshot) throws -> MetadataFileVersion {
@@ -327,10 +365,14 @@ enum MetadataConflictResolver {
         let new = current.structured
         guard old.id3v2Frames.filter(relevantFrame) == new.id3v2Frames.filter(relevantFrame),
               old.mp4Atoms.filter(relevantAtom) == new.mp4Atoms.filter(relevantAtom),
-              old.asfAttributes == new.asfAttributes else { return false }
+              old.asfAttributes == new.asfAttributes,
+              original.asfPictureContents == current.asfPictureContents else { return false }
         // ASF registry mappings do not enumerate every native alias. Comparing
         // all attributes is conservative and avoids guessing affected roles.
-        if fields.contains(.artwork) && old.artwork != new.artwork { return false }
+        if fields.contains(.artwork),
+           original.artwork != current.artwork || original.id3PictureContents != current.id3PictureContents {
+            return false
+        }
         if fields.contains(.comment) && old.comments != new.comments { return false }
         if fields.contains(.lyrics) && old.lyrics != new.lyrics { return false }
         return true
@@ -345,5 +387,7 @@ enum MetadataConflictResolver {
         return original.structured.id3v2Frames == current.structured.id3v2Frames
             && original.structured.mp4Atoms == current.structured.mp4Atoms
             && original.structured.asfAttributes == current.structured.asfAttributes
+            && original.id3PictureContents == current.id3PictureContents
+            && original.asfPictureContents == current.asfPictureContents
     }
 }

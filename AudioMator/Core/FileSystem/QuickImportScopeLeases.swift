@@ -107,6 +107,7 @@ nonisolated final class QuickImportScopeLeases: @unchecked Sendable {
     private let lock = NSLock()
     private let access: any QuickImportScopeAccessing
     private var entries: [String: Entry] = [:]
+    private var keysByOwner: [QuickImportScopeOwner: Set<String>] = [:]
     private var metrics = Metrics()
     private var authorizationEpoch: UInt64 = 0
 
@@ -161,16 +162,13 @@ nonisolated final class QuickImportScopeLeases: @unchecked Sendable {
             // import job readying a shared parent directory for each sibling)
             // must neither start the scope again nor count as a failed retry.
             if entry.owners.contains(owner) {
-                entries[key] = entry
-                refreshLiveLeaseCountLocked()
                 return entry.state
             }
-            entry.owners.insert(owner)
+            insertOwnerLocked(owner, forKey: key, into: &entry)
             switch entry.state {
             case .granted:
                 if entry.owners.count > 1 {
-                    entries[key] = entry
-                    refreshLiveLeaseCountLocked()
+                    setEntryLocked(entry, forKey: key)
                     return entry.state
                 }
                 // The previous owners all released, so this is a fresh lease
@@ -186,8 +184,7 @@ nonisolated final class QuickImportScopeLeases: @unchecked Sendable {
                     entry.state = .revoked(url: url)
                     entry.failedAtEpoch = authorizationEpoch ?? currentEpochLocked
                 }
-                entries[key] = entry
-                refreshLiveLeaseCountLocked()
+                setEntryLocked(entry, forKey: key)
                 return entry.state
 
             case .notRequired, .revoked:
@@ -197,8 +194,7 @@ nonisolated final class QuickImportScopeLeases: @unchecked Sendable {
                 } ?? false
                 guard mayRetry else {
                     metrics.suppressedStartAttempts += 1
-                    entries[key] = entry
-                    refreshLiveLeaseCountLocked()
+                    setEntryLocked(entry, forKey: key)
                     return entry.state
                 }
                 metrics.authorizationRetryCount += 1
@@ -215,16 +211,16 @@ nonisolated final class QuickImportScopeLeases: @unchecked Sendable {
                 } else {
                     entry.failedAtEpoch = authorizationEpoch ?? currentEpochLocked
                 }
-                entries[key] = entry
-                refreshLiveLeaseCountLocked()
+                setEntryLocked(entry, forKey: key)
                 return entry.state
             }
         }
 
         metrics.startCount += 1
+        let newEntry: Entry
         if access.startAccessingScope(for: url) {
             metrics.grantedCount += 1
-            entries[key] = Entry(
+            newEntry = Entry(
                 state: .granted(url: url),
                 owners: [owner],
                 failedAtEpoch: nil,
@@ -232,15 +228,16 @@ nonisolated final class QuickImportScopeLeases: @unchecked Sendable {
             )
         } else {
             metrics.notRequiredCount += 1
-            entries[key] = Entry(
+            newEntry = Entry(
                 state: .notRequired(url: url),
                 owners: [owner],
                 failedAtEpoch: authorizationEpoch ?? currentEpochLocked,
                 wasGranted: false
             )
         }
-        refreshLiveLeaseCountLocked()
-        return entries[key]?.state ?? .notRequired(url: url)
+        keysByOwner[owner, default: []].insert(key)
+        setEntryLocked(newEntry, forKey: key)
+        return newEntry.state
     }
 
     /// Migrates one owner's lease from an old key (a source path) to a new key
@@ -286,13 +283,9 @@ nonisolated final class QuickImportScopeLeases: @unchecked Sendable {
             let movingFailedAtEpoch = oldEntryBefore.failedAtEpoch
 
             var oldEntry = oldEntryBefore
-            oldEntry.owners.remove(owner)
+            _ = removeOwnerLocked(owner, forKey: oldKey, from: &oldEntry)
             let oldKeyStillOwned = !oldEntry.owners.isEmpty
-            if oldKeyStillOwned {
-                entries[oldKey] = oldEntry
-            } else {
-                entries.removeValue(forKey: oldKey)
-            }
+            setEntryLocked(oldKeyStillOwned ? oldEntry : nil, forKey: oldKey)
 
             if movingIsGranted && oldKeyStillOwned {
                 // The single old grant must stay with its remaining owners. The
@@ -304,7 +297,6 @@ nonisolated final class QuickImportScopeLeases: @unchecked Sendable {
                     owner: owner,
                     authorizationEpoch: nil
                 )
-                refreshLiveLeaseCountLocked()
                 return
             }
 
@@ -344,14 +336,14 @@ nonisolated final class QuickImportScopeLeases: @unchecked Sendable {
                         metrics.stopCount += 1
                         metrics.unusedGrantStopCount += 1
                     }
-                    destination.owners.insert(owner)
-                    entries[newKey] = destination
+                    insertOwnerLocked(owner, forKey: newKey, into: &destination)
+                    setEntryLocked(destination, forKey: newKey)
                 } else if destinationIsLiveGranted {
                     // The destination grant is genuinely live (started by another
                     // owner): join it without touching its stop obligation.
                     var destination = destinationBefore
-                    destination.owners.insert(owner)
-                    entries[newKey] = destination
+                    insertOwnerLocked(owner, forKey: newKey, into: &destination)
+                    setEntryLocked(destination, forKey: newKey)
                 } else if case .granted = destinationBefore.state {
                     // A retained-but-stopped `.granted` entry already balanced its
                     // single start with a stop. Resurrecting it as a live lease
@@ -368,26 +360,27 @@ nonisolated final class QuickImportScopeLeases: @unchecked Sendable {
                     destination.state = Self.stateKeepingGrant(movingState, url: url)
                     destination.failedAtEpoch = movingFailedAtEpoch
                     destination.wasGranted = movingWasGranted
-                    destination.owners.insert(owner)
-                    entries[newKey] = destination
+                    insertOwnerLocked(owner, forKey: newKey, into: &destination)
+                    setEntryLocked(destination, forKey: newKey)
                 } else {
                     // Destination owns revoked/notRequired evidence; keep it.
                     var destination = destinationBefore
-                    destination.owners.insert(owner)
-                    entries[newKey] = destination
+                    insertOwnerLocked(owner, forKey: newKey, into: &destination)
+                    setEntryLocked(destination, forKey: newKey)
                 }
             } else {
-                entries[newKey] = Entry(
+                let newEntry = Entry(
                     state: Self.stateKeepingGrant(movingState, url: url),
                     owners: [owner],
                     failedAtEpoch: movingFailedAtEpoch,
                     wasGranted: movingWasGranted
                 )
+                keysByOwner[owner, default: []].insert(newKey)
+                setEntryLocked(newEntry, forKey: newKey)
                 if movingGrantOutstanding {
                     metrics.transferCount += 1
                 }
             }
-            refreshLiveLeaseCountLocked()
         }
     }
 
@@ -395,44 +388,48 @@ nonisolated final class QuickImportScopeLeases: @unchecked Sendable {
     /// leaves and the lease is actually granted.
     nonisolated func release(key: String, owner: QuickImportScopeOwner) {
         lock.withLock {
-            guard var entry = entries[key], entry.owners.remove(owner) != nil else { return }
+            guard var entry = entries[key], removeOwnerLocked(owner, forKey: key, from: &entry) else { return }
             if entry.owners.isEmpty, case .granted(let url) = entry.state {
                 access.stopAccessingScope(for: url)
                 metrics.stopCount += 1
             }
-            entries[key] = entry
-            refreshLiveLeaseCountLocked()
+            setEntryLocked(entry, forKey: key)
         }
     }
 
     /// Releases every key held by one owner. Exactly-once per job terminal.
     nonisolated func release(owner: QuickImportScopeOwner) {
         lock.withLock {
-            for key in Array(entries.keys) {
+            guard let ownedKeys = keysByOwner.removeValue(forKey: owner) else { return }
+            for key in ownedKeys {
                 guard var entry = entries[key], entry.owners.remove(owner) != nil else { continue }
                 if entry.owners.isEmpty, case .granted(let url) = entry.state {
                     access.stopAccessingScope(for: url)
                     metrics.stopCount += 1
                 }
-                entries[key] = entry
+                setEntryLocked(entry, forKey: key)
             }
-            refreshLiveLeaseCountLocked()
         }
     }
 
     /// Stops every live granted lease. Used by `deinit` and by Clear Quick Import.
     nonisolated func releaseAll() {
         lock.withLock {
-            for key in Array(entries.keys) {
+            guard !keysByOwner.isEmpty else { return }
+            var ownedKeys = Set<String>()
+            for keys in keysByOwner.values {
+                ownedKeys.formUnion(keys)
+            }
+            keysByOwner.removeAll()
+            for key in ownedKeys {
                 guard var entry = entries[key] else { continue }
                 if case .granted(let url) = entry.state, !entry.owners.isEmpty {
                     access.stopAccessingScope(for: url)
                     metrics.stopCount += 1
                 }
                 entry.owners.removeAll()
-                entries[key] = entry
+                setEntryLocked(entry, forKey: key)
             }
-            refreshLiveLeaseCountLocked()
         }
     }
 
@@ -449,11 +446,7 @@ nonisolated final class QuickImportScopeLeases: @unchecked Sendable {
     }
 
     nonisolated func keys(forOwner owner: QuickImportScopeOwner) -> Set<String> {
-        lock.withLock {
-            Set(entries.compactMap { key, entry in
-                entry.owners.contains(owner) ? key : nil
-            })
-        }
+        lock.withLock { keysByOwner[owner] ?? [] }
     }
 
     nonisolated func liveGrantedURLs() -> [URL] {
@@ -493,9 +486,39 @@ nonisolated final class QuickImportScopeLeases: @unchecked Sendable {
         }
     }
 
-    private nonisolated func refreshLiveLeaseCountLocked() {
-        metrics.liveLeaseCount = entries.values.reduce(into: 0) { count, entry in
-            if entry.isLiveGranted { count += 1 }
+    private nonisolated func insertOwnerLocked(
+        _ owner: QuickImportScopeOwner,
+        forKey key: String,
+        into entry: inout Entry
+    ) {
+        if entry.owners.insert(owner).inserted {
+            keysByOwner[owner, default: []].insert(key)
+        }
+    }
+
+    private nonisolated func removeOwnerLocked(
+        _ owner: QuickImportScopeOwner,
+        forKey key: String,
+        from entry: inout Entry
+    ) -> Bool {
+        guard entry.owners.remove(owner) != nil else { return false }
+        keysByOwner[owner]?.remove(key)
+        if keysByOwner[owner]?.isEmpty == true {
+            keysByOwner.removeValue(forKey: owner)
+        }
+        return true
+    }
+
+    private nonisolated func setEntryLocked(_ entry: Entry?, forKey key: String) {
+        let wasLive = entries[key]?.isLiveGranted ?? false
+        let isLive = entry?.isLiveGranted ?? false
+        if let entry {
+            entries[key] = entry
+        } else {
+            entries.removeValue(forKey: key)
+        }
+        if wasLive != isLive {
+            metrics.liveLeaseCount += isLive ? 1 : -1
         }
     }
 }

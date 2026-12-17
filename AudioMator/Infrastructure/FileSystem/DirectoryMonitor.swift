@@ -554,6 +554,9 @@ nonisolated struct DirectoryMonitorReconciliation: Equatable, Sendable {
     /// interval: a descriptor was installed for a new or rebound directory.
     let needsFollowUpScan: Bool
     let bindings: [DirectoryMonitorBinding]
+    /// True when a newer intent generation superseded this reconciliation pass
+    /// before it could commit, leaving active monitors unchanged.
+    var wasSuperseded: Bool = false
 
     /// Degraded status is derived from the reconciliation itself, never from a
     /// timing heuristic: omitted directories, directories that could not be
@@ -600,12 +603,26 @@ nonisolated struct DirectoryMonitorControllerEvent: Equatable, Sendable {
 /// - `stop()` marks the folder lifetime over; late events are dropped.
 ///
 /// Descriptor/path I/O runs synchronously on the calling thread (expected to be
-/// an off-MainActor reconciliation task) with the controller lock held; event
-/// handlers are invoked outside the lock.
+/// an off-MainActor reconciliation task) outside the controller lock so slow
+/// volumes never block `snapshot()`, `binding(forKey:)`, or `stop()`. State
+/// commits and ordered `intentGeneration` checks happen under the lock; event
+/// handlers and descriptor teardown run outside the lock.
 nonisolated final class DirectoryMonitorController: @unchecked Sendable {
     /// A same-key replacement can race the open; verification is bounded rather
     /// than unbounded and a failure is reported as degraded for the next pass.
     nonisolated static let maximumBindingAttempts = 2
+
+    private nonisolated struct ExistingMonitorSnapshot {
+        let identity: DirectoryMonitorIdentity
+        let instanceToken: DirectoryMonitorInstanceToken
+        let isActive: Bool
+    }
+
+    private nonisolated enum PreparedBinding {
+        case keepExisting(instanceToken: DirectoryMonitorInstanceToken)
+        case install(DirectoryMonitor)
+        case failed(MonitorBindingFailure)
+    }
 
     let rootURL: URL
     private let limit: Int
@@ -623,6 +640,7 @@ nonisolated final class DirectoryMonitorController: @unchecked Sendable {
     private var droppedStaleEventCount = 0
     private var terminalEventCount = 0
     private var reconciliationGeneration: UInt64 = 0
+    private var latestIntentGeneration: UInt64 = 0
 
     nonisolated init(
         rootURL: URL,
@@ -642,21 +660,43 @@ nonisolated final class DirectoryMonitorController: @unchecked Sendable {
         stop()
     }
 
+    /// Advances the minimum accepted intent generation so any earlier detached
+    /// reconciliation pass is rejected before mutating active monitors.
+    nonisolated func advanceMinimumIntentGeneration(to generation: UInt64) {
+        lock.withLock {
+            if generation > latestIntentGeneration {
+                latestIntentGeneration = generation
+            }
+        }
+    }
+
     /// Reconciles the installed descriptors with the current planned set.
-    nonisolated func reconcile(directories: [URL]) -> DirectoryMonitorReconciliation {
+    ///
+    /// When `intentGeneration` is supplied by an ordered coordinator, any pass
+    /// whose generation is older than (or equal to) a newer claimed intent is
+    /// rejected before mutating active monitors.
+    nonisolated func reconcile(
+        directories: [URL],
+        intentGeneration: UInt64? = nil
+    ) -> DirectoryMonitorReconciliation {
         let plan = DirectoryMonitoringPlan.make(
             directories: directories,
             rootURL: rootURL,
             limit: limit
         )
         let normalizedDirectories = Self.urlsByKey(plan.monitoredURLs)
+        let sortedKeys = normalizedDirectories.keys.sorted()
+
+        let effectiveIntentGeneration: UInt64
+        let existingSnapshots: [String: ExistingMonitorSnapshot]
 
         lock.lock()
-        defer { lock.unlock() }
-        reconciliationGeneration &+= 1
-        let generation = reconciliationGeneration
-
-        guard !isStopped else {
+        if isStopped {
+            reconciliationGeneration &+= 1
+            let generation = reconciliationGeneration
+            let dropped = droppedStaleEventCount
+            let terminal = terminalEventCount
+            lock.unlock()
             return DirectoryMonitorReconciliation(
                 totalDirectoryCount: plan.totalDirectoryCount,
                 monitoredDirectoryCount: plan.monitoredURLs.count,
@@ -666,13 +706,141 @@ nonisolated final class DirectoryMonitorController: @unchecked Sendable {
                 identityMismatchCount: 0,
                 reboundDirectoryCount: 0,
                 closedDirectoryCount: 0,
-                droppedStaleEventCount: droppedStaleEventCount,
-                terminalEventCount: terminalEventCount,
+                droppedStaleEventCount: dropped,
+                terminalEventCount: terminal,
                 reconciliationGeneration: generation,
                 needsFollowUpScan: false,
                 bindings: []
             )
         }
+
+        if let intentGeneration {
+            if intentGeneration <= latestIntentGeneration {
+                let bindings = Self.bindings(from: monitors)
+                let dropped = droppedStaleEventCount
+                let terminal = terminalEventCount
+                let generation = reconciliationGeneration
+                lock.unlock()
+                return DirectoryMonitorReconciliation(
+                    totalDirectoryCount: plan.totalDirectoryCount,
+                    monitoredDirectoryCount: plan.monitoredURLs.count,
+                    activeDirectoryCount: bindings.count,
+                    omittedByLimitCount: plan.omittedByLimitCount,
+                    failedToOpenCount: 0,
+                    identityMismatchCount: 0,
+                    reboundDirectoryCount: 0,
+                    closedDirectoryCount: 0,
+                    droppedStaleEventCount: dropped,
+                    terminalEventCount: terminal,
+                    reconciliationGeneration: generation,
+                    needsFollowUpScan: false,
+                    bindings: bindings,
+                    wasSuperseded: true
+                )
+            }
+            latestIntentGeneration = intentGeneration
+            effectiveIntentGeneration = intentGeneration
+        } else {
+            latestIntentGeneration &+= 1
+            effectiveIntentGeneration = latestIntentGeneration
+        }
+
+        var snapshot: [String: ExistingMonitorSnapshot] = [:]
+        snapshot.reserveCapacity(monitors.count)
+        for (key, monitor) in monitors {
+            snapshot[key] = ExistingMonitorSnapshot(
+                identity: monitor.identity,
+                instanceToken: monitor.instanceToken,
+                isActive: monitor.isActive
+            )
+        }
+        existingSnapshots = snapshot
+        lock.unlock()
+
+        // Perform all filesystem identity checks and descriptor opens outside
+        // the controller lock so slow volumes never stall main-actor readers.
+        var preparedBindings: [String: PreparedBinding] = [:]
+        preparedBindings.reserveCapacity(sortedKeys.count)
+        var openedCandidates: [DirectoryMonitor] = []
+
+        for key in sortedKeys {
+            guard isCurrentIntent(effectiveIntentGeneration) else { break }
+            guard let url = normalizedDirectories[key] else { continue }
+
+            let currentPathIdentity = fileSystem.identity(at: url)
+            if let current = existingSnapshots[key],
+               current.isActive,
+               let currentPathIdentity,
+               currentPathIdentity == current.identity {
+                preparedBindings[key] = .keepExisting(instanceToken: current.instanceToken)
+                continue
+            }
+
+            guard isCurrentIntent(effectiveIntentGeneration) else { break }
+            switch bindMonitor(url: url, key: key) {
+            case .success(let candidate):
+                openedCandidates.append(candidate)
+                preparedBindings[key] = .install(candidate)
+            case .failure(let failure):
+                preparedBindings[key] = .failed(failure)
+            }
+        }
+
+        var monitorsToStop: [DirectoryMonitor] = []
+        let result: DirectoryMonitorReconciliation
+
+        lock.lock()
+        if isStopped {
+            reconciliationGeneration &+= 1
+            let generation = reconciliationGeneration
+            let dropped = droppedStaleEventCount
+            let terminal = terminalEventCount
+            lock.unlock()
+            openedCandidates.forEach { $0.stop() }
+            return DirectoryMonitorReconciliation(
+                totalDirectoryCount: plan.totalDirectoryCount,
+                monitoredDirectoryCount: plan.monitoredURLs.count,
+                activeDirectoryCount: 0,
+                omittedByLimitCount: plan.omittedByLimitCount,
+                failedToOpenCount: 0,
+                identityMismatchCount: 0,
+                reboundDirectoryCount: 0,
+                closedDirectoryCount: 0,
+                droppedStaleEventCount: dropped,
+                terminalEventCount: terminal,
+                reconciliationGeneration: generation,
+                needsFollowUpScan: false,
+                bindings: []
+            )
+        }
+
+        if effectiveIntentGeneration != latestIntentGeneration {
+            let bindings = Self.bindings(from: monitors)
+            let dropped = droppedStaleEventCount
+            let terminal = terminalEventCount
+            let generation = reconciliationGeneration
+            lock.unlock()
+            openedCandidates.forEach { $0.stop() }
+            return DirectoryMonitorReconciliation(
+                totalDirectoryCount: plan.totalDirectoryCount,
+                monitoredDirectoryCount: plan.monitoredURLs.count,
+                activeDirectoryCount: bindings.count,
+                omittedByLimitCount: plan.omittedByLimitCount,
+                failedToOpenCount: 0,
+                identityMismatchCount: 0,
+                reboundDirectoryCount: 0,
+                closedDirectoryCount: 0,
+                droppedStaleEventCount: dropped,
+                terminalEventCount: terminal,
+                reconciliationGeneration: generation,
+                needsFollowUpScan: false,
+                bindings: bindings,
+                wasSuperseded: true
+            )
+        }
+
+        reconciliationGeneration &+= 1
+        let generation = reconciliationGeneration
 
         var reboundDirectoryCount = 0
         var closedDirectoryCount = 0
@@ -680,11 +848,12 @@ nonisolated final class DirectoryMonitorController: @unchecked Sendable {
         var identityMismatchCount = 0
         var needsFollowUpScan = false
 
-        // Directories that left the plan are closed before new descriptors are
-        // opened, so a shrinking set releases its descriptors promptly.
+        // Directories that left the plan are removed from active state before
+        // installing new bindings and closed once the lock is released.
         for key in Array(monitors.keys) where normalizedDirectories[key] == nil {
-            monitors[key]?.stop()
-            monitors.removeValue(forKey: key)
+            if let existing = monitors.removeValue(forKey: key) {
+                monitorsToStop.append(existing)
+            }
             invalidatedKeys.remove(key)
             closedDirectoryCount += 1
         }
@@ -692,21 +861,22 @@ nonisolated final class DirectoryMonitorController: @unchecked Sendable {
             invalidatedKeys.remove(key)
         }
 
-        for (key, url) in normalizedDirectories {
-            let currentPathIdentity = fileSystem.identity(at: url)
-            if let current = monitors[key],
-               current.isActive,
-               let currentPathIdentity,
-               currentPathIdentity == current.identity {
-                continue
-            }
+        for key in sortedKeys {
+            guard let action = preparedBindings[key] else { continue }
+            switch action {
+            case .keepExisting(let expectedToken):
+                if let current = monitors[key], current.isActive, current.instanceToken == expectedToken {
+                    continue
+                }
+                // A terminal event detached this monitor while I/O was running;
+                // schedule a follow-up scan so it rebinds promptly.
+                needsFollowUpScan = true
 
-            let hadExistingMonitor = monitors[key] != nil
-            let wasInvalidated = invalidatedKeys.contains(key)
-            switch bindMonitor(url: url, key: key) {
-            case .success(let candidate):
+            case .install(let candidate):
+                let hadExistingMonitor = monitors[key] != nil
+                let wasInvalidated = invalidatedKeys.contains(key)
                 if let existing = monitors[key] {
-                    existing.stop()
+                    monitorsToStop.append(existing)
                     closedDirectoryCount += 1
                 }
                 monitors[key] = candidate
@@ -719,26 +889,33 @@ nonisolated final class DirectoryMonitorController: @unchecked Sendable {
                 // scan-before-attach interval, so exactly one follow-up scan is
                 // required. A scan with unchanged attachments requests none.
                 needsFollowUpScan = true
-            case .failure(let failure):
+
+            case .failed(let failure):
                 switch failure {
                 case .openFailed:
                     failedToOpenCount += 1
                 case .identityMismatch:
                     identityMismatchCount += 1
                 }
-                if let existing = monitors[key] {
+                if let existing = monitors.removeValue(forKey: key) {
                     // Inaccessible or mismatched path: never count an old or
                     // inaccessible descriptor as active.
-                    existing.stop()
-                    monitors.removeValue(forKey: key)
+                    monitorsToStop.append(existing)
                     invalidatedKeys.insert(key)
                     closedDirectoryCount += 1
                 }
             }
         }
 
+        // Replacement opens can fail while obsolete descriptors still occupy
+        // the available slots. A later pass can use the slots we are releasing.
+        // If it still cannot open the path and retires nothing, it stops here.
+        if failedToOpenCount > 0, !monitorsToStop.isEmpty {
+            needsFollowUpScan = true
+        }
+
         let bindings = Self.bindings(from: monitors)
-        let result = DirectoryMonitorReconciliation(
+        result = DirectoryMonitorReconciliation(
             totalDirectoryCount: plan.totalDirectoryCount,
             monitoredDirectoryCount: plan.monitoredURLs.count,
             activeDirectoryCount: bindings.count,
@@ -753,7 +930,16 @@ nonisolated final class DirectoryMonitorController: @unchecked Sendable {
             needsFollowUpScan: needsFollowUpScan,
             bindings: bindings
         )
+        lock.unlock()
+
+        monitorsToStop.forEach { $0.stop() }
         return result
+    }
+
+    private nonisolated func isCurrentIntent(_ generation: UInt64) -> Bool {
+        lock.withLock {
+            !isStopped && latestIntentGeneration == generation
+        }
     }
 
     nonisolated func snapshot() -> DirectoryMonitorControllerSnapshot {

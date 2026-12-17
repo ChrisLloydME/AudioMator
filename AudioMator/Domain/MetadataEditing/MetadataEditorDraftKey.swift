@@ -365,17 +365,6 @@ nonisolated enum MetadataEditorDraftKey {
             if storage.isMixedCaseFreeform {
                 return .rejected(.mixedCaseCollidingFreeformUnavailable(atomKey: storage.atomKey))
             }
-            // TagLibAudioMetadata 0.8.5 verifies semantic Grouping removal
-            // against the display value, which falls back to a retained
-            // mixed-case freeform after the canonical atom is removed.
-            if storage == .canonicalGrouping, afterValues == nil,
-               submitted.contains(where: { key, values in
-                   guard let sibling = MP4StorageKey(draftKey: key),
-                         sibling.field == .grouping, sibling.isMixedCaseFreeform else { return false }
-                   return values.contains { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-               }) {
-                return .rejected(.mixedCaseCollidingFreeformUnavailable(atomKey: storage.atomKey))
-            }
             if let conflictingAtom = conflictingFreeformAtomForSemanticStorageWrite(
                 storage,
                 reviewedMP4Atoms: reviewedMP4Atoms
@@ -573,8 +562,8 @@ nonisolated enum MetadataEditorDraftKey {
         if writeTarget.storage == .mp4Freeform {
             let expectedAtomKey = MP4StorageKey.iTunesFreeformPrefix + writeTarget.nativeIdentity
             // Every existing freeform for this field must match the exact
-            // case-sensitive target atom key; mixed-case or alternate spellings
-            // would either duplicate on edit or fail verification on remove.
+            // case-sensitive target atom key. The editor keeps raw aliases
+            // distinct when routing companion fields through a semantic write.
             return matchingFreeforms.allSatisfy { $0.key == expectedAtomKey }
         }
         // Native 4-char MP4 atoms: semantic applyMetadataPatch cleans up/migrates

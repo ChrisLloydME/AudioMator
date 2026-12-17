@@ -563,7 +563,7 @@ nonisolated final class TagLibMappingContractIntegrationTests: XCTestCase {
 
         let pipeline = TagLibAudioMetadataPipeline()
         let baseline = try await pipeline.loadAudioFile(at: url, id: UUID())
-        let artworkDataObserved41 = baseline.artworkData
+        let artworkDataObserved41 = try TagLibAudioMetadataPipeline.readArtwork(for: baseline)
         XCTAssertEqual(artworkDataObserved41, artwork)
         var edit = SingleFileEditModel(from: baseline)
         edit.year = "2005"
@@ -578,7 +578,7 @@ nonisolated final class TagLibMappingContractIntegrationTests: XCTestCase {
         XCTAssertEqual(readBackYearObserved, "2005")
         let dateObserved43 = readBack.date
         XCTAssertEqual(dateObserved43, "2008-03-04")
-        let artworkDataObserved44 = readBack.artworkData
+        let artworkDataObserved44 = try TagLibAudioMetadataPipeline.readArtwork(for: readBack)
         XCTAssertEqual(artworkDataObserved44, artwork)
         let valueMap = try pipeline.rawMetadataValueMap(for: url)
         XCTAssertEqual(valueMap["X-AUDIOMATOR-DATE-PRESERVE"], customValues)

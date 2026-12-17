@@ -10,7 +10,6 @@ struct ContentPane: View {
     let onOpenOnlineMetadataBrowser: () -> Void
     let onOpenMetadataFilenameTool: ([AudioFile.ID]) -> Void
     let onOpenMetadataEditor: ([AudioFile.ID]) -> Void
-    let onFindSelectedFileInMusicBrainz: () -> Void
     let onOpenTrackRenumber: () -> Void
 
     @AppStorage(museAmpSupportEnabledDefaultsKey) private var isMuseAmpSupportEnabled: Bool = false
@@ -245,7 +244,6 @@ struct ContentPane: View {
                     onRevealSelectedFilesInFinder: revealSelectedFilesInFinder,
                     onCopySelectedFilePaths: copySelectedFilePaths,
                     onCopySelectedFileNames: copySelectedFileNames,
-                    onFindSelectedFileInMusicBrainz: onFindSelectedFileInMusicBrainz,
                     onRequestCreateMuseAmpIDs: {
                         let capture = viewModel.captureConfirmedSelectionAction()
                         guard !capture.isEmpty else { return }
@@ -269,10 +267,10 @@ struct ContentPane: View {
                     isMuseAmpIDCreationEnabled: viewModel.metadataSaveProgress == nil
                 )
                 .onAppear {
-                    syncCustomOrderWithFiles()
+                    state.syncCustomOrder(with: viewModel.files)
                 }
                 .onChange(of: viewModel.filesRevision) {
-                    syncCustomOrderWithFiles()
+                    state.syncCustomOrder(with: viewModel.files)
                 }
                 .confirmationDialog(
                     "Create MuseAmp IDs?",
@@ -471,25 +469,6 @@ struct ContentPane: View {
                 return String(localized: "\(node.displayName) doesn't contain any supported audio files yet.")
             }
             return "Select a watched folder from the sidebar or add a new one."
-        }
-    }
-
-    private func syncCustomOrderWithFiles() {
-        let ids = viewModel.files.map { $0.id }
-        let idSet = Set(ids)
-
-        if state.customOrder.isEmpty {
-            state.customOrder = ids
-            return
-        }
-
-        var order = state.customOrder.filter(idSet.contains)
-        let existing = Set(order)
-        for id in ids where !existing.contains(id) {
-            order.append(id)
-        }
-        if order != state.customOrder {
-            state.customOrder = order
         }
     }
 

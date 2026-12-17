@@ -81,15 +81,18 @@ nonisolated final class LRCLIBGatedClient: LRCLIBLyricsSearching, @unchecked Sen
     private let gate: LRCLIBTestGate
     private let perCallGates: [LRCLIBTestGate]
     private let candidatesByTrackName: [String: [LRCLIBLyricsCandidate]]
+    private let errorsByTrackName: [String: any Error]
 
     nonisolated init(
         gate: LRCLIBTestGate = LRCLIBTestGate(isOpen: true),
         perCallGates: [LRCLIBTestGate] = [],
-        candidatesByTrackName: [String: [LRCLIBLyricsCandidate]] = [:]
+        candidatesByTrackName: [String: [LRCLIBLyricsCandidate]] = [:],
+        errorsByTrackName: [String: any Error] = [:]
     ) {
         self.gate = gate
         self.perCallGates = perCallGates
         self.candidatesByTrackName = candidatesByTrackName
+        self.errorsByTrackName = errorsByTrackName
     }
 
     nonisolated var queryCount: Int {
@@ -114,6 +117,9 @@ nonisolated final class LRCLIBGatedClient: LRCLIBLyricsSearching, @unchecked Sen
         // The query value is Sendable, but its stored fields keep app default
         // MainActor isolation; read the fixture key through the owning actor.
         let trackName = await MainActor.run { query.trackName }
+        if let error = errorsByTrackName[trackName] {
+            throw error
+        }
         return Array((candidatesByTrackName[trackName] ?? []).prefix(max(1, limit)))
     }
 }
@@ -404,24 +410,51 @@ enum LRCLIBLyricsTestSupport {
         )
     }
 
+    enum WaitTimeoutError: LocalizedError {
+        case timedOut(String)
+
+        var errorDescription: String? {
+            switch self {
+            case .timedOut(let message):
+                return message
+            }
+        }
+    }
+
     @MainActor
     static func waitUntil(
         deadlineSeconds: TimeInterval = 5,
+        description: String = "Timed out waiting for LRCLIB condition",
+        file: StaticString = #filePath,
+        line: UInt = #line,
         _ condition: @MainActor () -> Bool
     ) async throws {
         let deadline = ContinuousClock.now.advanced(by: .seconds(deadlineSeconds))
         while !condition(), ContinuousClock.now < deadline {
             try await Task.sleep(for: .milliseconds(10))
         }
+        guard condition() else {
+            XCTFail(description, file: file, line: line)
+            throw WaitTimeoutError.timedOut(description)
+        }
     }
 
     @MainActor
     static func waitForOperationToDrain(
         _ store: LRCLIBLyricsBrowserStore,
-        deadlineSeconds: TimeInterval = 5
+        deadlineSeconds: TimeInterval = 5,
+        file: StaticString = #filePath,
+        line: UInt = #line
     ) async throws {
-        try await waitUntil(deadlineSeconds: deadlineSeconds) {
+        try await waitUntil(
+            deadlineSeconds: deadlineSeconds,
+            description: "Timed out waiting for LRCLIB operation to drain (isOperationActive=\(store.isOperationActive), hasDrainingOperations=\(store.hasDrainingOperations))",
+            file: file,
+            line: line
+        ) {
             !store.isOperationActive && !store.hasDrainingOperations
         }
+        XCTAssertFalse(store.isOperationActive, file: file, line: line)
+        XCTAssertFalse(store.hasDrainingOperations, file: file, line: line)
     }
 }

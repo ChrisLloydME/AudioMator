@@ -2,7 +2,7 @@
 
 This document describes how AudioMator reads metadata into application state, turns edits into writes, and interprets the result. It is the reference for changes to `Domain/MetadataEditing`, `Infrastructure/TagLib`, and the write extensions under `Features/Main/ViewModels`.
 
-AudioMator pins published `TagLibAudioMetadata` **0.8.5** (revision `4abb29d4ba73db6abb14079e5a1382b4bdeb9b76`) through the normal Xcode project and committed `Package.resolved`; there is no local override in normal builds. The shared contract is **`AM-TLAM-MAPPING-2.2`** (see [Metadata Mapping Specification](METADATA_MAPPING_SPEC.md)); current restrictions are in [Dependency Limitations](../Reference/DEPENDENCY_LIMITATIONS.md).
+AudioMator pins published `TagLibAudioMetadata` **0.8.7** (revision `9742de24c62700ae92de69dbdba7eb06b4cea856`) through the normal Xcode project and committed `Package.resolved`; there is no local override in normal builds. The shared contract is **`AM-TLAM-MAPPING-2.2`** (see [Metadata Mapping Specification](METADATA_MAPPING_SPEC.md)); current restrictions are in [Dependency Limitations](../Reference/DEPENDENCY_LIMITATIONS.md).
 
 ## Boundary Summary
 
@@ -22,7 +22,7 @@ The app calls the following public package entry points. Their behavior is owned
 
 | App call site | Package API |
 | --- | --- |
-| `loadAudioFile` | `TagLibMetadataManager.readSnapshot(from:includingAudioContent:)`, `numberingInventory(at:)`, then the app's `AudioFile` loader |
+| `browseAudioFile` / `loadAudioFile` | One `readSnapshot(from:includingAudioContent:)` supplies the app loader with tags and `snapshot.numberingInventory`. Only explicit reload and write readback request continuity during loading. |
 | Conflict baseline/read | `TagLibMetadataManager.readSnapshot(from:includingAudioContent:)`, `fileVersion(at:)` |
 | Semantic write | `TagLibMetadataManager.applyMetadataPatch(_:to:expectedVersion:)` and its audio-content overload (also used by `writeMP4SemanticPatch`) |
 | MP4 editor write | `TagLibMetadataManager.applyMP4MetadataEditorPatch(_:raw:to:expectedVersion:)` |
@@ -49,7 +49,7 @@ flowchart TD
     G --> I[technical fallback if TagLib values missing]
     H --> I
     I --> J[duration, bitrate, sample rate, channels, format]
-    J --> K[artwork bytes from snapshot]
+    J --> K[embedded artwork summaries from snapshot]
     K --> L{fingerprint and fileVersion still equal?}
     L -->|yes| return AudioFile
     L -->|no| M[throw TagLibManagerError.fileChanged]
@@ -60,10 +60,11 @@ Key rules:
 - The TagLib snapshot is the **editable-tag authority**. AVFoundation supplies display-only credits and technical fallbacks.
 - Credits (`TEXT`) are read through AVFoundation only when the snapshot does not establish presence/absence: MP3/MP2/WAV/AIFF/AIF/TTA when an ID3 `TEXT` frame exists, and other formats whose ID3 frames are not exposed. MP4 and Ogg-family containers skip the credits read; unknown extensions fall back to the AVFoundation read.
 - Technical values fall back to AVFoundation only when the TagLib value is non-positive or missing.
-- Artwork bytes come from the snapshot's editable projection.
+- TagLibAudioMetadata validates the stream and recovers duration for valid native and Ogg FLAC with an unknown sample count. If the package reports zero for a loadable FLAC, the loader tries AVFoundation asset duration and can use AVAudioFile to count FLAC PCM frames. The fallback keeps a bounded decode buffer and uses the same revision validation before publishing.
+- The loader retains the editable cover's byte count and SHA-256 digest. Multi-selection compares these summaries without rereading covers.
 - The loader captures a fingerprint before the read and revalidates the fingerprint and the package file version after all awaits. A mismatch throws `fileChanged`; the adapter retries a **read** once, never a write.
 - On success the loader is the only production route that constructs the write-authorizing observation (`AudioFile.Observation`): requested ID, lexical URL, nonoptional package version, conflict baseline, and the verified fingerprint, all from that one read. A display or rename/recovery projection carries no observation; metadata writes require a coherent observation plus a clear recovery decision.
-- The snapshot also stores a `MetadataConflictBaseline` containing the raw value map, structured ID3/MP4/ASF/artwork/comment/lyrics projections, and optional package audio-content identity. `TagLibNumberingProjection` converts the package number inventory into displayed number/total/text.
+- The snapshot also stores a `MetadataConflictBaseline` containing the raw value map, structured ID3/MP4/ASF/comment/lyrics projections, ordered artwork descriptors and image digests, and optional package audio-content identity. `TagLibNumberingProjection` converts the package number inventory into displayed number/total/text.
 
 ### Reviewed writes and commit admission
 
@@ -117,7 +118,7 @@ Track and disc data is represented by:
 - display text `trackNumberText`, `discNumberText`,
 - derived field text used by the inspector.
 
-`AudioTagNumberText` and `AudioTagNumberPair` implement parsing and write-expectation checks. Track and disc are component intents: a number edit submits only the changed number component, a total edit submits only the changed total, and a cleared component is an explicit removal. The untouched sibling is never rewritten or removed. Individual track/disc components preserve a positive total when the number is cleared (the package serializes the pair); whole-pair clearing removes both components. MP4 uses native `trkn`/`disk`; ID3 uses combined `TRCK`/`TPOS` text; Xiph/APE use separate keys. The package may normalize displayed text padding (for example MP4 `07` to `7`); verification compares numeric values, so a text-representation difference is not by itself a failed write. The app does not add an app-side number-text warning-normalization layer.
+`AudioTagNumberText` and `AudioTagNumberPair` implement parsing and write-expectation checks. Track and disc are component intents: a number edit submits only the changed number component, a total edit submits only the changed total, and a cleared component is an explicit removal. The untouched sibling is never rewritten or removed. When an Inspector edit changes leading-zero or other formatted number text (for example `7/12` → `07/12` or `07/12` → `7/12`), `TagLibAudioMetadataPipeline` submits the requested spelling via `MetadataNumberTextPatch`: text-capable containers (ID3, Xiph, APE, RIFF) persist the requested spelling, while numeric-only containers (such as MP4 native `trkn`/`disk`) preserve the numeric values and `TagLibAudioMetadataPipeline` reports a container-normalization warning instead of failing the write. Individual track/disc components preserve a positive total when the number is cleared (the package serializes the pair); whole-pair clearing removes both components. MP4 uses native `trkn`/`disk`; ID3 uses combined `TRCK`/`TPOS` text; Xiph/APE use separate keys.
 
 The package's `numberingInventory` states (`native`, `recoveredLegacy`, `ambiguous`) are projected by `TagLibNumberingProjection`: a canonical value wins, an unambiguous recovered value is displayable, an ambiguous candidate is never guessed (the projected component becomes zero rather than an arbitrary first candidate), and unresolved/malformed text is preserved for correction rather than parsed to zero. Reading never migrates or rewrites a file. `MetadataEditPayload.numberPairValidationMessage` rejects non-numeric edited number text and out-of-range totals. The low-level raw editor remains the explicit exception.
 
@@ -143,6 +144,8 @@ The date picker preserves the stored fractional digits when reopening a seconds-
 `ContentAdvisory` has three values (`notExplicit`, `explicit`, `clean`) and the draft may be unset. The adapter maps unset to `.unspecified` only when the advisory changed; unchanged advisory is never submitted. Raw non-advisory values are preserved by the package.
 
 ### Artwork
+
+Inspector preview reads one selected cover on demand off the main actor. The read requires the observed file version and a matching digest. The existing eight-entry thumbnail cache uses immutable snapshot IDs, so reloading a file uses a new entry. The library and conflict baselines retain no embedded image payload; package snapshots still extract pictures transiently.
 
 `ArtworkEditAction` is `unchanged`, `replace(PendingArtwork)`, or `remove`. Replacement carries bytes and a MIME type; the adapter converts it into a `MetadataArtworkPatch` with one `StructuredArtwork` entry, or `.removeAll`.
 
@@ -240,6 +243,8 @@ The package owns:
 - the opaque expected-version guard,
 - durability reporting.
 
+The package pins the parent directory descriptor before staging and revalidates the directory path, staged entry and destination entry just before committing with `renameat` relative to that descriptor. The process-local transaction lock serializes cooperating package callers. A separate process can still change an entry between the final check and the rename because POSIX does not combine the revision check with replacement. See [Security and Data Integrity](../Security/SECURITY_AND_DATA_INTEGRITY.md).
+
 AudioMator interprets the returned `warnings` and commit status:
 
 - normal warnings are surfaced in the HUD and save issue log,
@@ -271,7 +276,7 @@ The late reload result is discarded if its refresh generation is stale. See [Sta
 - Staging (Add, Edit, Delete Field, and Text Utilities) and Done share one deterministic MP4 write planner (`MetadataEditorDraftKey.planMP4Write`). Non-colliding MP4 `©grp`/`F(GROUPING)`/`©day`/`F(DATE)` changes (including sole mixed-case freeforms) lower into the exact raw delta; colliding edits to `©grp`, `©day`, or canonical uppercase `GROUPING`/`DATE` route atomically through version-guarded `applyMetadataPatch`. Both the triggering storage-backed field and any companion 15-field native edits or standard canonical MP4 fields (including `TRACKNUMBER`, `DISCNUMBER`, `BPM`, and shared text keys) are verified against `reviewedMP4Atoms` before semantic promotion so the write never deletes an untouched freeform alias (such as `F(CONTENTGROUP)` when writing `©grp` alongside `F(GROUPING)`, `F(TITLE)` alongside `©nam`, or `F(LABEL)` alongside `©pub`), migrates a freeform-only field, or duplicates a mixed-case freeform (such as `F(Media)`). Mixed-case `Grouping`/`Date` freeforms coexisting with `©grp`/`©day` or another spelling are blocked before staging, leading/trailing whitespace that `applyMetadataPatch`/`applyMP4MetadataEditorPatch` would trim is rejected before staging so persisted values match staged drafts, and incompatible raw/native combinations or alias-deleting storage edits are rejected at the point of action (Add, Edit, Delete Field, or Utilities) and before Done with inline feedback and the preceding draft and file preserved. With native 15-field edits, the adapter uses `applyMP4MetadataEditorPatch` to commit both together. Raw-only changes use the exact raw route. An unchanged target does not write. See [ADR 0006](Decisions/0006-reviewed-operation-boundary.md).
 - The editor preflights numeric, Boolean and paired MP4 values before staging any file for an edit. Raw MP4 `TRACKNUMBER`/`DISCNUMBER` components cap at `32767` because of the PropertyMap readback limit. The Inspector semantic path accepts MP4 track and disc pairs through `65535`. Editor preflight follows the package’s signed MP4 bounds for TV and native Store IDs. A bare track or disc number preserves that file's total. An explicit zero total stages TagLib's normalized number-only value. When the reviewed MP4 atoms contain recognized legacy numbering records, the Inspector owns edits to the pair and delegates atomic legacy cleanup to the package. Other raw lists still use the package's exact-value write verification. The pipeline reports any rejected write and never retries with another encoding.
 
-The MP4 write planner blocks deleting the uppercase Grouping atom when a nonblank case variant would remain. See [Dependency Limitations](../Reference/DEPENDENCY_LIMITATIONS.md#mp4-editor) for the 0.8.5 readback workaround.
+Canonical Grouping removal verifies the exact freeform atom. A stored case-distinct sibling can still supply the projected Grouping value. See [Dependency Limitations](../Reference/DEPENDENCY_LIMITATIONS.md#mp4-editor).
 
 ## Erase All Metadata
 
@@ -291,9 +296,10 @@ The app does not maintain a per-format write table. It consumes the package's ca
 
 | Error | Meaning | App behavior |
 | --- | --- | --- |
-| `TagLibManagerError.fileChanged` | Source read revision mismatch or expected-version mismatch | Fail closed; report reload/conflict; never retry a commit with a cleared version |
-| `TagLibManagerError.committedButDurabilityUncertain` | Commit observed, directory durability not confirmed | Report success with warning; do not encourage retry |
-| Package verification error | Write completed but readback differed | Failure or warning depending on surface; file may already be changed |
+| `TagLibManagerError.fileChanged` | Source read revision mismatch or expected-version mismatch | Fail closed before replacing the file; report reload/conflict; never retry a commit with a cleared version |
+| Pre-commit staged package verification error | Staged write or readback verification failed before atomic file replacement (for ordinary semantic and raw writes in `TagLibAudioMetadata` 0.8.7) | Fail closed before replacing the original file; report failure with original file bytes unchanged |
+| Post-commit reload failure | Atomic file replacement committed on disk, but the subsequent app-side metadata reload failed | Report committed write with reload warning/recovery guidance; never claim nothing was written or encourage retrying the write |
+| `TagLibManagerError.committedButDurabilityUncertain` | Atomic file replacement committed on disk, but directory durability sync was not confirmed | Report success with warning; do not encourage retry |
 | Cocoa file errors | Permission, missing file, access denied | Failure; ask for folder access when applicable |
 | Cancellation | Task cancelled before irreversible work | Report cancelled; no write |
 
@@ -304,7 +310,7 @@ Changed number text is validated centrally before semantic writes through `Metad
 ## Known Gaps and Unverified Areas
 
 - The package's internal representation and verification logic were not audited in this repository; the app documents the interface it consumes.
-- Positive coverage for a package-emitted text-normalization warning remains limited; the app no longer renders a normalization warning itself.
+- The app pipeline supplies the MP4 number-text normalization warning described above. Coverage of package-emitted normalization warnings remains limited.
 - Multi-artwork write behavior is not claimed; only single-cover replacement is exercised.
 - Network-volume and file-provider durability characteristics are not measured.
 

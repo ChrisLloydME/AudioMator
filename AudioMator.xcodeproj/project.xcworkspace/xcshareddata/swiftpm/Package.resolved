@@ -15,8 +15,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/ChrisLloydME/TagLibAudioMetadata.git",
       "state" : {
-        "revision" : "4abb29d4ba73db6abb14079e5a1382b4bdeb9b76",
-        "version" : "0.8.5"
+        "revision" : "9742de24c62700ae92de69dbdba7eb06b4cea856",
+        "version" : "0.8.7"
       }
     }
   ],

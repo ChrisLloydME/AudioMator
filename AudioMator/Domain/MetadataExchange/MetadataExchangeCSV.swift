@@ -245,16 +245,22 @@ nonisolated enum MetadataExchangeCSV {
         maximumFieldCountPerRow: Int? = nil,
         maximumFieldUTF8ByteCount: Int? = nil
     ) throws -> [[MetadataExchangeCSVField]] {
-        var text = source
-        if text.hasPrefix("\u{FEFF}") {
-            text.removeFirst()
+        let scalars = source.unicodeScalars
+        var index = scalars.startIndex
+        if index < scalars.endIndex, scalars[index] == "\u{FEFF}" {
+            index = scalars.index(after: index)
         }
-        guard !text.isEmpty else { return [] }
+        guard index < scalars.endIndex else { return [] }
+
+        let delimiterScalars = Array(String(delimiter).unicodeScalars)
+        let delimiterScalar: UnicodeScalar? = delimiterScalars.count == 1 ? delimiterScalars[0] : nil
+        let quoteScalar: UnicodeScalar = "\""
+        let lfScalar: UnicodeScalar = "\n"
+        let crScalar: UnicodeScalar = "\r"
 
         var rows: [[MetadataExchangeCSVField]] = []
         var row: [MetadataExchangeCSVField] = []
-        var field = ""
-        var index = text.startIndex
+        var fieldScalars = String.UnicodeScalarView()
         var isQuoted = false
         var didCloseQuotedField = false
         var fieldHasContent = false
@@ -269,14 +275,14 @@ nonisolated enum MetadataExchangeCSV {
             )
         }
 
-        func appendToField(_ character: Character) throws {
-            let additionalByteCount = String(character).utf8.count
+        func appendToField(_ scalar: UnicodeScalar) throws {
+            let additionalByteCount = scalar.utf8.count
             if let maximumFieldUTF8ByteCount,
                (additionalByteCount > maximumFieldUTF8ByteCount ||
                 fieldUTF8ByteCount > maximumFieldUTF8ByteCount - additionalByteCount) {
                 throw limitError(String(localized: "A CSV cell is too large to import. Shorten its value or split the data into smaller parts."))
             }
-            field.append(character)
+            fieldScalars.append(scalar)
             fieldUTF8ByteCount += additionalByteCount
             fieldHasContent = true
         }
@@ -285,8 +291,8 @@ nonisolated enum MetadataExchangeCSV {
             if let maximumFieldCountPerRow, row.count >= maximumFieldCountPerRow {
                 throw limitError(String(localized: "This CSV row has more columns than the template. Remove the extra columns or add the corresponding fields to the template."))
             }
-            row.append(MetadataExchangeCSVField(value: field, wasQuoted: fieldWasQuoted))
-            field = ""
+            row.append(MetadataExchangeCSVField(value: String(fieldScalars), wasQuoted: fieldWasQuoted))
+            fieldScalars.removeAll(keepingCapacity: true)
             fieldUTF8ByteCount = 0
             fieldHasContent = false
             fieldWasQuoted = false
@@ -302,36 +308,45 @@ nonisolated enum MetadataExchangeCSV {
             row = []
         }
 
-        while index < text.endIndex {
+        func matchesMultiScalarDelimiter(at start: String.UnicodeScalarView.Index) -> String.UnicodeScalarView.Index? {
+            guard !delimiterScalars.isEmpty else { return nil }
+            var cursor = start
+            for expected in delimiterScalars {
+                guard cursor < scalars.endIndex, scalars[cursor] == expected else { return nil }
+                cursor = scalars.index(after: cursor)
+            }
+            return cursor
+        }
+
+        while index < scalars.endIndex {
             if Task.isCancelled {
                 throw CancellationError()
             }
-            let character = text[index]
+            let scalar = scalars[index]
 
             if isQuoted {
-                if character == "\"" {
-                    let nextIndex = text.index(after: index)
-                    if nextIndex < text.endIndex, text[nextIndex] == "\"" {
-                        try appendToField("\"")
-                        index = text.index(after: nextIndex)
+                if scalar == quoteScalar {
+                    let nextIndex = scalars.index(after: index)
+                    if nextIndex < scalars.endIndex, scalars[nextIndex] == quoteScalar {
+                        try appendToField(quoteScalar)
+                        index = scalars.index(after: nextIndex)
                     } else {
                         isQuoted = false
                         didCloseQuotedField = true
                         index = nextIndex
                     }
                 } else {
-                    try appendToField(character)
-                    index = text.index(after: index)
+                    try appendToField(scalar)
+                    index = scalars.index(after: index)
                 }
                 continue
             }
 
-            switch character {
-            case "\"":
+            if scalar == quoteScalar {
                 if fieldHasContent {
                     if allowsBareQuotesInUnquotedFields {
-                        try appendToField(character)
-                        index = text.index(after: index)
+                        try appendToField(scalar)
+                        index = scalars.index(after: index)
                         continue
                     }
                     throw NSError(
@@ -344,36 +359,39 @@ nonisolated enum MetadataExchangeCSV {
                 fieldHasContent = true
                 fieldWasQuoted = true
                 didCloseQuotedField = false
-                index = text.index(after: index)
-            case delimiter:
+                index = scalars.index(after: index)
+            } else if let delimiterScalar, scalar == delimiterScalar {
                 try appendField()
-                index = text.index(after: index)
-            case "\n", "\r\n":
+                index = scalars.index(after: index)
+            } else if delimiterScalar == nil, let nextAfterDelimiter = matchesMultiScalarDelimiter(at: index) {
+                try appendField()
+                index = nextAfterDelimiter
+            } else if scalar == lfScalar {
                 try appendRow()
-                index = text.index(after: index)
-            case "\r":
+                index = scalars.index(after: index)
+            } else if scalar == crScalar {
                 try appendRow()
-                let nextIndex = text.index(after: index)
-                if nextIndex < text.endIndex, text[nextIndex] == "\n" {
-                    index = text.index(after: nextIndex)
+                let nextIndex = scalars.index(after: index)
+                if nextIndex < scalars.endIndex, scalars[nextIndex] == lfScalar {
+                    index = scalars.index(after: nextIndex)
                 } else {
                     index = nextIndex
                 }
-            default:
+            } else {
                 if didCloseQuotedField {
-                    guard character.isWhitespace else {
+                    guard scalar.properties.isWhitespace else {
                         throw NSError(
                             domain: "MetadataExchangeCSV",
                             code: 3,
                             userInfo: [NSLocalizedDescriptionKey: String(localized: "A CSV cell has text after its closing quote. Move that text inside the quotes or into another column.")]
                         )
                     }
-                    index = text.index(after: index)
+                    index = scalars.index(after: index)
                     continue
                 }
 
-                try appendToField(character)
-                index = text.index(after: index)
+                try appendToField(scalar)
+                index = scalars.index(after: index)
             }
         }
 
@@ -385,7 +403,7 @@ nonisolated enum MetadataExchangeCSV {
             )
         }
 
-        if fieldHasContent || !field.isEmpty || !row.isEmpty {
+        if fieldHasContent || !fieldScalars.isEmpty || !row.isEmpty {
             try appendRow()
         }
 
@@ -405,8 +423,8 @@ nonisolated enum MetadataExchangeCSV {
                         delimiter: delimiter,
                         forceQuote: isSoleEmptyCell
                             || value.trimmingCharacters(in: .whitespacesAndNewlines) == MetadataExchangeProfile.removalToken
-                            || value.first?.isWhitespace == true
-                            || value.last?.isWhitespace == true
+                            || value.unicodeScalars.first?.properties.isWhitespace == true
+                            || value.unicodeScalars.last?.properties.isWhitespace == true
                     )
                 }
                 .joined(separator: String(delimiter))
@@ -465,30 +483,67 @@ nonisolated enum MetadataExchangeCSV {
         delimiter: Character,
         forceQuote: Bool = false
     ) -> String {
-        let containsRecordSeparator = value.unicodeScalars.contains { scalar in
-            scalar.value == 0x0A || scalar.value == 0x0D
-        }
-        let hasBoundaryWhitespace = value.first?.isWhitespace == true || value.last?.isWhitespace == true
+        let delimiterScalars = Array(String(delimiter).unicodeScalars)
+        let delimiterScalar: UnicodeScalar? = delimiterScalars.count == 1 ? delimiterScalars[0] : nil
+        let quoteScalar: UnicodeScalar = "\""
 
-        guard forceQuote || value.contains(delimiter) || value.contains("\"") || containsRecordSeparator || hasBoundaryWhitespace else {
+        var containsDelimiter = false
+        var containsQuote = false
+        var containsRecordSeparator = false
+        for scalar in value.unicodeScalars {
+            if scalar.value == 0x0A || scalar.value == 0x0D {
+                containsRecordSeparator = true
+            } else if scalar == quoteScalar {
+                containsQuote = true
+            } else if let delimiterScalar, scalar == delimiterScalar {
+                containsDelimiter = true
+            }
+        }
+        if delimiterScalar == nil {
+            containsDelimiter = value.contains(delimiter)
+        }
+
+        let hasBoundaryWhitespace = value.unicodeScalars.first?.properties.isWhitespace == true
+            || value.unicodeScalars.last?.properties.isWhitespace == true
+
+        guard forceQuote || containsDelimiter || containsQuote || containsRecordSeparator || hasBoundaryWhitespace else {
             return value
         }
 
-        return "\"" + value.replacingOccurrences(of: "\"", with: "\"\"") + "\""
+        var escaped = String.UnicodeScalarView()
+        escaped.append(quoteScalar)
+        for scalar in value.unicodeScalars {
+            if scalar == quoteScalar {
+                escaped.append(quoteScalar)
+                escaped.append(quoteScalar)
+            } else {
+                escaped.append(scalar)
+            }
+        }
+        escaped.append(quoteScalar)
+        return String(escaped)
     }
 
     nonisolated private static func delimiterCountsOutsideQuotes(in source: String) -> [Character: Int] {
         var counts: [Character: Int] = [:]
-        var index = source.startIndex
+        let scalars = source.unicodeScalars
+        var index = scalars.startIndex
         var isQuoted = false
+        let quoteScalar: UnicodeScalar = "\""
+        let candidateMap: [UnicodeScalar: Character] = [
+            "\t": "\t",
+            ",": ",",
+            ";": ";",
+            "|": "|"
+        ]
 
-        while index < source.endIndex {
-            let character = source[index]
+        while index < scalars.endIndex {
+            let scalar = scalars[index]
 
-            if character == "\"" {
-                let nextIndex = source.index(after: index)
-                if isQuoted, nextIndex < source.endIndex, source[nextIndex] == "\"" {
-                    index = source.index(after: nextIndex)
+            if scalar == quoteScalar {
+                let nextIndex = scalars.index(after: index)
+                if isQuoted, nextIndex < scalars.endIndex, scalars[nextIndex] == quoteScalar {
+                    index = scalars.index(after: nextIndex)
                 } else {
                     isQuoted.toggle()
                     index = nextIndex
@@ -496,11 +551,11 @@ nonisolated enum MetadataExchangeCSV {
                 continue
             }
 
-            if !isQuoted, delimiterCandidates.contains(character) {
-                counts[character, default: 0] += 1
+            if !isQuoted, let candidate = candidateMap[scalar] {
+                counts[candidate, default: 0] += 1
             }
 
-            index = source.index(after: index)
+            index = scalars.index(after: index)
         }
 
         return counts

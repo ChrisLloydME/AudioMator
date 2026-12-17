@@ -10,6 +10,8 @@ import AppKit
 
 @main
 struct AudioMatorApp: App {
+    static let mainWindowID = "main-window"
+
     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
     private let metadataPipeline: any AudioMetadataPipeline
     @StateObject private var viewModel: AudioViewModel
@@ -76,7 +78,7 @@ struct AudioMatorApp: App {
     }
 
     var body: some Scene {
-        WindowGroup {
+        Window("AudioMator", id: Self.mainWindowID) {
             if AudioMatorTestHost.isEnabled {
                 EmptyView()
             } else {
@@ -94,6 +96,7 @@ struct AudioMatorApp: App {
             }
         }
         .commands {
+            CommandGroup(replacing: .newItem) {}
             AppInfoCommands(updateController: updateController)
             HelpCommands()
             SidebarCommands()

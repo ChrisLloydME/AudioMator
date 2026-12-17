@@ -34,6 +34,7 @@ nonisolated struct ExchangeCapturedRecord: Sendable, Equatable {
 /// clearing Track Number never touches Total Tracks and vice versa.
 nonisolated enum ExchangeResolvedOperation: Equatable, Sendable {
     case setText(MetadataExchangeField, text: String)
+    case setValues(MetadataExchangeField, values: [String])
     case removeText(MetadataExchangeField)
     case setNumber(MetadataExchangeField, value: Int, literalText: String)
     case removeNumber(MetadataExchangeField)
@@ -444,10 +445,28 @@ nonisolated enum ExchangeWriteTranslator {
         projector: (any AudioMetadataPipeline)?
     ) -> ExchangeFrozenWriteOutcome {
         var edit = SingleFileEditModel(from: reviewedFile)
+        var multiValueFields: [MetadataFieldKey: [String]] = [:]
         for operation in intent.operations {
+            if case .setValues(let field, let values) = operation {
+                guard let key = field.semanticFieldKey else {
+                    return .rejected(String(localized: "The destination does not support ordered values."))
+                }
+                if field.exactTransferValues(from: reviewedFile) != values {
+                    // The semantic values encoder trims entries and drops blanks.
+                    // Reject rather than transferring a different array.
+                    guard values.allSatisfy({
+                        !$0.isEmpty && $0 == $0.trimmingCharacters(in: .whitespacesAndNewlines)
+                    }) else {
+                        return .rejected(String(localized: "The destination can’t preserve leading or trailing spaces or blank entries in this transfer."))
+                    }
+                    multiValueFields[key] = values
+                }
+                continue
+            }
             apply(operation, to: &edit, reviewedFile: reviewedFile)
         }
         var payload = MetadataEditPayload(edit, comparedTo: reviewedFile)
+        payload.multiValueFields = multiValueFields
         payload.explicitComponentRemovals = explicitComponentRemovals(
             for: intent.operations,
             reviewedFile: reviewedFile
@@ -511,6 +530,9 @@ nonisolated enum ExchangeWriteTranslator {
             }
             switch projection.validation {
             case .executable:
+                guard Set(payload.multiValueFields.keys).isSubset(of: projection.effectiveFields) else {
+                    return .rejected(String(localized: "The exact destination values could not be prepared for writing."))
+                }
                 // The adapter projection's no-op decision is authoritative.
                 if projection.isNoOp { return .unchanged }
                 return .executable(
@@ -565,6 +587,8 @@ nonisolated enum ExchangeWriteTranslator {
         switch operation {
         case .setText(let field, let text):
             applyText(field, text: text, to: &edit)
+        case .setValues(let field, let values):
+            applyText(field, text: values.joined(separator: "; "), to: &edit)
         case .removeText(let field):
             if field == .contentAdvisory {
                 edit.contentAdvisory = nil

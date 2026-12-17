@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 nonisolated extension FileRenameMetadataField {
@@ -263,7 +264,6 @@ nonisolated private struct FileRenamePlanBuilder: Sendable {
     let sanitizer = FileRenameSanitizer()
 
     func makePlan(document: FileRenameTemplateDocument, targetFiles: [AudioFile]) -> FileRenamePlan {
-        let fileManager = FileManager.default
         var drafts: [FileRenameDraftRow] = []
         drafts.reserveCapacity(targetFiles.count)
 
@@ -300,17 +300,19 @@ nonisolated private struct FileRenamePlanBuilder: Sendable {
             }
 
             let destinationURL = makeRenamedFileURL(from: file.url, baseName: sanitizedBaseName)
-            let sourcePath = file.url.standardizedFileURL.resolvingSymlinksInPath().path
-            let destinationPath = destinationURL.standardizedFileURL.resolvingSymlinksInPath().path
+            let sourceParentPath = file.url.deletingLastPathComponent().standardizedFileURL.resolvingSymlinksInPath().path
+            let destinationParentPath = destinationURL.deletingLastPathComponent().standardizedFileURL.resolvingSymlinksInPath().path
+            let isExactSameEntry = sourceParentPath == destinationParentPath
+                && file.url.lastPathComponent == destinationURL.lastPathComponent
             let sourceKey = fileRenameCollisionKey(for: file.url)
             let destinationKey = fileRenameCollisionKey(for: destinationURL)
-            let destinationExists = fileManager.fileExists(atPath: destinationURL.path)
+            let destinationExists = Self.directoryEntryExists(at: destinationURL)
             // A coherent observation is the only source of move authority. The
             // planner never revives a blocked or display-only source with a stat probe.
             let expectedFileFingerprint = file.fileFingerprint
 
             let status: FileRenamePreviewStatus
-            if sourcePath == destinationPath {
+            if isExactSameEntry {
                 status = .unchanged
             } else if destinationURL.lastPathComponent.utf8.count > 255 {
                 status = .nameTooLong
@@ -365,12 +367,31 @@ nonisolated private struct FileRenamePlanBuilder: Sendable {
             )
         }
 
+        if operations.count > RenameJournalFormat.maximumEntryCount {
+            return FileRenamePlan(
+                template: document.rawValue,
+                validationMessage: String(
+                    localized: "AudioMator can rename up to \(RenameJournalFormat.maximumEntryCount) files in one batch (this selection has \(operations.count) ready to rename). Split the batch into smaller groups."
+                ),
+                rows: rows,
+                operations: []
+            )
+        }
+
         return FileRenamePlan(
             template: document.rawValue,
             validationMessage: nil,
             rows: rows,
             operations: operations
         )
+    }
+
+    private static func directoryEntryExists(at url: URL) -> Bool {
+        var statBuffer = stat()
+        return url.withUnsafeFileSystemRepresentation { path in
+            guard let path else { return false }
+            return lstat(path, &statBuffer) == 0
+        }
     }
 
     private func finalizeRows(
@@ -447,5 +468,5 @@ nonisolated private func makeRenamedFileURL(from sourceURL: URL, baseName: Strin
 }
 
 nonisolated private func fileRenameCollisionKey(for url: URL) -> String {
-    FileSystemPathSemantics.key(for: url)
+    FileSystemPathSemantics.directoryEntryKey(for: url)
 }

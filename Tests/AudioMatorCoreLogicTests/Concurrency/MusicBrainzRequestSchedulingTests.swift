@@ -141,6 +141,83 @@ final class MusicBrainzResponseCacheTests: XCTestCase {
         XCTAssertEqual(statistics.totalBytes, 2)
     }
 
+    func testCacheCancelsSharedLoadWhenLastWaiterCancels() async throws {
+        let cache = MusicBrainzResponseCache(maximumEntryCount: 10, maximumTotalBytes: 1_024)
+        let loader = CancellableLoader()
+        let url = URL(string: "https://musicbrainz.org/sole-waiter-cancel")!
+
+        let soleWaiter = Task {
+            try await cache.data(for: url, timeToLive: 60) {
+                try await loader.load()
+            }
+        }
+
+        while await loader.callCount == 0 {
+            await Task.yield()
+        }
+
+        soleWaiter.cancel()
+
+        do {
+            _ = try await soleWaiter.value
+            XCTFail("Expected sole waiter cancellation to throw CancellationError")
+        } catch is CancellationError {
+            // Expected
+        }
+
+        for _ in 0..<200 where await !loader.wasCancelled {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        let cancelled = await loader.wasCancelled
+        XCTAssertTrue(cancelled, "Cancelling the last waiter must cancel the shared in-flight load")
+        let stats = await cache.statistics()
+        XCTAssertEqual(stats.entryCount, 0)
+    }
+
+    func testCachePreservesCoalescingWhenSurvivingWaiterRemains() async throws {
+        let cache = MusicBrainzResponseCache(maximumEntryCount: 10, maximumTotalBytes: 1_024)
+        let loader = CancellableLoader()
+        let url = URL(string: "https://musicbrainz.org/two-waiters")!
+
+        let firstWaiter = Task {
+            try await cache.data(for: url, timeToLive: 60) {
+                try await loader.load()
+            }
+        }
+        while await loader.callCount == 0 {
+            await Task.yield()
+        }
+
+        let secondWaiter = Task {
+            try await cache.data(for: url, timeToLive: 60) {
+                try await loader.load()
+            }
+        }
+        // Let secondWaiter attach to the existing in-flight load before cancelling firstWaiter.
+        for _ in 0..<20 {
+            await Task.yield()
+        }
+
+        firstWaiter.cancel()
+        do {
+            _ = try await firstWaiter.value
+            XCTFail("Expected cancelled first waiter to throw CancellationError")
+        } catch is CancellationError {
+            // Expected
+        }
+
+        let cancelledAfterFirst = await loader.wasCancelled
+        XCTAssertFalse(cancelledAfterFirst, "Shared load must stay alive while another waiter remains")
+
+        await loader.release(with: Data([7, 8, 9]))
+        let survivingValue = try await secondWaiter.value
+        XCTAssertEqual(survivingValue, Data([7, 8, 9]))
+        let callCount = await loader.callCount
+        XCTAssertEqual(callCount, 1)
+        let stats = await cache.statistics()
+        XCTAssertEqual(stats.entryCount, 1)
+    }
+
     private func load(
         _ url: URL,
         cache: MusicBrainzResponseCache,
@@ -170,6 +247,39 @@ private actor SuspendedLoader {
         return await withCheckedContinuation { continuation in
             self.continuation = continuation
         }
+    }
+
+    func release(with data: Data) {
+        continuation?.resume(returning: data)
+        continuation = nil
+    }
+}
+
+private actor CancellableLoader {
+    private(set) var callCount = 0
+    private(set) var wasCancelled = false
+    private var continuation: CheckedContinuation<Data, Error>?
+
+    func load() async throws -> Data {
+        callCount += 1
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                if Task.isCancelled {
+                    wasCancelled = true
+                    continuation.resume(throwing: CancellationError())
+                } else {
+                    self.continuation = continuation
+                }
+            }
+        } onCancel: {
+            Task { await self.markCancelled() }
+        }
+    }
+
+    private func markCancelled() {
+        wasCancelled = true
+        continuation?.resume(throwing: CancellationError())
+        continuation = nil
     }
 
     func release(with data: Data) {

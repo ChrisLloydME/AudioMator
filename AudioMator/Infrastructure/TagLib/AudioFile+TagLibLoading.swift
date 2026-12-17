@@ -1,5 +1,6 @@
 import AVFoundation
 import CoreMedia
+import CoreServices
 import Foundation
 import TagLibAudioMetadata
 
@@ -70,7 +71,38 @@ extension AudioFile {
         return ""
     }
 
-    nonisolated init(url: URL, id: UUID = UUID()) async throws {
+    /// FLAC STREAMINFO may omit the sample count. AVURLAsset and AVAudioFile
+    /// can report zero in that case even when AVAudioFile can decode the stream.
+    @concurrent
+    private static func decodedFLACDuration(at url: URL) async throws -> Double? {
+        let file = try AVAudioFile(forReading: url)
+        guard file.fileFormat.streamDescription.pointee.mFormatID == kAudioFormatFLAC,
+              file.processingFormat.sampleRate > 0 else { return nil }
+        if file.length > 0 {
+            return Double(file.length) / file.processingFormat.sampleRate
+        }
+        guard let pcm = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: 16_384) else {
+            return nil
+        }
+        var frames: Int64 = 0
+        repeat {
+            try Task.checkCancellation()
+            do {
+                try file.read(into: pcm)
+            } catch let error as NSError where error.domain == NSOSStatusErrorDomain && error.code == Int(eofErr) {
+                break
+            }
+            frames += Int64(pcm.frameLength)
+        } while pcm.frameLength > 0
+        return Double(frames) / file.processingFormat.sampleRate
+    }
+
+    nonisolated init(
+        url: URL,
+        id: UUID = UUID(),
+        includingAudioContent: Bool = false,
+        readSnapshot: (URL, Bool) throws -> MetadataSnapshot = TagLibMetadataManager.readSnapshot(from:includingAudioContent:)
+    ) async throws {
         self.id = id
         self.url = url
 
@@ -78,17 +110,14 @@ extension AudioFile {
         //
         // A failed source read must remain a load failure so import and rescan recovery can react.
         let fingerprint = try AudioFileFingerprint.capture(at: url)
-        let snapshot = try TagLibMetadataManager.readSnapshot(from: url, includingAudioContent: true)
+        let snapshot = try readSnapshot(url, includingAudioContent)
         let tag = snapshot.basic
 
-        let numberingInventory = try? TagLibMetadataManager.numberingInventory(at: url)
-        if let version = numberingInventory?.fileVersion, version != snapshot.fileVersion {
-            throw TagLibManagerError.fileChanged
-        }
+        let numberingInventory = snapshot.numberingInventory
         let trackPair = TagLibNumberingProjection.pair(number: tag.track, total: tag.trackTotal,
-            text: tag.trackNumberText, inventory: numberingInventory?.track)
+            text: tag.trackNumberText, inventory: numberingInventory.track)
         let discPair = TagLibNumberingProjection.pair(number: tag.disc, total: tag.discTotal,
-            text: tag.discNumberText, inventory: numberingInventory?.disc)
+            text: tag.discNumberText, inventory: numberingInventory.disc)
 
         self.title       = tag.title
         self.artist      = tag.artist
@@ -176,6 +205,11 @@ extension AudioFile {
                 durationSeconds = seconds
             }
         }
+        if durationSeconds <= 0, ["flac", "oga", "ogg"].contains(url.pathExtension.lowercased()),
+           let decodedDuration = try? await Self.decodedFLACDuration(at: url) {
+            durationSeconds = decodedDuration
+        }
+        try Task.checkCancellation()
         self.duration = durationSeconds
 
         var bitrateKbps = tag.bitrate
@@ -228,7 +262,7 @@ extension AudioFile {
 
         // MARK: – Artwork via the same authoritative editable metadata source
 
-        self.artworkData = tag.artworkData
+        self.artworkSummary = tag.artworkData.map(ArtworkContentSummary.init)
 
         // AVFoundation reads above can suspend. Never publish metadata from one
         // revision paired with the fingerprint of a later revision.

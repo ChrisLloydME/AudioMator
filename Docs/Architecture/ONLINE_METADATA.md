@@ -40,11 +40,11 @@ The generic **Online Metadata** command seeds local query state and presents the
 
 Network requests begin only from provider-specific user actions:
 
-- MusicBrainz: the Search button or Return submission in the MusicBrainz form; the explicit **Find in MusicBrainz** command from the file list, which activates MusicBrainz in a new or reused window and submits the captured query exactly once.
+- MusicBrainz: the Search button or Return submission in the MusicBrainz form.
 - iTunes: the Search button or Return submission in the iTunes form; detail loads follow explicit result navigation; artwork previews follow the explicit artwork lookup.
 - LRCLIB: the Search button, Return submission, or **Auto Apply Best Matches**.
 
-The main window hands the explicit Find action to the singleton window through a consume-once presentation intent (`OnlineMetadataActivationStore`). The window session (`OnlineMetadataBrowserSessionModel`) consumes that intent exactly once and is the only place that applies the captured MusicBrainz seed and submits the search; presentation, `onAppear`, and source selection cannot both resend it. A replacement activation follows the same session-end ownership as AM-08: MusicBrainz search cancellation and LRCLIB's store-owned session invalidation happen before the new local seed is applied.
+The main window hands the **Online Metadata** command to the singleton window through a consume-once presentation intent (`OnlineMetadataActivationStore`) that presents or returns to the provider picker (`OnlineMetadataBrowserSessionModel`) without invoking any provider client. A replacement **Online Metadata** command follows the same session-end ownership as AM-08: MusicBrainz search cancellation and LRCLIB's store-owned session invalidation happen before the new local seed is applied.
 
 ## MusicBrainz
 
@@ -80,7 +80,7 @@ Each `MusicBrainzClient` owns an in-memory response cache:
 - 30-minute TTL for searches,
 - 7-day TTL for lookups with an ID.
 
-Before a successful body is admitted, the coalesced loader decodes it with the exact expected response shape for that request: recording search, release search, recording lookup, or release lookup. A non-2xx status, transport timeout or cancellation, or a body that does not decode to the expected shape throws and leaves no cache entry, so retrying the same URL performs a new rate-limited request and can recover without opening a new window or client. Admission is part of the shared load rather than the first caller: cancelling one waiter neither drops a successful shared response from the cache nor starts a second fetch while the load is in flight. The cache remains byte-based; the caller decodes the returned bytes again with the same deterministic decoder configuration. Search and lookup numeric fields that the provider may send as a JSON number or a numeric string are decoded by a field-level helper: absent/null keeps the documented default, while malformed, overflowing or nonfinite values fail the whole response with an error naming the field. The release-detail verification gap check compares `candidate.score - 8` against the next score without subtracting two unbounded provider values.
+Before a successful body is admitted, the coalesced loader decodes it with the exact expected response shape for that request: recording search, release search, recording lookup, or release lookup. A non-2xx status, transport timeout or cancellation, or a body that does not decode to the expected shape throws and leaves no cache entry, so retrying the same URL performs a new rate-limited request and can recover without opening a new window or client. Admission is part of the shared load rather than the first caller: cancelling one waiter while another remains neither drops a successful shared response from the cache nor starts a second fetch while the load is in flight, whereas cancelling the last active waiter cancels the shared load itself so abandoned requests do not keep retrying. The cache remains byte-based; the caller decodes the returned bytes again with the same deterministic decoder configuration. Search and lookup numeric fields that the provider may send as a JSON number or a numeric string are decoded by a field-level helper: absent/null keeps the documented default, while malformed, overflowing or nonfinite values fail the whole response with an error naming the field. The release-detail verification gap check compares `candidate.score - 8` against the next score without subtracting two unbounded provider values.
 
 The cache is not persisted. The rate limiter is shared across clients.
 
@@ -97,6 +97,8 @@ The client limits release-detail fan-out to the first three candidates and bound
 
 ## iTunes Search API and Artwork
 
+Apple Music links use the resource route after the storefront to distinguish albums from songs. An explicit `i` query parameter selects the track, including on album links.
+
 ### Endpoints
 
 - `https://itunes.apple.com/search`
@@ -104,9 +106,9 @@ The client limits release-detail fan-out to the first three candidates and bound
 
 Search parameters: `term`, `country`, `media=music`, `entity`, `limit` (clamped 1…200). Lookup parameters: `id` (album or track) or `upc`, `country`, optional `entity=song`, `limit=200`. The metadata browser adds one language query item (`lang` or `l`, depending on the selected language) to searches and lookups when a user chooses a storefront alternative. It omits the item for the storefront default.
 
-No custom `User-Agent` is set. Request timeout: 15 seconds. There is no retry, rate limiter, or HTTP response cache; the browser store keeps an in-memory remote-detail cache keyed by storefront, language and collection ID.
+No custom `User-Agent` is set. Request timeout: 15 seconds. There is no retry, rate limiter, or HTTP response cache; both `iTunesClient` and `iTunesBrowserStore` maintain a session-scoped in-memory album-detail cache keyed by storefront, language, and collection ID (cleared on session replacement or window close) so prefetched album details are reused on click and across repeat searches without extra network calls.
 
-A multi-file album search can make up to roughly 18 sequential album-detail requests plus representative track searches. Cancellation is checked between requests.
+A multi-file album search keeps the complete discovered candidate album list visible while bounding network traffic to a total budget of 12 requests (stored-ID and UPC hints, primary/secondary album search, up to 3 representative track queries—or up to 5 when album search returns no candidates—and eager album-detail enrichment for at most the top 6 evidence-prioritized candidates). Remaining candidates stay in the result list and lazily fetch album details on demand when selected. A 20-second soft timeout (earlier than the store's 30-second outer timeout) covers hints, discovery, and enrichment within one deadline and returns any usable results collected so far. Cancellation is checked between requests.
 
 ### Data sent
 
@@ -118,7 +120,7 @@ Queries can be derived from tags **or from filename/parent-directory fallback** 
 
 A completed search publishes the results, submitted query, storefront, local selection, and request generation together. Changing the storefront or language cancels pending search work, clears the publication and submitted query, and resets result navigation. Completions must match the current storefront, language, search operation and session. Album and track result destinations carry the submitted region and language into detail lookups, including lookups opened from other details. The raw iTunes `country` field on an album or track is display data.
 
-Remote album detail is cached by `(storefront, language, collectionID)` and stores only the raw album and tracks. Selection-match previews are resolved per read from the captured submitted selection. Result fallback previews also require a match on storefront, language, album and local selection lineage. A session generation prevents a detail completing after close/reopen from repopulating the closed session's cache.
+Remote album detail is cached by `(storefront, language, collectionID)` and stores only the raw album and tracks. Selection-match previews are resolved per read from the captured submitted selection. Result fallback previews also require a match on storefront, language, album and local selection lineage. Both the browser and client check the session generation before accepting a detail into their caches after close or reopen.
 
 ### Provider tag application
 
@@ -246,7 +248,7 @@ App-hosted tests use injected clients and `URLProtocol` fakes. They assert:
 - MusicBrainz invalid-200-then-valid recovery for every request shape (invalid JSON and wrong-schema valid JSON), no cached entry on HTTP failure/timeout/transport cancellation, one shared fetch for coalesced waiters including one cancelled, and field-level alternate integer/numeric-string/default and finite-Double cases,
 - iTunes publication and remote-detail caching scoped by storefront and language, with album and track entry paths using the submitted catalog settings, stale completions suppressed, and per-selection previews resolved from the captured selection,
 - iTunes artwork storefront selection on `/search` and `/lookup` without language query items, cancelling delayed searches, suppressing stale-storefront completions, remembering the chosen storefront across retries and subsequent sessions, blocking storefront switches during active downloads, and preserving captured destination-draft authority and transfer faults,
-- consume-once provider activation with fake clients: generic entry, tile selection, back/reappearance, empty selection and LRCLIB Previous/Next make zero provider calls; explicit Find in MusicBrainz submits exactly once in a new and a reused window; iTunes/LRCLIB actions never contact MusicBrainz; LRCLIB request query values are derived from synthetic paths and tagged input; disclosure strings are asserted independently,
+- consume-once provider activation with fake clients: generic Online Metadata entry, tile selection, retargeting an open window back to the picker, back/reappearance, empty selection and LRCLIB Previous/Next make zero provider calls; a replacement Online Metadata command cancels an active MusicBrainz search and reseeds locally without auto-searching; explicit Search inside MusicBrainz submits once; iTunes/LRCLIB actions never contact MusicBrainz; LRCLIB request query values are derived from synthetic paths and tagged input; disclosure strings are asserted independently,
 - cancellation/restart races,
 - `SparkleUpdateControllerTests` checks `SUFeedURL`/`SUPublicEDKey` validation rules, confirms the XCTest host keeps the updater and automatic updates disabled, and verifies automatic check/download state propagation and gating against a fake updater driver; `NetworkServiceDisclosureTests` checks the release-notes and software-update disclosure entries,
 - bounded fan-out and off-main presentation,

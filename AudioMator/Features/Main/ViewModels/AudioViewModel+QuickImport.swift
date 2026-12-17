@@ -138,6 +138,7 @@ struct QuickImportRequestState {
     let authorizationEpoch: UInt64
     var preparedKeys: [String: QuickImportRequestKeyOwnership] = [:]
     var pendingFailures: [QuickImportPendingFailure] = []
+    var maxPublishedAdmittedIndex: Int = -1
 }
 
 /// Main-actor Quick Import bookkeeping: the ordered index, refcounted scope
@@ -260,7 +261,7 @@ extension AudioViewModel {
 
         let environment = quickImportEnvironment
         let pipeline = metadataPipeline
-        let task = Task.detached(priority: .userInitiated) { [weak self] in
+        let task = Task.detached(priority: .userInitiated) { [weak self, audioFileLoadSlots] in
             let candidates = await Self.prepareQuickImportCandidates(
                 urls: candidateURLs,
                 requestID: requestID,
@@ -307,6 +308,7 @@ extension AudioViewModel {
             let loadResult = await Self.loadAudioFiles(
                 inputs: inputs,
                 metadataPipeline: pipeline,
+                slots: audioFileLoadSlots,
                 policy: environment.loadPolicy,
                 retryTransientFailures: true,
                 onBatchLoaded: { [weak self] batch in
@@ -511,8 +513,30 @@ extension AudioViewModel {
                 )
                 let previousRecord = quickImportBookkeeping.index.record(forID: record.id)
                     ?? quickImportBookkeeping.index.record(forFileKey: fileKey)
-                let mutation = quickImportBookkeeping.index.insertOrReplace(record)
+                let maxPublished = quickImportBookkeeping.requests[requestID]?.maxPublishedAdmittedIndex ?? -1
+                var insertingBeforeID: UUID?
+                if previousRecord == nil, outcome.input.index < maxPublished {
+                    let upperBound = min(maxPublished, admitted.count - 1)
+                    if outcome.input.index + 1 <= upperBound {
+                        for successorIndex in (outcome.input.index + 1)...upperBound {
+                            let successorID = admitted[successorIndex].fileID
+                            if quickImportBookkeeping.index.record(forID: successorID) != nil {
+                                insertingBeforeID = successorID
+                                break
+                            }
+                        }
+                    }
+                }
+                let mutation = quickImportBookkeeping.index.insertOrReplace(
+                    record,
+                    insertingBeforeID: insertingBeforeID
+                )
                 applyQuickImportIndexChange(mutation.change, file: acceptedFile)
+                if var request = quickImportBookkeeping.requests[requestID],
+                   outcome.input.index > request.maxPublishedAdmittedIndex {
+                    request.maxPublishedAdmittedIndex = outcome.input.index
+                    quickImportBookkeeping.requests[requestID] = request
+                }
 
                 quickImportBookkeeping.leases.acquire(
                     url: candidate.identity.operationalURL,
@@ -604,8 +628,12 @@ extension AudioViewModel {
     /// dictionary. No path keys are recomputed.
     private func applyQuickImportIndexChange(_ change: QuickImportIndexChange, file: AudioFile) {
         switch change {
-        case .inserted:
-            quickImportFiles.append(file)
+        case .inserted(_, let position):
+            if position <= quickImportFiles.count {
+                quickImportFiles.insert(file, at: position)
+            } else {
+                quickImportFiles.append(file)
+            }
         case .replaced(_, let position):
             if position < quickImportFiles.count {
                 quickImportFiles[position] = file
@@ -946,12 +974,18 @@ extension AudioViewModel {
 
     // MARK: Keyed loader
 
-    /// Ordered, batch-coalesced loader shared by Quick Import and watched-folder
-    /// rescans. Inputs already carry their URLs and stable IDs, so the loader
-    /// performs no path-key work.
+    private enum LoaderGroupEvent: Sendable {
+        case outcome(AudioFileLoadOutcome)
+        case flushTick
+    }
+
+    /// Progressive, batch-coalesced loader shared by Quick Import and watched-folder
+    /// rescans. Completed healthy files flush progressively without waiting for a
+    /// slow head-of-line entry, and each file load is bounded by `policy.perFileTimeout`.
     nonisolated static func loadAudioFiles(
         inputs: [AudioFileLoadInput],
         metadataPipeline: any AudioMetadataPipeline,
+        slots: AudioFileLoadSlots,
         policy: QuickImportLoadPolicy,
         retryTransientFailures: Bool = false,
         onBatchLoaded: (@Sendable ([AudioFileLoadOutcome]) async -> Void)? = nil
@@ -960,27 +994,25 @@ extension AudioViewModel {
         guard !Task.isCancelled else { return AudioFileLoadResult(outcomes: []) }
 
         let maxConcurrentLoads = min(
-            max(ProcessInfo.processInfo.activeProcessorCount * 2, 6),
-            min(12, inputs.count)
+            AudioFileLoadSlots.capacity,
+            inputs.count
         )
         var nextInputIndex = maxConcurrentLoads
-        var completedByIndex: [Int: AudioFileLoadOutcome] = [:]
-        completedByIndex.reserveCapacity(inputs.count)
+        var inFlightWorkers = min(maxConcurrentLoads, inputs.count)
+        var flushTickScheduled = false
         var allOutcomes: [AudioFileLoadOutcome] = []
         allOutcomes.reserveCapacity(inputs.count)
-        var nextContiguousIndex = 0
-        var resolvedIndices = Set<Int>()
         var pendingBatch: [AudioFileLoadOutcome] = []
         pendingBatch.reserveCapacity(policy.partialBatchSize)
         var failureOutcomes: [AudioFileLoadOutcome] = []
         var lastFlushTime = Date.timeIntervalSinceReferenceDate
 
-        await withTaskGroup(of: AudioFileLoadOutcome.self) { group in
-            for input in inputs.prefix(maxConcurrentLoads) {
-                group.addTask {
-                    guard !Task.isCancelled else {
-                        return AudioFileLoadOutcome(input: input, file: nil, failureReason: nil)
-                    }
+        func loadOneInput(_ input: AudioFileLoadInput) async -> AudioFileLoadOutcome {
+            guard !Task.isCancelled else {
+                return AudioFileLoadOutcome(input: input, file: nil, failureReason: nil)
+            }
+            let read: @Sendable () async throws -> AudioFileLoadOutcome = {
+                try await slots.withSlot {
                     if let previousFile = input.previousFile,
                        let previousFingerprint = previousFile.fileFingerprint,
                        let previousVersion = previousFile.metadataFileVersion,
@@ -988,53 +1020,85 @@ extension AudioViewModel {
                        (try? metadataPipeline.metadataFileVersion(at: input.url)) == previousVersion {
                         return AudioFileLoadOutcome(input: input, file: previousFile, failureReason: nil)
                     }
-                    do {
-                        let file = try await loadSingleAudioFile(
-                            at: input.url,
-                            id: input.id,
-                            metadataPipeline: metadataPipeline,
-                            retryTransientFailures: retryTransientFailures
-                        )
-                        if let failureReason = verificationFailureReason(for: file, input: input) {
-                            return AudioFileLoadOutcome(
-                                input: input,
-                                file: nil,
-                                failureReason: failureReason
-                            )
-                        }
-                        return AudioFileLoadOutcome(input: input, file: file, failureReason: nil)
-                    } catch is CancellationError {
-                        return AudioFileLoadOutcome(input: input, file: nil, failureReason: nil)
-                    } catch {
-                        return AudioFileLoadOutcome(
-                            input: input,
-                            file: nil,
-                            failureReason: audioFileLoadFailureReason(error, input: input)
-                        )
+                    try Task.checkCancellation()
+                    let file = try await loadSingleAudioFile(
+                        at: input.url,
+                        id: input.id,
+                        metadataPipeline: metadataPipeline,
+                        retryTransientFailures: retryTransientFailures
+                    )
+                    if let reason = verificationFailureReason(for: file, input: input) {
+                        return AudioFileLoadOutcome(input: input, file: nil, failureReason: reason)
                     }
+                    return AudioFileLoadOutcome(input: input, file: file, failureReason: nil)
+                }
+            }
+            do {
+                guard policy.perFileTimeout > .zero else { return try await read() }
+                return try await withAsyncTimeout(
+                    policy.perFileTimeout,
+                    operationName: String(localized: "Loading audio file"),
+                    operation: read
+                )
+            } catch is CancellationError {
+                return AudioFileLoadOutcome(input: input, file: nil, failureReason: nil)
+            } catch is AsyncOperationTimedOutError {
+                return AudioFileLoadOutcome(
+                    input: input,
+                    file: nil,
+                    failureReason: String(localized: "Loading timed out. Try importing this file again.")
+                )
+            } catch {
+                return AudioFileLoadOutcome(
+                    input: input,
+                    file: nil,
+                    failureReason: audioFileLoadFailureReason(error, input: input)
+                )
+            }
+        }
+
+        func flushPendingBatch() async {
+            guard !pendingBatch.isEmpty else { return }
+            pendingBatch.sort { $0.input.index < $1.input.index }
+            if let onBatchLoaded, !Task.isCancelled {
+                await onBatchLoaded(pendingBatch)
+            }
+            allOutcomes.append(contentsOf: pendingBatch)
+            pendingBatch.removeAll(keepingCapacity: true)
+            lastFlushTime = Date.timeIntervalSinceReferenceDate
+        }
+
+        await withTaskGroup(of: LoaderGroupEvent.self) { group in
+            for input in inputs.prefix(maxConcurrentLoads) {
+                group.addTask {
+                    .outcome(await loadOneInput(input))
                 }
             }
 
-            while let outcome = await group.next() {
+            while let event = await group.next() {
                 if Task.isCancelled {
                     group.cancelAll()
                     break
                 }
-                let index = outcome.input.index
-                completedByIndex[index] = outcome
-                resolvedIndices.insert(index)
 
-                // Advance past both successes and failures. A failed early
-                // index must not prevent later files from being published.
-                while resolvedIndices.contains(nextContiguousIndex) {
-                    if let resolved = completedByIndex.removeValue(forKey: nextContiguousIndex) {
-                        if resolved.file != nil {
-                            pendingBatch.append(resolved)
-                        } else if resolved.failureReason != nil {
-                            failureOutcomes.append(resolved)
-                        }
+                switch event {
+                case .flushTick:
+                    flushTickScheduled = false
+                    if !pendingBatch.isEmpty, onBatchLoaded != nil {
+                        await flushPendingBatch()
                     }
-                    nextContiguousIndex += 1
+                    if inFlightWorkers == 0 {
+                        group.cancelAll()
+                        break
+                    }
+
+                case .outcome(let outcome):
+                    inFlightWorkers -= 1
+                    if outcome.file != nil {
+                        pendingBatch.append(outcome)
+                    } else if outcome.failureReason != nil {
+                        failureOutcomes.append(outcome)
+                    }
 
                     let now = Date.timeIntervalSinceReferenceDate
                     let shouldFlush =
@@ -1044,65 +1108,40 @@ extension AudioViewModel {
                             now - lastFlushTime >= policy.minimumFlushInterval
                         )
 
-                    if shouldFlush, let onBatchLoaded, !Task.isCancelled {
-                        await onBatchLoaded(pendingBatch)
-                        allOutcomes.append(contentsOf: pendingBatch)
-                        pendingBatch.removeAll(keepingCapacity: true)
-                        lastFlushTime = now
-                    }
-                }
-
-                guard nextInputIndex < inputs.count else { continue }
-                guard !Task.isCancelled else {
-                    group.cancelAll()
-                    break
-                }
-                let input = inputs[nextInputIndex]
-                nextInputIndex += 1
-                group.addTask {
-                    guard !Task.isCancelled else {
-                        return AudioFileLoadOutcome(input: input, file: nil, failureReason: nil)
-                    }
-                    if let previousFile = input.previousFile,
-                       let previousFingerprint = previousFile.fileFingerprint,
-                       let previousVersion = previousFile.metadataFileVersion,
-                       (try? AudioFileFingerprint.capture(at: input.url)) == previousFingerprint,
-                       (try? metadataPipeline.metadataFileVersion(at: input.url)) == previousVersion {
-                        return AudioFileLoadOutcome(input: input, file: previousFile, failureReason: nil)
-                    }
-                    do {
-                        let file = try await loadSingleAudioFile(
-                            at: input.url,
-                            id: input.id,
-                            metadataPipeline: metadataPipeline,
-                            retryTransientFailures: retryTransientFailures
-                        )
-                        if let failureReason = verificationFailureReason(for: file, input: input) {
-                            return AudioFileLoadOutcome(
-                                input: input,
-                                file: nil,
-                                failureReason: failureReason
-                            )
+                    if shouldFlush, onBatchLoaded != nil, !Task.isCancelled {
+                        await flushPendingBatch()
+                    } else if !pendingBatch.isEmpty,
+                              onBatchLoaded != nil,
+                              policy.minimumFlushInterval > 0,
+                              !flushTickScheduled,
+                              inFlightWorkers > 0 {
+                        flushTickScheduled = true
+                        let flushDelay = policy.minimumFlushInterval
+                        group.addTask {
+                            try? await Task.sleep(for: .seconds(flushDelay))
+                            return .flushTick
                         }
-                        return AudioFileLoadOutcome(input: input, file: file, failureReason: nil)
-                    } catch is CancellationError {
-                        return AudioFileLoadOutcome(input: input, file: nil, failureReason: nil)
-                    } catch {
-                        return AudioFileLoadOutcome(
-                            input: input,
-                            file: nil,
-                            failureReason: audioFileLoadFailureReason(error, input: input)
-                        )
+                    }
+
+                    if nextInputIndex < inputs.count, !Task.isCancelled {
+                        let input = inputs[nextInputIndex]
+                        nextInputIndex += 1
+                        inFlightWorkers += 1
+                        group.addTask {
+                            .outcome(await loadOneInput(input))
+                        }
+                    }
+
+                    if inFlightWorkers == 0 {
+                        group.cancelAll()
+                        break
                     }
                 }
             }
         }
 
         if !pendingBatch.isEmpty {
-            if let onBatchLoaded, !Task.isCancelled {
-                await onBatchLoaded(pendingBatch)
-            }
-            allOutcomes.append(contentsOf: pendingBatch)
+            await flushPendingBatch()
         }
 
         allOutcomes.append(contentsOf: failureOutcomes)
@@ -1117,7 +1156,7 @@ extension AudioViewModel {
         retryTransientFailures: Bool
     ) async throws -> AudioFile {
         do {
-            return try await metadataPipeline.loadAudioFile(at: url, id: id)
+            return try await metadataPipeline.browseAudioFile(at: url, id: id)
         } catch is CancellationError {
             throw CancellationError()
         } catch {
@@ -1129,7 +1168,7 @@ extension AudioViewModel {
             // contents. Keep the scope alive and retry the read once instead of
             // requiring the user to select the same file again.
             try await Task.sleep(for: .milliseconds(200))
-            return try await metadataPipeline.loadAudioFile(at: url, id: id)
+            return try await metadataPipeline.browseAudioFile(at: url, id: id)
         }
     }
 
@@ -1231,6 +1270,13 @@ extension AudioViewModel {
             )
         }
 
+        // Evict any stale non-migrating Quick Import memberships occupying a
+        // destination key while preserving migrating swap/cycle participants.
+        evictStaleQuickImportOccupants(
+            forDestinationFileKeys: Set(migrations.map(\.destinationIdentity.fileKey)),
+            migratingIDs: Set(migrations.map(\.receipt.fileID))
+        )
+
         // Pass 2: install destination keys, migrate index/leases, and record
         // pending readback decisions (revoking any pending commit permits).
         for migration in migrations {
@@ -1302,6 +1348,48 @@ extension AudioViewModel {
         rebuildVisibleFiles()
     }
 
+    /// Atomically removes stale non-migrating Quick Import memberships whose
+    /// file keys are about to be occupied by incoming move receipts, while
+    /// preserving any ID that is itself migrating in the same batch (e.g. A↔B swap).
+    private func evictStaleQuickImportOccupants(
+        forDestinationFileKeys destinationFileKeys: Set<String>,
+        migratingIDs: Set<UUID>
+    ) {
+        let evicted = quickImportBookkeeping.index.evictNonMigratingOccupants(
+            forDestinationFileKeys: destinationFileKeys,
+            migratingIDs: migratingIDs
+        )
+        guard !evicted.isEmpty else { return }
+
+        var evictedIDs = Set<UUID>()
+        evictedIDs.reserveCapacity(evicted.count)
+        for mutation in evicted {
+            let staleID = mutation.change.id
+            evictedIDs.insert(staleID)
+            let position = mutation.change.position
+            if position < quickImportFiles.count, quickImportFiles[position].id == staleID {
+                quickImportFiles.remove(at: position)
+            } else {
+                quickImportFiles.removeAll { $0.id == staleID }
+            }
+            quickImportFilesByID[staleID] = nil
+            pendingMetadataReloadsByID.removeValue(forKey: staleID)
+            recoveryDecisionsByID.removeValue(forKey: staleID)
+            if let previous = mutation.previousRecord {
+                quickImportBookkeeping.leases.release(
+                    key: Self.quickImportIntakeLeaseKey(for: previous.identity.operationalURL),
+                    owner: .membership(staleID)
+                )
+                quickImportBookkeeping.leases.release(
+                    key: previous.identity.parentKey,
+                    owner: .membership(staleID)
+                )
+            }
+        }
+        revokeCommitPermitsForRemovedSourceFiles(evictedIDs)
+        prunePendingReplacementFileReviews(removingIDs: evictedIDs)
+    }
+
     /// ID-map helper kept for callers that only know the old/new URLs. When the
     /// affected ID is a Quick Import membership, its tokens, index keys and scope
     /// leases migrate with the mapping.
@@ -1342,6 +1430,11 @@ extension AudioViewModel {
                 )
             )
         }
+
+        evictStaleQuickImportOccupants(
+            forDestinationFileKeys: Set(preparedMoves.map(\.identity.fileKey)),
+            migratingIDs: Set(preparedMoves.map(\.id))
+        )
 
         for move in preparedMoves {
             fileIDsByKey[move.identity.fileKey] = move.id
@@ -1440,6 +1533,11 @@ extension AudioViewModel {
             quickImportBookkeeping.tombstone(fileKey: migration.record.identity.fileKey)
         }
 
+        evictStaleQuickImportOccupants(
+            forDestinationFileKeys: Set(migrations.map(\.identity.fileKey)),
+            migratingIDs: Set(migrations.map(\.fileID))
+        )
+
         // Pass 2: install restored tokens, index identities, leases and display
         // projections.
         for migration in migrations {
@@ -1476,5 +1574,59 @@ extension AudioViewModel {
 
         quickImportBookkeeping.metrics.restoredMembershipMigrationCount += migrations.count
         rebuildVisibleFiles()
+    }
+}
+
+
+/// A slot belongs to the underlying read, including reads whose caller already
+/// received a timeout. Quick Import and watched-folder loads share this budget.
+actor AudioFileLoadSlots {
+    nonisolated static var capacity: Int {
+        min(max(ProcessInfo.processInfo.activeProcessorCount * 2, 6), 12)
+    }
+
+    private var available = AudioFileLoadSlots.capacity
+    private var waiters: [(UUID, CheckedContinuation<Void, Error>)] = []
+
+    nonisolated func withSlot<Value: Sendable>(
+        _ operation: @Sendable () async throws -> Value
+    ) async throws -> Value {
+        try await acquire()
+        do {
+            try Task.checkCancellation()
+            let value = try await operation()
+            await release()
+            return value
+        } catch {
+            await release()
+            throw error
+        }
+    }
+
+    private func acquire() async throws {
+        try Task.checkCancellation()
+        if available > 0 {
+            available -= 1
+            return
+        }
+        let id = UUID()
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { waiters.append((id, $0)) }
+        } onCancel: {
+            Task { await self.cancelWaiter(id) }
+        }
+    }
+
+    private func cancelWaiter(_ id: UUID) {
+        guard let index = waiters.firstIndex(where: { $0.0 == id }) else { return }
+        waiters.remove(at: index).1.resume(throwing: CancellationError())
+    }
+
+    private func release() {
+        if waiters.isEmpty {
+            available += 1
+        } else {
+            waiters.removeFirst().1.resume()
+        }
     }
 }

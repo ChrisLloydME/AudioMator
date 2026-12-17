@@ -173,9 +173,9 @@ final class AudioViewModel: ObservableObject, LRCLIBLyricsWriting {
     /// Live draft identity/generations/baselines. Metadata only; payload remains
     /// `edit`/`multiEdit` so existing views and tests keep their bindings.
     private(set) var inspectorDraft: InspectorDraftSession?
+    private(set) var inspectorAudioContent: [UUID: Task<MetadataAudioContentIdentity?, Never>] = [:]
     private var isPublishingInspectorDraft = false
     let inspectorArtworkPreview = InspectorArtworkPreview()
-    private let inspectorArtworkComparisons = InspectorArtworkComparisonCache()
     @Published var metadataWriteHUD: MetadataWriteHUD?
     @Published var artworkLookupSession: ArtworkLookupSession?
     @Published var metadataSaveProgress: MetadataSaveProgress?
@@ -216,6 +216,7 @@ final class AudioViewModel: ObservableObject, LRCLIBLyricsWriting {
     var quickImportTasks: [UUID: Task<Void, Never>] = [:]
     var inFlightQuickImportTaskIDs: Set<UUID> = []
     var quickImportLoadingURLs: [UUID: [URL]] = [:]
+    let audioFileLoadSlots = AudioFileLoadSlots()
     let quickImportEnvironment: QuickImportEnvironment
     var quickImportBookkeeping: QuickImportBookkeeping
     private var watchedFolderFiles: [UUID: [AudioFile]] = [:]
@@ -230,6 +231,7 @@ final class AudioViewModel: ObservableObject, LRCLIBLyricsWriting {
     // the main actor. See AudioViewModel+... `DirectoryMonitorController`.
     private var folderDirectoryMonitors: [UUID: DirectoryMonitorController] = [:]
     private var publishedDirectoryMonitorGenerations: [UUID: UInt64] = [:]
+    private var directoryMonitorIntentGenerations: [UUID: UInt64] = [:]
     private var watchedFolderScanFailureCounts: [UUID: Int] = [:]
     private var watchedFolderMetadataReadFailureCounts: [UUID: Int] = [:]
     private var securityScopedFolderURLs: [UUID: URL] = [:]
@@ -309,16 +311,7 @@ final class AudioViewModel: ObservableObject, LRCLIBLyricsWriting {
         let restoredFileAccessGrants = fileAccessGrantStore.loadGrants()
         self.fileAccessGrants = restoredFileAccessGrants
 
-        if watchedFolderStore.loadState == .corrupt {
-            bookmarkPersistenceWarnings.append(
-                String(localized: "Your watched folder list couldn’t be loaded. The saved list has been kept and won’t be overwritten.")
-            )
-        }
-        if fileAccessGrantStore.loadState == .corrupt {
-            bookmarkPersistenceWarnings.append(
-                String(localized: "Your saved folder permissions couldn’t be loaded. The saved records have been kept and won’t be overwritten.")
-            )
-        }
+        refreshBookmarkPersistenceWarnings()
 
         for grant in restoredFileAccessGrants {
             beginAccessingFileAccessGrant(grant)
@@ -349,6 +342,7 @@ final class AudioViewModel: ObservableObject, LRCLIBLyricsWriting {
         folderDirectoryMonitors.values.forEach { $0.stop() }
         folderDirectoryMonitors.removeAll()
         publishedDirectoryMonitorGenerations.removeAll()
+        directoryMonitorIntentGenerations.removeAll()
         securityScopedFolderURLs.values.forEach { $0.stopAccessingSecurityScopedResource() }
         quickImportBookkeeping.leases.releaseAll()
         securityScopedFileAccessGrantURLs.values.forEach { $0.stopAccessingSecurityScopedResource() }
@@ -534,6 +528,24 @@ final class AudioViewModel: ObservableObject, LRCLIBLyricsWriting {
         defer { isPublishingInspectorDraft = false }
 
         completedInspectorEditsByID = [:]
+        if baselines.map(\.snapshotID) != inspectorDraft?.targetIDs.compactMap({ inspectorDraft?.baselinesByID[$0]?.snapshotID }) {
+            let previousCaptures = inspectorAudioContent
+            inspectorAudioContent = [:]
+            for file in baselines {
+                guard let observation = file.observation,
+                      observation.conflictBaseline.audioContentIdentity == nil else { continue }
+                inspectorAudioContent[file.snapshotID] = previousCaptures[file.snapshotID]
+                    ?? Task.detached(priority: .userInitiated) { [metadataPipeline] in
+                        guard !Task.isCancelled else { return nil }
+                        return try? MetadataConflictResolver.captureAudioContent(
+                            for: observation, pipeline: metadataPipeline
+                        )
+                    }
+            }
+            for (id, capture) in previousCaptures where inspectorAudioContent[id] == nil {
+                capture.cancel()
+            }
+        }
         if baselines.isEmpty {
             edit = nil
             editSourceFileID = nil
@@ -574,10 +586,7 @@ final class AudioViewModel: ObservableObject, LRCLIBLyricsWriting {
 
         edit = nil
         editSourceFileID = nil
-        multiEdit = MultiFileEditModel(
-            files: baselines,
-            artworkState: inspectorArtworkComparisons.resolve(baselines)
-        )
+        multiEdit = MultiFileEditModel(files: baselines)
     }
 
     /// Detached pending-review session for captured targets that disappeared
@@ -692,6 +701,10 @@ final class AudioViewModel: ObservableObject, LRCLIBLyricsWriting {
 
     private func discardInspectorDraft(reason: InspectorDraftDiscardReason) {
         artworkImportTask?.cancel()
+        for capture in inspectorAudioContent.values {
+            capture.cancel()
+        }
+        inspectorAudioContent.removeAll()
         isPublishingInspectorDraft = true
         defer { isPublishingInspectorDraft = false }
         edit = nil
@@ -807,8 +820,7 @@ final class AudioViewModel: ObservableObject, LRCLIBLyricsWriting {
         multiEdit = InspectorDraftDelta.reappliedMultiDraft(
             readbackFiles: files,
             live: live,
-            submitted: submitted,
-            artworkState: inspectorArtworkComparisons.resolve(files)
+            submitted: submitted
         )
     }
 
@@ -942,30 +954,7 @@ final class AudioViewModel: ObservableObject, LRCLIBLyricsWriting {
         submitted: SingleFileEditModel,
         baseline: AudioFile
     ) -> [String] {
-        var lines: [String] = []
-        let baselineModel = SingleFileEditModel(from: baseline)
-        let pairs: [(String, String, String)] = [
-            ("Title", live.title, baselineModel.title),
-            ("Artist", live.artist, baselineModel.artist),
-            ("Album", live.album, baselineModel.album),
-            ("Album Artist", live.albumArtist, baselineModel.albumArtist),
-            ("Composer", live.composer, baselineModel.composer),
-            ("Genre", live.genre, baselineModel.genre),
-            ("Comment", live.comment, baselineModel.comment),
-            ("Year", live.year, baselineModel.year),
-            ("Date", live.date, baselineModel.date),
-            ("Track", live.trackNumberFieldText, baselineModel.trackNumberFieldText),
-            ("Track Total", live.trackTotalFieldText, baselineModel.trackTotalFieldText),
-            ("Disc", live.discNumberFieldText, baselineModel.discNumberFieldText),
-            ("Disc Total", live.discTotalFieldText, baselineModel.discTotalFieldText)
-        ]
-        for (label, liveValue, baseValue) in pairs where liveValue != baseValue {
-            lines.append("\(label): \(liveValue)")
-        }
-        if live.artworkEditAction != baselineModel.artworkEditAction {
-            lines.append(String(localized: "Artwork: changed"))
-        }
-        return lines
+        live.changedFieldSummaries(comparedTo: baseline)
     }
 
     func presentMetadataWriteHUD(
@@ -1139,7 +1128,7 @@ final class AudioViewModel: ObservableObject, LRCLIBLyricsWriting {
         }
 
         watchedFolders.append(contentsOf: addedFolders)
-        guard persistWatchedFolders() else {
+        guard persistWatchedFolders(reauthorizing: Set(addedFolders.map(\.id))) else {
             let addedIDs = Set(addedFolders.map(\.id))
             watchedFolders.removeAll { addedIDs.contains($0.id) }
             presentMetadataWriteHUD(
@@ -1173,6 +1162,56 @@ final class AudioViewModel: ObservableObject, LRCLIBLyricsWriting {
         return String(localized: "Access to \(displayNames.count) selected folders couldn’t be saved for future use.")
     }
 
+    var unresolvedWatchedBookmarks: [UnresolvedBookmark] { watchedFolderStore.unresolvedBookmarks }
+    var unresolvedPermissionBookmarks: [UnresolvedBookmark] { fileAccessGrantStore.unresolvedBookmarks }
+
+    func forgetUnresolvedBookmark(_ id: UUID, watched: Bool) -> Bool {
+        let saved = watched
+            ? watchedFolderStore.saveFolders(watchedFolders, forgetting: id)
+            : fileAccessGrantStore.saveGrants(fileAccessGrants, forgetting: id)
+        if saved { refreshBookmarkPersistenceWarnings() }
+        return saved
+    }
+
+    private func refreshBookmarkPersistenceWarnings() {
+        var warnings: [String] = []
+        if watchedFolderStore.loadState == .corrupt {
+            warnings.append(
+                String(localized: "Your watched folder list couldn’t be loaded. The saved list has been kept and won’t be overwritten.")
+            )
+        } else if !watchedFolderStore.unresolvedDisplayNames.isEmpty {
+            warnings.append(
+                Self.unresolvedWatchedFoldersWarningMessage(for: watchedFolderStore.unresolvedDisplayNames)
+            )
+        }
+        if fileAccessGrantStore.loadState == .corrupt {
+            warnings.append(
+                String(localized: "Your saved folder permissions couldn’t be loaded. The saved records have been kept and won’t be overwritten.")
+            )
+        } else if !fileAccessGrantStore.unresolvedDisplayNames.isEmpty {
+            warnings.append(
+                Self.unresolvedFileAccessGrantsWarningMessage(for: fileAccessGrantStore.unresolvedDisplayNames)
+            )
+        }
+        bookmarkPersistenceWarnings = warnings
+    }
+
+    nonisolated static func unresolvedWatchedFoldersWarningMessage(for displayNames: [String]) -> String {
+        guard let firstName = displayNames.first else { return "" }
+        if displayNames.count == 1 {
+            return String(localized: "Saved access to watched folder “\(firstName)” couldn’t be restored. Add or reauthorize it in Settings → File Access.")
+        }
+        return String(localized: "Saved access to \(displayNames.count) watched folders couldn’t be restored. Add or reauthorize them in Settings → File Access.")
+    }
+
+    nonisolated static func unresolvedFileAccessGrantsWarningMessage(for displayNames: [String]) -> String {
+        guard let firstName = displayNames.first else { return "" }
+        if displayNames.count == 1 {
+            return String(localized: "Saved permission for “\(firstName)” couldn’t be restored. Reauthorize it in Settings → File Access.")
+        }
+        return String(localized: "Saved permissions for \(displayNames.count) folders couldn’t be restored. Reauthorize them in Settings → File Access.")
+    }
+
     func removeWatchedFolder(id: UUID) {
         removeWatchedFolders(ids: [id])
     }
@@ -1191,6 +1230,7 @@ final class AudioViewModel: ObservableObject, LRCLIBLyricsWriting {
             folderScanTokens[id] = nil
             watchedFolderMutationEpochs[id] = nil
             publishedDirectoryMonitorGenerations[id] = nil
+            directoryMonitorIntentGenerations[id] = nil
         }
         watchedFolders.removeAll { existingIDs.contains($0.id) }
 
@@ -1732,6 +1772,10 @@ final class AudioViewModel: ObservableObject, LRCLIBLyricsWriting {
 
         let scanToken = UUID()
         folderScanTokens[id] = scanToken
+        if let controller = folderDirectoryMonitors[id] {
+            let minimumGeneration = nextDirectoryMonitorIntentGeneration(for: id)
+            controller.advanceMinimumIntentGeneration(to: minimumGeneration)
+        }
         let mutationEpoch = watchedFolderMutationEpochs[id] ?? 0
         let refreshGeneration = makeFileModelRefreshGeneration()
 
@@ -1756,11 +1800,12 @@ final class AudioViewModel: ObservableObject, LRCLIBLyricsWriting {
             return
         }
 
-        if snapshot.scanFailureCount > 0 {
-            watchedFolderScanFailureCounts[id] = snapshot.scanFailureCount
-            // Keep the previous file list where appropriate, but do not count
-            // inaccessible or pre-replacement descriptors as active: the
-            // identity-aware reconciliation closes those that no longer match.
+        if snapshot.rootScanFailed {
+            watchedFolderScanFailureCounts[id] = max(1, snapshot.scanFailureCount)
+            // Keep the previous file list when the watched root itself is
+            // inaccessible, but do not count inaccessible or pre-replacement
+            // descriptors as active: the identity-aware reconciliation closes
+            // those that no longer match.
             await reconcileDirectoryMonitors(
                 for: id,
                 directories: snapshot.directoryURLs + directoryMonitorBindingURLs(for: id),
@@ -1771,7 +1816,7 @@ final class AudioViewModel: ObservableObject, LRCLIBLyricsWriting {
             return
         }
 
-        watchedFolderScanFailureCounts[id] = 0
+        watchedFolderScanFailureCounts[id] = snapshot.scanFailureCount
 
         // One path key per scanned URL for the stable ID entries; the shared
         // keyed loader below performs no path work of its own.
@@ -1788,10 +1833,11 @@ final class AudioViewModel: ObservableObject, LRCLIBLyricsWriting {
             )
         }
 
-        let loadTask = Task.detached(priority: .userInitiated) {
+        let loadTask = Task.detached(priority: .userInitiated) { [audioFileLoadSlots] in
             await Self.loadAudioFiles(
                 inputs: inputs,
                 metadataPipeline: metadataPipeline,
+                slots: audioFileLoadSlots,
                 policy: .production
             )
         }
@@ -1823,9 +1869,11 @@ final class AudioViewModel: ObservableObject, LRCLIBLyricsWriting {
             }
         }
 
-        let previousIDs = Set((watchedFolderFiles[id] ?? []).map(\.id))
+        let previousFiles = watchedFolderFiles[id] ?? []
+        let previousIDs = Set(previousFiles.map(\.id))
         var newlyAcceptedFiles: [AudioFile] = []
-        let refreshedList: [AudioFile] = entries.compactMap { entry in
+        let refreshedKeys = Set(entries.map(\.key))
+        var refreshedList: [AudioFile] = entries.compactMap { entry in
             if failedKeys.contains(entry.key), let previous = previousFilesByKey[entry.key] {
                 // A failed read is not a newer observation of metadata. Keep an
                 // accepted pending commit rather than invalidating it with a fallback.
@@ -1839,9 +1887,37 @@ final class AudioViewModel: ObservableObject, LRCLIBLyricsWriting {
             return loadedFile(withID: file.id)
                 ?? previousFilesByKey[entry.key]
         }
+
+        if !snapshot.failedSubtreeURLs.isEmpty {
+            let retainedFailedSubtreeFiles: [AudioFile] = previousFiles.compactMap { previous in
+                let key = Self.urlKey(for: previous.url)
+                guard !refreshedKeys.contains(key) else { return nil }
+                guard snapshot.failedSubtreeURLs.contains(where: { Self.isSameOrDescendant(previous.url, of: $0) }) else {
+                    return nil
+                }
+                return loadedFile(withID: previous.id) ?? previous
+            }
+            if !retainedFailedSubtreeFiles.isEmpty {
+                refreshedList.append(contentsOf: retainedFailedSubtreeFiles)
+                refreshedList.sort(by: Self.compareAudioFiles)
+            }
+        }
+
+        let resolvedHierarchy: WatchedFolderHierarchy
+        if snapshot.failedSubtreeURLs.isEmpty {
+            resolvedHierarchy = snapshot.hierarchy
+        } else {
+            resolvedHierarchy = WatchedFolderHierarchy.build(
+                rootFolderID: id,
+                rootURL: folder.url,
+                directoryURLs: snapshot.hierarchyDirectoryURLs,
+                audioFileURLs: refreshedList.map(\.url)
+            )
+        }
+
         setWatchedFolderFiles(refreshedList, for: id)
-        if watchedFolderHierarchies[id] != snapshot.hierarchy {
-            watchedFolderHierarchies[id] = snapshot.hierarchy
+        if watchedFolderHierarchies[id] != resolvedHierarchy {
+            watchedFolderHierarchies[id] = resolvedHierarchy
         }
         if !newlyAcceptedFiles.isEmpty {
             syncAcceptedObservationsToOtherSources(
@@ -1857,11 +1933,14 @@ final class AudioViewModel: ObservableObject, LRCLIBLyricsWriting {
         watchedFolderMetadataReadFailureCounts[id] = loadResult.outcomes.filter {
             $0.failureReason != nil
         }.count
+        let directoriesToMonitor = snapshot.scanFailureCount > 0
+            ? snapshot.directoryURLs + directoryMonitorBindingURLs(for: id)
+            : snapshot.directoryURLs
         await reconcileDirectoryMonitors(
             for: id,
-            directories: snapshot.directoryURLs,
+            directories: directoriesToMonitor,
             scanToken: scanToken,
-            allowsFollowUpScan: true
+            allowsFollowUpScan: snapshot.scanFailureCount == 0
         )
         rebuildVisibleFiles()
     }
@@ -2078,6 +2157,7 @@ final class AudioViewModel: ObservableObject, LRCLIBLyricsWriting {
 
         folderDirectoryMonitors.removeValue(forKey: id)?.stop()
         publishedDirectoryMonitorGenerations[id] = nil
+        directoryMonitorIntentGenerations[id] = nil
         directoryMonitoringStatuses[id] = nil
 
         stopAccessingWatchedFolder(id)
@@ -2194,12 +2274,13 @@ final class AudioViewModel: ObservableObject, LRCLIBLyricsWriting {
         fileAccessGrants.append(grant)
         fileAccessGrants.sort { Self.compareURLs($0.url, $1.url) }
         securityScopedFileAccessGrantURLs[grant.id] = normalizedURL
-        guard fileAccessGrantStore.saveGrants(fileAccessGrants) else {
+        guard fileAccessGrantStore.saveGrants(fileAccessGrants, reauthorizing: [grant.id]) else {
             fileAccessGrants.removeAll { $0.id == grant.id }
             securityScopedFileAccessGrantURLs.removeValue(forKey: grant.id)?
                 .stopAccessingSecurityScopedResource()
             throw CocoaError(.fileWriteUnknown)
         }
+        refreshBookmarkPersistenceWarnings()
         return grant
     }
 
@@ -2225,6 +2306,13 @@ final class AudioViewModel: ObservableObject, LRCLIBLyricsWriting {
         )
         folderDirectoryMonitors[folderID] = controller
         publishedDirectoryMonitorGenerations[folderID] = 0
+        directoryMonitorIntentGenerations[folderID] = 0
+    }
+
+    private func nextDirectoryMonitorIntentGeneration(for folderID: UUID) -> UInt64 {
+        let next = (directoryMonitorIntentGenerations[folderID] ?? 0) &+ 1
+        directoryMonitorIntentGenerations[folderID] = next
+        return next
     }
 
     /// A terminal instance detached itself because its directory was renamed,
@@ -2284,11 +2372,18 @@ final class AudioViewModel: ObservableObject, LRCLIBLyricsWriting {
             return
         }
 
-        let result = await Task.detached(priority: .utility) {
-            controller.reconcile(directories: directories)
-        }.value
+        let intentGeneration = nextDirectoryMonitorIntentGeneration(for: folderID)
+        let reconcileTask = Task.detached(priority: .utility) {
+            controller.reconcile(directories: directories, intentGeneration: intentGeneration)
+        }
+        let result = await withTaskCancellationHandler {
+            await reconcileTask.value
+        } onCancel: {
+            reconcileTask.cancel()
+        }
 
         guard !Task.isCancelled else { return }
+        guard !result.wasSuperseded else { return }
         guard watchedFolders.contains(where: { $0.id == folderID }),
               let currentController = folderDirectoryMonitors[folderID],
               currentController === controller else {
@@ -2312,6 +2407,8 @@ final class AudioViewModel: ObservableObject, LRCLIBLyricsWriting {
             directoryMonitoringStatuses[folderID] = status
         }
 
+        // Use the same debounced follow-up after attaching a monitor or
+        // retiring a descriptor that may have prevented a replacement open.
         if allowsFollowUpScan, result.needsFollowUpScan {
             scheduleDirectoryMonitorFollowUpScan(for: folderID)
         }
@@ -2395,8 +2492,45 @@ final class AudioViewModel: ObservableObject, LRCLIBLyricsWriting {
     }
 
     @discardableResult
-    private func persistWatchedFolders() -> Bool {
-        watchedFolderStore.saveFolders(watchedFolders)
+    private func persistWatchedFolders(reauthorizing ids: Set<UUID> = []) -> Bool {
+        let saved = watchedFolderStore.saveFolders(watchedFolders, reauthorizing: ids)
+        if saved { refreshBookmarkPersistenceWarnings() }
+        return saved
+    }
+
+    nonisolated enum FolderScanErrorDisposition: Equatable {
+        case rootFailure
+        case benignDisappearance
+        case subtreeFailure(URL)
+    }
+
+    nonisolated static func isTransientNotFoundError(_ error: Error) -> Bool {
+        let nsError = error as NSError
+        if nsError.domain == NSCocoaErrorDomain,
+           nsError.code == NSFileReadNoSuchFileError || nsError.code == NSFileNoSuchFileError {
+            return true
+        }
+        if nsError.domain == NSPOSIXErrorDomain, nsError.code == Int(ENOENT) {
+            return true
+        }
+        if let underlying = nsError.userInfo[NSUnderlyingErrorKey] as? Error {
+            return isTransientNotFoundError(underlying)
+        }
+        return false
+    }
+
+    nonisolated static func classifyFolderScanError(
+        _ error: Error,
+        at failingURL: URL,
+        rootURL: URL
+    ) -> FolderScanErrorDisposition {
+        if urlKey(for: failingURL) == urlKey(for: rootURL) {
+            return .rootFailure
+        }
+        if isTransientNotFoundError(error) {
+            return .benignDisappearance
+        }
+        return .subtreeFailure(failingURL.standardizedFileURL)
     }
 
     nonisolated private static func scanFolderSnapshot(
@@ -2407,8 +2541,29 @@ final class AudioViewModel: ObservableObject, LRCLIBLyricsWriting {
         var directoryURLs: [URL] = [folderURL.standardizedFileURL]
         var hierarchyDirectoryURLs: [URL] = [folderURL.standardizedFileURL]
         var scanFailureCount = 0
+        var rootScanFailed = false
+        var failedSubtreeURLs: [URL] = []
+        var seenFailedSubtreeKeys = Set<String>()
         var seenAudioKeys = Set<String>()
         var seenDirectoryKeys = Set([urlKey(for: folderURL)])
+
+        func recordError(_ error: Error, at url: URL) -> Bool {
+            switch classifyFolderScanError(error, at: url, rootURL: folderURL) {
+            case .rootFailure:
+                rootScanFailed = true
+                scanFailureCount += 1
+                return false
+            case .benignDisappearance:
+                return true
+            case .subtreeFailure(let failedURL):
+                scanFailureCount += 1
+                let failedKey = urlKey(for: failedURL)
+                if seenFailedSubtreeKeys.insert(failedKey).inserted {
+                    failedSubtreeURLs.append(failedURL)
+                }
+                return true
+            }
+        }
 
         let resourceKeys: Set<URLResourceKey> = [.isDirectoryKey, .isPackageKey, .isRegularFileKey]
         let options: FileManager.DirectoryEnumerationOptions = [.skipsHiddenFiles, .skipsPackageDescendants]
@@ -2417,21 +2572,23 @@ final class AudioViewModel: ObservableObject, LRCLIBLyricsWriting {
             at: folderURL,
             includingPropertiesForKeys: Array(resourceKeys),
             options: options,
-            errorHandler: { _, _ in
-                scanFailureCount += 1
-                return true
+            errorHandler: { failingURL, error in
+                recordError(error, at: failingURL)
             }
         ) else {
             return FolderScanSnapshot(
                 audioURLs: audioURLs,
                 directoryURLs: directoryURLs,
+                hierarchyDirectoryURLs: hierarchyDirectoryURLs,
                 hierarchy: WatchedFolderHierarchy.build(
                     rootFolderID: folderID,
                     rootURL: folderURL,
                     directoryURLs: hierarchyDirectoryURLs,
                     audioFileURLs: audioURLs
                 ),
-                scanFailureCount: 1
+                scanFailureCount: 1,
+                rootScanFailed: true,
+                failedSubtreeURLs: []
             )
         }
 
@@ -2441,7 +2598,9 @@ final class AudioViewModel: ObservableObject, LRCLIBLyricsWriting {
             do {
                 values = try url.resourceValues(forKeys: resourceKeys)
             } catch {
-                scanFailureCount += 1
+                if !recordError(error, at: url) {
+                    break
+                }
                 continue
             }
 
@@ -2467,6 +2626,7 @@ final class AudioViewModel: ObservableObject, LRCLIBLyricsWriting {
 
         audioURLs.sort(by: compareURLs)
         directoryURLs.sort(by: compareURLs)
+        failedSubtreeURLs.sort(by: compareURLs)
 
         let hierarchy = WatchedFolderHierarchy.build(
             rootFolderID: folderID,
@@ -2478,8 +2638,11 @@ final class AudioViewModel: ObservableObject, LRCLIBLyricsWriting {
         return FolderScanSnapshot(
             audioURLs: audioURLs,
             directoryURLs: directoryURLs,
+            hierarchyDirectoryURLs: hierarchyDirectoryURLs,
             hierarchy: hierarchy,
-            scanFailureCount: scanFailureCount
+            scanFailureCount: scanFailureCount,
+            rootScanFailed: rootScanFailed,
+            failedSubtreeURLs: failedSubtreeURLs
         )
     }
 
@@ -2538,8 +2701,11 @@ final class AudioViewModel: ObservableObject, LRCLIBLyricsWriting {
 private struct FolderScanSnapshot {
     let audioURLs: [URL]
     let directoryURLs: [URL]
+    let hierarchyDirectoryURLs: [URL]
     let hierarchy: WatchedFolderHierarchy
     let scanFailureCount: Int
+    let rootScanFailed: Bool
+    let failedSubtreeURLs: [URL]
 }
 
 // MARK: – F1 move publication and bounded readback

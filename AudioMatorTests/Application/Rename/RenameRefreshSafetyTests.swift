@@ -68,6 +68,48 @@ nonisolated final class RenameRefreshSafetyTests: XCTestCase {
         XCTAssertTrue(try XCTUnwrap(viewModel.files.first).requiresMetadataRefreshBeforeWriting)
     }
 
+    @MainActor
+    func testMovePublicationEvictsStaleDestinationRowWhilePreservingSwap() async throws {
+        let environment = try makeEnvironment()
+        defer { MetadataTestTokens.removeFixtureCopy(at: environment.sourceURL) }
+        try FileManager.default.copyItem(at: environment.sourceURL, to: environment.destinationURL)
+
+        let active = try observedFile(at: environment.sourceURL, title: "Active")
+        let retired = try observedFile(at: environment.destinationURL, title: "Retired")
+        let viewModel = AudioViewModelTestFactory.make(metadataPipeline: RenameReadbackPipeline(mode: .real))
+        viewModel.mergeQuickImportFiles([active, retired])
+        XCTAssertEqual(viewModel.files.map(\.id), [active.id, retired.id])
+
+        // Simulate external deletion of `retired` in Finder followed by renaming `active` -> `retired`.
+        try FileManager.default.removeItem(at: environment.destinationURL)
+        try FileManager.default.moveItem(at: environment.sourceURL, to: environment.destinationURL)
+        let receipt = try makeReceipt(for: active, from: environment.sourceURL, to: environment.destinationURL)
+        viewModel.publishMovePlaceholders([receipt])
+
+        XCTAssertEqual(viewModel.files.map(\.id), [active.id])
+        XCTAssertEqual(viewModel.files.first?.url, environment.destinationURL)
+        XCTAssertEqual(viewModel.quickImportBookkeeping.index.orderedIDs, [active.id])
+        XCTAssertEqual(viewModel.quickImportBookkeeping.index.consistencyIssues(), [])
+
+        // Now verify an A <-> B swap keeps both memberships intact with swapped URLs.
+        let otherURL = environment.sourceURL
+        try FileManager.default.copyItem(at: environment.destinationURL, to: otherURL)
+        let partner = try observedFile(at: otherURL, title: "Partner")
+        viewModel.mergeQuickImportFiles([partner])
+        XCTAssertEqual(viewModel.files.map(\.id), [active.id, partner.id])
+
+        let swapReceipts = [
+            try makeReceipt(for: active, from: environment.destinationURL, to: otherURL),
+            try makeReceipt(for: partner, from: otherURL, to: environment.destinationURL)
+        ]
+        viewModel.publishMovePlaceholders(swapReceipts)
+
+        XCTAssertEqual(viewModel.files.map(\.id), [active.id, partner.id])
+        XCTAssertEqual(viewModel.files[0].url, otherURL)
+        XCTAssertEqual(viewModel.files[1].url, environment.destinationURL)
+        XCTAssertEqual(viewModel.quickImportBookkeeping.index.consistencyIssues(), [])
+    }
+
     // MARK: - Queued writers observe the recovery decision
 
     @MainActor

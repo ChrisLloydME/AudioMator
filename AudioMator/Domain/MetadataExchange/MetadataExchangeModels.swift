@@ -1,4 +1,5 @@
 import Foundation
+import TagLibAudioMetadata
 
 nonisolated enum MetadataConverterMode: String, CaseIterable, Identifiable, Sendable {
     case metadataToFilename
@@ -664,6 +665,58 @@ nonisolated enum MetadataExchangeField: CaseIterable, Hashable, Identifiable, Se
         case .year, .date, .releaseDate, .originalReleaseDate: true
         default: false
         }
+    }
+
+    /// Whether this field accepts multi-value `[String]` arrays in the package
+    /// schema (as opposed to scalar-only text or numeric fields).
+    var supportsMultiValueArray: Bool {
+        guard let key = semanticFieldKey,
+              let kinds = MetadataFieldRegistry.schema(for: key)?.acceptedPatchValueKinds else {
+            return false
+        }
+        return kinds.contains(.values)
+    }
+
+    /// Ordered values from the reviewed property arrays. A nonempty display
+    /// value alone cannot establish the native array's cardinality.
+    func exactTransferValues(from file: AudioFile) -> [String]? {
+        guard let key = semanticFieldKey,
+              let baseline = file.metadataConflictBaseline,
+              let schema = MetadataFieldRegistry.schema(for: key),
+              !isNumberField, !isIndependentDateField, self != .contentAdvisory else {
+            return nil
+        }
+        for propertyKey in schema.propertyMapKeys {
+            if let values = baseline.values[propertyKey.uppercased()] {
+                return values
+            }
+        }
+        return value(from: file, index: 0, relativeBasePath: nil).isEmpty ? [] : nil
+    }
+
+    /// Nonempty trimmed source values, retaining the existing scalar fallback.
+    func orderedTransferValues(from file: AudioFile) -> [String] {
+        if let values = exactTransferValues(from: file) {
+            let trimmed = values
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty }
+            if !trimmed.isEmpty {
+                return trimmed
+            }
+        }
+        let scalar = value(from: file, index: 0, relativeBasePath: nil)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return scalar.isEmpty ? [] : [scalar]
+    }
+
+    /// Human-readable preview text that distinguishes multi-value arrays from
+    /// a single flattened string containing semicolons.
+    static func formattedTransferPreviewValue(for values: [String]) -> String {
+        guard values.count > 1 else {
+            return values.first ?? ""
+        }
+        let joined = values.joined(separator: "; ")
+        return String(localized: "\(joined) (\(values.count) values)")
     }
 
     func canonicalImportedValue(_ value: String) -> String {

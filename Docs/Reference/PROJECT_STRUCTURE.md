@@ -32,7 +32,7 @@ AudioMator/
 
 Application entry, lifecycle, commands, and notifications.
 
-- `AudioMatorApp.swift` — `@main`, composition root, scenes (`WindowGroup`, AudioMator Help, Settings, Metadata Field Guide, Online Metadata, Filename & Metadata, Metadata Editor), commands, `SparkleUpdateController` and termination-guard wiring.
+- `AudioMatorApp.swift` — `@main`, composition root, scenes (single main `Window`, AudioMator Help, Settings, Metadata Field Guide, Online Metadata, Filename & Metadata, Metadata Editor), commands, `SparkleUpdateController` and termination-guard wiring.
 - `AppDelegate.swift` — first-launch window centering, terminate-on-last-window, and `applicationShouldTerminate` quit guard with inactive-only alert activation.
 - `AppTerminationGuard.swift` — blocks quit or update restart during active mutations and confirms unsaved Inspector or Metadata Editor drafts.
 - `AudioMatorTestHost.swift` — isolated preferences and startup behavior when running as the test host.
@@ -144,7 +144,7 @@ SensitiveLoggingPolicyTests.swift
 | Script | Purpose |
 | --- | --- |
 | `codex-build.sh` | Fail-closed Debug generic macOS build: checked Git discovery, explicit skip or `CODEX_BUILD_COMPLETED` marker, no implicit pruning |
-| `prune-app-bundles.sh` | Explicit maintainer cleanup that removes non-canonical `.deriveddata*` directories and app bundles (not run by the build helper) |
+| `prune-app-bundles.sh` | Explicit maintainer cleanup (supports `--dry-run`) that lists and removes non-canonical `.deriveddata*` directories and stale `.app` bundles under disposable build roots while preserving canonical Debug/Release `AudioMator.app` bundles and `.xcarchive` contents (not run by the build helper) |
 | `validate-release.sh` | Checks documentation links, runs policy, core and serial app tests, then runs a clean unsigned Release build and validates the artifact. Records source and test evidence |
 | `check-core-evidence.py` | Requires every source-declared core test to pass and checks the reviewed floor and critical identities |
 | `check-test-evidence.py` | Checks exact source-to-`xcresult` app test identity equality, the reviewed floor, critical regressions, and zero skips/failures |

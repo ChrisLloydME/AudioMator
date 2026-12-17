@@ -245,6 +245,136 @@ nonisolated final class TagLibReadWriteIntegrationTests: XCTestCase {
     }
 
     @MainActor
+    func testFieldTransferCutPreservesFLACMultiValueArraysBetweenMultiValueFields() async throws {
+        let workingURL = try makeWritableCopy(of: bundledAudioFixtureURL(named: "testAudioFile.flac"))
+        defer { removeTemporaryFixtureDirectory(containing: workingURL) }
+        let pipeline = TagLibAudioMetadataPipeline()
+        let originalValues = ["First Artist", "Second Artist", "Second Artist"]
+        _ = try TagLibMetadataManager.applyRawMetadataPatch(
+            RawMetadataPatch(
+                valuesToSet: ["ARTIST": originalValues],
+                removingKeys: ["ALBUMARTIST"]
+            ),
+            to: workingURL
+        )
+
+        let baseline = try await pipeline.loadAudioFile(at: workingURL, id: UUID())
+        let plan = MetadataFieldTransferPlanner.makePlan(
+            source: .artist,
+            destination: .albumArtist,
+            operation: .cut,
+            targetFiles: [baseline],
+            projector: pipeline
+        )
+        let row = try XCTUnwrap(plan.rows.first)
+        XCTAssertEqual(row.status, .ready)
+        XCTAssertTrue(
+            row.changes.first?.importedValue.contains("3 values") == true,
+            "Preview should indicate multi-value array transfer, got \(row.changes)"
+        )
+        let entry = try XCTUnwrap(plan.writeEntries.first)
+        let payload = try XCTUnwrap(entry.frozenPayload)
+        XCTAssertEqual(payload.multiValueFields[.albumArtist], originalValues)
+
+        _ = try pipeline.writeReviewedMetadata(
+            payload,
+            to: workingURL,
+            expectedVersion: try XCTUnwrap(baseline.metadataFileVersion)
+        )
+        let afterMap = try pipeline.rawMetadataValueMap(for: workingURL)
+        XCTAssertNil(afterMap["ARTIST"], "Cut must remove the source ARTIST array")
+        XCTAssertEqual(
+            afterMap["ALBUMARTIST"],
+            originalValues,
+            "Cut between multi-value fields must preserve exact ordered array entries"
+        )
+    }
+
+    @MainActor
+    func testFieldTransferRejectsSourceArrayWhenEncoderWouldTrimEntries() async throws {
+        let url = try makeWritableCopy(of: bundledAudioFixtureURL(named: "testAudioFile.flac"))
+        defer { removeTemporaryFixtureDirectory(containing: url) }
+        _ = try TagLibMetadataManager.applyRawMetadataPatch(
+            RawMetadataPatch(valuesToSet: ["ARTIST": [" Padded Artist "], "ALBUMARTIST": ["Keep"]]),
+            to: url
+        )
+        let pipeline = TagLibAudioMetadataPipeline()
+        let file = try await pipeline.loadAudioFile(at: url, id: UUID())
+        for operation in MetadataFieldTransferOperation.allCases {
+            let plan = MetadataFieldTransferPlanner.makePlan(
+                source: .artist, destination: .albumArtist, operation: operation, targetFiles: [file], projector: pipeline
+            )
+            XCTAssertEqual(plan.rows.first?.status, .parseError)
+            XCTAssertTrue(plan.writeEntries.isEmpty)
+        }
+        let raw = try pipeline.rawMetadataValueMap(for: url)
+        XCTAssertEqual(raw["ARTIST"], [" Padded Artist "])
+        XCTAssertEqual(raw["ALBUMARTIST"], ["Keep"])
+    }
+
+    @MainActor
+    func testFieldTransferBlocksLossyMultiValueCutByDefaultAndAllowsExplicitOptInOrCopy() async throws {
+        let workingURL = try makeWritableCopy(of: bundledAudioFixtureURL(named: "testAudioFile.flac"))
+        defer { removeTemporaryFixtureDirectory(containing: workingURL) }
+        let pipeline = TagLibAudioMetadataPipeline()
+        _ = try TagLibMetadataManager.applyRawMetadataPatch(
+            RawMetadataPatch(
+                valuesToSet: ["ARTIST": ["First Artist", "Second Artist"]],
+                removingKeys: ["COMMENT"]
+            ),
+            to: workingURL
+        )
+
+        let baseline = try await pipeline.loadAudioFile(at: workingURL, id: UUID())
+
+        // Default Cut to scalar destination must be blocked with a clear reason.
+        let blockedPlan = MetadataFieldTransferPlanner.makePlan(
+            source: .artist,
+            destination: .comment,
+            operation: .cut,
+            targetFiles: [baseline],
+            projector: pipeline
+        )
+        XCTAssertEqual(blockedPlan.readyCount, 0)
+        XCTAssertTrue(blockedPlan.writeEntries.isEmpty)
+        let blockedRow = try XCTUnwrap(blockedPlan.rows.first)
+        XCTAssertEqual(blockedRow.status, .parseError)
+        XCTAssertTrue(blockedRow.issueMessage?.contains("2 separate values") == true)
+        XCTAssertTrue(blockedRow.issueMessage?.contains("Copy") == true)
+        XCTAssertTrue(blockedRow.changes.allSatisfy { !$0.willWrite })
+
+        // Copy to scalar destination stays allowed without deleting the source array.
+        let copyPlan = MetadataFieldTransferPlanner.makePlan(
+            source: .artist,
+            destination: .comment,
+            operation: .copy,
+            targetFiles: [baseline],
+            projector: pipeline
+        )
+        XCTAssertEqual(copyPlan.readyCount, 1)
+
+        // Explicit opt-in allows flattening and clearing the source array.
+        let confirmedCutPlan = MetadataFieldTransferPlanner.makePlan(
+            source: .artist,
+            destination: .comment,
+            operation: .cut,
+            targetFiles: [baseline],
+            allowLossyMultiValueCut: true,
+            projector: pipeline
+        )
+        XCTAssertEqual(confirmedCutPlan.readyCount, 1)
+        let cutPayload = try XCTUnwrap(confirmedCutPlan.writeEntries.first?.frozenPayload)
+        _ = try pipeline.writeReviewedMetadata(
+            cutPayload,
+            to: workingURL,
+            expectedVersion: try XCTUnwrap(baseline.metadataFileVersion)
+        )
+        let afterMap = try pipeline.rawMetadataValueMap(for: workingURL)
+        XCTAssertNil(afterMap["ARTIST"])
+        XCTAssertEqual(afterMap["COMMENT"], ["First Artist; Second Artist"])
+    }
+
+    @MainActor
     func testMetadataPatchConstructionContainsOnlyChangedIntent() throws {
         let file = AudioFileTestFactory.make(
             title: "Old Title",
@@ -580,7 +710,7 @@ nonisolated final class TagLibReadWriteIntegrationTests: XCTestCase {
         }
 
         let untouched = try await pipeline.loadAudioFile(at: workingURL, id: UUID())
-        XCTAssertNil(untouched.artworkData)
+        XCTAssertNil(untouched.artworkSummary)
         XCTAssertTrue(try coverLines().isEmpty)
 
         let jpeg = try Data(contentsOf: bundledArtworkFixtureURL(named: "testCover.jpg"))
@@ -603,7 +733,7 @@ nonisolated final class TagLibReadWriteIntegrationTests: XCTestCase {
         func checkCovers() async throws -> AudioFile {
             XCTAssertEqual(try coverLines(), expectedLines)
             let file = try await pipeline.loadAudioFile(at: workingURL, id: untouched.id)
-            XCTAssertEqual(file.artworkData, jpeg)
+            XCTAssertEqual(try TagLibAudioMetadataPipeline.readArtwork(for: file), jpeg)
             let artwork = try pipeline.conflictSnapshot(for: workingURL).structured.artwork
             XCTAssertEqual(artwork.map(\.data), [jpeg, png])
             return file
@@ -631,7 +761,7 @@ nonisolated final class TagLibReadWriteIntegrationTests: XCTestCase {
         _ = try TagLibMetadataManager.applyMetadataPatch(MetadataPatch(artwork: .removeAll), to: workingURL)
         XCTAssertTrue(try coverLines().isEmpty)
         let cleared = try await pipeline.loadAudioFile(at: workingURL, id: untouched.id)
-        XCTAssertNil(cleared.artworkData)
+        XCTAssertNil(cleared.artworkSummary)
     }
 
     @MainActor
@@ -732,7 +862,7 @@ nonisolated final class TagLibReadWriteIntegrationTests: XCTestCase {
                 "\(fixtureName) should request exactly the typed number components"
             )
 
-            _ = try pipeline.writeMetadata(payload, to: workingURL, expectedVersion: file.metadataFileVersion)
+            let writeResult = try pipeline.writeMetadata(payload, to: workingURL, expectedVersion: file.metadataFileVersion)
 
             let readBack = try TagLibMetadataManager.readMetadataResult(from: workingURL)
             XCTAssertEqual(readBack.track, 7, fixtureName)
@@ -767,11 +897,18 @@ nonisolated final class TagLibReadWriteIntegrationTests: XCTestCase {
                 "\(fixtureName) should preserve the user-facing disc total even when container text is normalized."
             )
 
-            // Reloading through the app projection keeps the complete pair text
-            // visible even when the container stores the total separately.
+            // Reloading through the app projection preserves requested leading-zero
+            // spelling on text-capable containers and reports normalization on
+            // numeric-only containers such as MP4.
             let reloaded = try await pipeline.loadAudioFile(at: workingURL, id: file.id)
-            XCTAssertEqual(reloaded.trackNumberText, "7/12", fixtureName)
+            let isMP4 = workingURL.pathExtension.lowercased() == "m4a"
+            XCTAssertEqual(reloaded.trackNumberText, isMP4 ? "7/12" : "07/12", fixtureName)
             XCTAssertEqual(reloaded.discNumberText, "2/3", fixtureName)
+            if isMP4 {
+                XCTAssertFalse(writeResult.warnings.isEmpty, fixtureName)
+            } else {
+                XCTAssertTrue(writeResult.warnings.isEmpty, "\(fixtureName) unexpected warnings: \(writeResult.warnings)")
+            }
         }
         XCTAssertEqual(executedFixtureCount, Self.audioFixtureNames.count, "Every pinned writable audio fixture must execute")
     }
@@ -886,8 +1023,8 @@ nonisolated final class TagLibReadWriteIntegrationTests: XCTestCase {
             )
 
             let withArtwork = try await pipeline.loadAudioFile(at: workingURL, id: baseline.id)
-            XCTAssertNotNil(withArtwork.artworkData, fixtureName)
-            XCTAssertEqual(withArtwork.artworkData, artworkData, "Artwork bytes should round-trip for \(fixtureName)")
+            XCTAssertNotNil(withArtwork.artworkSummary, fixtureName)
+            XCTAssertEqual(try TagLibAudioMetadataPipeline.readArtwork(for: withArtwork), artworkData, "Artwork bytes should round-trip for \(fixtureName)")
 
             edit = SingleFileEditModel(from: withArtwork)
             edit.artworkEditAction = .remove
@@ -897,7 +1034,7 @@ nonisolated final class TagLibReadWriteIntegrationTests: XCTestCase {
                 expectedVersion: withArtwork.metadataFileVersion
             )
             let withoutArtwork = try await pipeline.loadAudioFile(at: workingURL, id: baseline.id)
-            XCTAssertNil(withoutArtwork.artworkData, fixtureName)
+            XCTAssertNil(withoutArtwork.artworkSummary, fixtureName)
         }
     }
 

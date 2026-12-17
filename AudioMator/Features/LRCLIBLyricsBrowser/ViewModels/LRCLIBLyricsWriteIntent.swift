@@ -95,20 +95,39 @@ nonisolated struct LRCLIBLyricsAutoWriteEntry: Sendable {
     }
 }
 
+/// One per-file lookup failure captured before bulk auto-apply writes begin.
+nonisolated struct LRCLIBLyricsSearchFailure: Equatable, Sendable {
+    let fileName: String
+    let message: String
+}
+
 /// One captured bulk write queue. The store snapshots the queue rows before the
 /// operation and freezes every decision here; a later search, selection change or
 /// reseed cannot alter these entries.
 nonisolated struct LRCLIBLyricsAutoWriteIntent: Sendable {
     let operation: LRCLIBLyricsOperationToken
     let entries: [LRCLIBLyricsAutoWriteEntry]
+    let searchFailures: [LRCLIBLyricsSearchFailure]
+    let unmatchedFileNames: [String]
 
-    nonisolated init(operation: LRCLIBLyricsOperationToken, entries: [LRCLIBLyricsAutoWriteEntry]) {
+    nonisolated init(
+        operation: LRCLIBLyricsOperationToken,
+        entries: [LRCLIBLyricsAutoWriteEntry],
+        searchFailures: [LRCLIBLyricsSearchFailure] = [],
+        unmatchedFileNames: [String] = []
+    ) {
         self.operation = operation
         self.entries = entries
+        self.searchFailures = searchFailures
+        self.unmatchedFileNames = unmatchedFileNames
     }
 
     nonisolated var readyEntryCount: Int {
         entries.filter { $0.write != nil }.count
+    }
+
+    nonisolated var totalQueuedCount: Int {
+        entries.count + searchFailures.count + unmatchedFileNames.count
     }
 }
 

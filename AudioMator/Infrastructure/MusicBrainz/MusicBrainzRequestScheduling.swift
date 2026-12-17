@@ -122,10 +122,17 @@ actor MusicBrainzResponseCache {
         var lastAccess: UInt64
     }
 
+    private struct InFlightLoad {
+        let id: UUID
+        let task: Task<Void, Never>
+        var waiterIDs: Set<UUID>
+        var waiters: [UUID: CheckedContinuation<Data, Error>]
+    }
+
     private let maximumEntryCount: Int
     private let maximumTotalBytes: Int
     private var entriesByURL: [URL: Entry] = [:]
-    private var inFlightTasksByURL: [URL: Task<Data, Error>] = [:]
+    private var inFlightLoadsByURL: [URL: InFlightLoad] = [:]
     private var totalBytes = 0
     private var accessSequence: UInt64 = 0
 
@@ -142,6 +149,8 @@ actor MusicBrainzResponseCache {
         timeToLive: TimeInterval,
         loader: @escaping @Sendable () async throws -> Data
     ) async throws -> Data {
+        try Task.checkCancellation()
+
         let now = Date()
         removeExpiredEntries(at: now)
         if var entry = entriesByURL[url], entry.expiresAt > now {
@@ -150,27 +159,133 @@ actor MusicBrainzResponseCache {
             return entry.data
         }
 
-        if let inFlightTask = inFlightTasksByURL[url] {
-            return try await inFlightTask.value
+        let waiterID = UUID()
+        let loadID: UUID
+
+        if var existing = inFlightLoadsByURL[url] {
+            existing.waiterIDs.insert(waiterID)
+            inFlightLoadsByURL[url] = existing
+            loadID = existing.id
+        } else {
+            // Coalesce concurrent requests while at least one active waiter
+            // remains; cancel the shared fetch once the last waiter leaves so
+            // abandoned requests do not consume retry or rate-limit budget.
+            let newLoadID = UUID()
+            let expiresAt = Date().addingTimeInterval(max(0, timeToLive))
+            let task = Task {
+                let result: Result<Data, Error>
+                do {
+                    try Task.checkCancellation()
+                    let data = try await loader()
+                    try Task.checkCancellation()
+                    result = .success(data)
+                } catch {
+                    result = .failure(error)
+                }
+                self.finishLoad(
+                    id: newLoadID,
+                    url: url,
+                    expiresAt: expiresAt,
+                    result: result
+                )
+            }
+            inFlightLoadsByURL[url] = InFlightLoad(
+                id: newLoadID,
+                task: task,
+                waiterIDs: [waiterID],
+                waiters: [:]
+            )
+            loadID = newLoadID
         }
 
-        // Admission belongs to the shared load, not to whichever waiter created it: a
-        // cancelled waiter must neither drop a successful response from the cache nor
-        // cause a second rate-limited fetch while the shared load is still running.
-        let expiresAt = Date().addingTimeInterval(max(0, timeToLive))
-        let task = Task {
-            do {
-                let data = try await loader()
-                self.insert(data, for: url, expiresAt: expiresAt)
-                self.inFlightTasksByURL[url] = nil
-                return data
-            } catch {
-                self.inFlightTasksByURL[url] = nil
-                throw error
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                attachWaiter(
+                    continuation,
+                    waiterID: waiterID,
+                    loadID: loadID,
+                    url: url
+                )
+            }
+        } onCancel: {
+            Task {
+                await self.cancelWaiter(
+                    waiterID: waiterID,
+                    loadID: loadID,
+                    url: url
+                )
             }
         }
-        inFlightTasksByURL[url] = task
-        return try await task.value
+    }
+
+    private func attachWaiter(
+        _ continuation: CheckedContinuation<Data, Error>,
+        waiterID: UUID,
+        loadID: UUID,
+        url: URL
+    ) {
+        if Task.isCancelled {
+            continuation.resume(throwing: CancellationError())
+            removeWaiterAndCancelIfLast(waiterID: waiterID, loadID: loadID, url: url)
+            return
+        }
+        guard var load = inFlightLoadsByURL[url], load.id == loadID else {
+            continuation.resume(throwing: CancellationError())
+            return
+        }
+        load.waiters[waiterID] = continuation
+        inFlightLoadsByURL[url] = load
+    }
+
+    private func cancelWaiter(
+        waiterID: UUID,
+        loadID: UUID,
+        url: URL
+    ) {
+        guard var load = inFlightLoadsByURL[url], load.id == loadID else { return }
+        if let continuation = load.waiters.removeValue(forKey: waiterID) {
+            continuation.resume(throwing: CancellationError())
+        }
+        load.waiterIDs.remove(waiterID)
+        if load.waiterIDs.isEmpty {
+            inFlightLoadsByURL.removeValue(forKey: url)
+            load.task.cancel()
+        } else {
+            inFlightLoadsByURL[url] = load
+        }
+    }
+
+    private func removeWaiterAndCancelIfLast(
+        waiterID: UUID,
+        loadID: UUID,
+        url: URL
+    ) {
+        guard var load = inFlightLoadsByURL[url], load.id == loadID else { return }
+        load.waiters.removeValue(forKey: waiterID)
+        load.waiterIDs.remove(waiterID)
+        if load.waiterIDs.isEmpty {
+            inFlightLoadsByURL.removeValue(forKey: url)
+            load.task.cancel()
+        } else {
+            inFlightLoadsByURL[url] = load
+        }
+    }
+
+    private func finishLoad(
+        id loadID: UUID,
+        url: URL,
+        expiresAt: Date,
+        result: Result<Data, Error>
+    ) {
+        guard let load = inFlightLoadsByURL[url], load.id == loadID else { return }
+        inFlightLoadsByURL.removeValue(forKey: url)
+
+        if case .success(let data) = result {
+            insert(data, for: url, expiresAt: expiresAt)
+        }
+        for continuation in load.waiters.values {
+            continuation.resume(with: result)
+        }
     }
 
     func statistics() -> (entryCount: Int, totalBytes: Int) {

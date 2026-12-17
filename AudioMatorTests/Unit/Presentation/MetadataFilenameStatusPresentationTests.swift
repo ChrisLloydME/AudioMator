@@ -46,6 +46,16 @@ nonisolated final class MetadataFilenameStatusPresentationTests: XCTestCase {
     }
 
     @MainActor
+    func testExternalTextLoaderPreservesLiteralReplacementCharacterInValidUTF8() throws {
+        let expected = "Live recording \u{FFFD} bonus track"
+        let utf8NoBOM = Data(expected.utf8)
+        XCTAssertEqual(try MetadataExchangeExternalTextFileLoader.decode(utf8NoBOM), expected)
+
+        let utf8WithBOM = Data([0xEF, 0xBB, 0xBF]) + utf8NoBOM
+        XCTAssertEqual(try MetadataExchangeExternalTextFileLoader.decode(utf8WithBOM), expected)
+    }
+
+    @MainActor
     func testExternalTextLoaderRejectsBinaryControlData() {
         XCTAssertThrowsError(
             try MetadataExchangeExternalTextFileLoader.decode(Data([0x00]))

@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 @testable import AudioMator
 
@@ -44,5 +45,37 @@ nonisolated final class TestHostIsolationTests: XCTestCase {
         )
         XCTAssertNil(fixtureViewModel.ensureMutationDirectoryAccess(for: [fixture.url]))
         XCTAssertNotNil(fixtureViewModel.ensureMutationDirectoryAccess(for: [otherURL]))
+    }
+
+    @MainActor
+    func testAppExposesSingleMainWindowWithoutNewWindowCommand() throws {
+        XCTAssertEqual(AudioMatorApp.mainWindowID, "main-window")
+
+        let appSourceURL = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("AudioMator/App/AudioMatorApp.swift")
+        let source = try String(contentsOf: appSourceURL, encoding: .utf8)
+        XCTAssertFalse(source.contains("WindowGroup"), "AudioMator must declare a single main Window scene")
+        XCTAssertTrue(source.contains("Window(\"AudioMator\", id: Self.mainWindowID)"))
+        XCTAssertTrue(source.contains("CommandGroup(replacing: .newItem)"))
+
+        if let mainMenu = NSApplication.shared.mainMenu {
+            func allItems(in menu: NSMenu) -> [NSMenuItem] {
+                menu.items.flatMap { item in
+                    [item] + (item.submenu.map(allItems(in:)) ?? [])
+                }
+            }
+            let newWindowItems = allItems(in: mainMenu).filter { item in
+                item.action == #selector(NSDocumentController.newDocument(_:))
+                    || (item.keyEquivalent.lowercased() == "n" && item.keyEquivalentModifierMask.contains(.command) && !item.keyEquivalentModifierMask.contains(.shift) && !item.keyEquivalentModifierMask.contains(.option))
+            }
+            XCTAssertTrue(
+                newWindowItems.isEmpty,
+                "Single-window app must not expose a File → New Window / ⌘N command: \(newWindowItems.map(\.title))"
+            )
+        }
     }
 }

@@ -300,6 +300,74 @@ nonisolated final class ExchangeReviewedWriteAcceptanceTests: XCTestCase {
     // MARK: – Copy/Cut
 
     @MainActor
+    func testCopyAndCutReplaceEqualDisplayFLACArrayWithLiteralSingleton() async throws {
+        let literal = "First Artist; Second Artist"
+        for operation in MetadataFieldTransferOperation.allCases {
+            let url = try fixtureCopy("flac")
+            addTeardownBlock { MetadataTestTokens.removeFixtureCopy(at: url) }
+            _ = try TagLibMetadataManager.applyRawMetadataPatch(
+                RawMetadataPatch(valuesToSet: [
+                    "ARTIST": [literal],
+                    "ALBUMARTIST": ["First Artist", "Second Artist"]
+                ]),
+                to: url
+            )
+            let before = try vorbisCommentStrings(in: url)
+            XCTAssertEqual(before.filter { $0.hasPrefix("ALBUMARTIST=") }, [
+                "ALBUMARTIST=First Artist", "ALBUMARTIST=Second Artist"
+            ])
+            let file = try await load(url)
+            let plan = MetadataFieldTransferPlanner.makePlan(
+                source: .artist,
+                destination: .albumArtist,
+                operation: operation,
+                targetFiles: [file],
+                projector: acceptancePipeline
+            )
+            XCTAssertEqual(plan.writeEntries.first?.frozenPayload?.multiValueFields[.albumArtist], [literal])
+            let result = await applyExchange(plan, files: [file])
+            XCTAssertEqual(result?.succeeded, 1)
+            let after = try vorbisCommentStrings(in: url)
+            XCTAssertEqual(after.filter { $0.hasPrefix("ALBUMARTIST=") }, ["ALBUMARTIST=\(literal)"])
+            XCTAssertEqual(after.filter { $0.hasPrefix("ARTIST=") }, operation == .cut ? [] : ["ARTIST=\(literal)"])
+        }
+    }
+
+    private func vorbisCommentStrings(in url: URL) throws -> [String] {
+        let bytes = [UInt8](try Data(contentsOf: url))
+        let invalidFLAC = CocoaError(.fileReadCorruptFile)
+        guard bytes.starts(with: "fLaC".utf8) else { throw invalidFLAC }
+        var offset = 4
+        while offset + 4 <= bytes.count {
+            let header = bytes[offset]
+            let length = Int(bytes[offset + 1]) << 16 | Int(bytes[offset + 2]) << 8 | Int(bytes[offset + 3])
+            offset += 4
+            let end = offset + length
+            guard end <= bytes.count else { throw invalidFLAC }
+            if header & 0x7F == 4 {
+                func readLength() throws -> Int {
+                    guard offset + 4 <= end else { throw invalidFLAC }
+                    let value = (0..<4).reduce(0) { $0 | Int(bytes[offset + $1]) << (8 * $1) }
+                    offset += 4
+                    return value
+                }
+                let vendorLength = try readLength()
+                offset += vendorLength
+                let count = try readLength()
+                return try (0..<count).map { _ in
+                    let length = try readLength()
+                    guard offset + length <= end else { throw invalidFLAC }
+                    defer { offset += length }
+                    return String(decoding: bytes[offset..<(offset + length)], as: UTF8.self)
+                }
+            }
+            guard header & 0x80 == 0 else { break }
+            offset = end
+        }
+        throw invalidFLAC
+    }
+
+    @MainActor
     func testCopyCutNumericZeroAndIndependentComponentsOnDisk() async throws {
         let zeroURL = try fixtureCopy("flac")
         addTeardownBlock { MetadataTestTokens.removeFixtureCopy(at: zeroURL) }

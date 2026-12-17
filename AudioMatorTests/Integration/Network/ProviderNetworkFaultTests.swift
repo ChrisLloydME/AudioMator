@@ -1,5 +1,6 @@
 import Foundation
 import ImageIO
+import os
 import XCTest
 @testable import AudioMator
 
@@ -43,6 +44,76 @@ nonisolated final class ProviderNetworkFaultTests: XCTestCase {
     }
 
     @MainActor
+    func testMusicBrainzFileSearchSendsRecordingIDClauseInOutboundURL() async throws {
+        let recordingUUID = "22222222-2222-4222-8222-222222222222"
+        let escapedUUID = "22222222\\-2222\\-4222\\-8222\\-222222222222"
+        var capturedURLs: [URL] = []
+        let payload = """
+        {
+          "count": 1,
+          "recordings": [
+            {
+              "id": "\(recordingUUID)",
+              "title": "Matched By Recording ID",
+              "artist-credit": [{"name": "Artist"}]
+            }
+          ]
+        }
+        """
+
+        ProviderFaultURLProtocol.requestHandler = { request in
+            if let url = request.url {
+                capturedURLs.append(url)
+            }
+            let queryValue = request.url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "query" })?.value } ?? ""
+            let body = queryValue.contains("rid:\"\(escapedUUID)\"") ? Data(payload.utf8) : Data(#"{"count":0,"recordings":[]}"#.utf8)
+            let response = HTTPURLResponse(
+                url: request.url!,
+                statusCode: 200,
+                httpVersion: nil,
+                headerFields: ["Content-Type": "application/json"]
+            )!
+            return (response, body)
+        }
+
+        let client = MusicBrainzClient(
+            session: makeSession(),
+            rateLimiter: MusicBrainzRateLimiter(minimumIntervalNanoseconds: 0),
+            retryPolicy: .disabled
+        )
+        let query = MusicBrainzSearchQuery(
+            mode: .file,
+            musicBrainzTrackID: recordingUUID,
+            fileInputs: [
+                MusicBrainzFileSearchInput(
+                    id: "file-1",
+                    displayTitle: "Unknown",
+                    title: "",
+                    artist: "",
+                    albumArtist: "",
+                    album: "",
+                    trackNumber: "",
+                    musicBrainzTrackID: recordingUUID
+                )
+            ]
+        )
+
+        let results = try await client.search(matching: query, limit: 5)
+        guard case .recordings(let recordings) = results else {
+            return XCTFail("Expected recording results, got \(results)")
+        }
+        XCTAssertEqual(recordings.map(\.id), [recordingUUID])
+        let requestQuery = try XCTUnwrap(
+            capturedURLs.first.flatMap {
+                URLComponents(url: $0, resolvingAgainstBaseURL: false)?
+                    .queryItems?.first(where: { $0.name == "query" })?.value
+            }
+        )
+        XCTAssertTrue(requestQuery.contains("rid:\"\(escapedUUID)\""), "Expected rid clause, got \(requestQuery)")
+        XCTAssertFalse(requestQuery.contains("tid:"), "Unexpected tid clause in \(requestQuery)")
+    }
+
+    @MainActor
     func testITunesMapsHTTPAndInvalidPayloadFailures() async throws {
         ProviderFaultURLProtocol.requestHandler = response(statusCode: 429, data: Data())
         let client = iTunesClient(session: makeSession())
@@ -68,6 +139,69 @@ nonisolated final class ProviderNetworkFaultTests: XCTestCase {
         } catch let error as iTunesClientError {
             guard case .invalidResponseBody = error else {
                 return XCTFail("Unexpected error: \(error)")
+            }
+        }
+    }
+
+    @MainActor
+    func testITunesSongShareLinkLooksUpTrackAndValidatesWrapperType() async throws {
+        var capturedURLs: [URL] = []
+        let trackPayload = """
+        {
+          "resultCount": 1,
+          "results": [
+            {
+              "wrapperType": "track",
+              "kind": "song",
+              "trackId": 1544494392,
+              "collectionId": 1544491232,
+              "trackName": "Song Share Track",
+              "artistName": "Artist",
+              "collectionName": "Album"
+            }
+          ]
+        }
+        """
+        ProviderFaultURLProtocol.requestHandler = { request in
+            if let url = request.url {
+                capturedURLs.append(url)
+            }
+            let response = HTTPURLResponse(
+                url: request.url!,
+                statusCode: 200,
+                httpVersion: nil,
+                headerFields: ["Content-Type": "application/json"]
+            )!
+            return (response, Data(trackPayload.utf8))
+        }
+
+        let client = iTunesClient(session: makeSession())
+        let songLinkQuery = iTunesSearchQuery(
+            mode: .link,
+            link: "https://music.apple.com/us/song/1544494392",
+            country: "us"
+        )
+        let songResults = try await client.search(matching: songLinkQuery, limit: 5)
+        guard case .tracks(let tracks) = songResults else {
+            return XCTFail("Expected .tracks for /song/ share link, got \(songResults)")
+        }
+        XCTAssertEqual(tracks.map(\.trackID), [1_544_494_392])
+        let requestURL = try XCTUnwrap(capturedURLs.first)
+        let components = try XCTUnwrap(URLComponents(url: requestURL, resolvingAgainstBaseURL: false))
+        XCTAssertEqual(components.path, "/lookup")
+        let items = Dictionary(uniqueKeysWithValues: (components.queryItems ?? []).compactMap { item in
+            item.value.map { (item.name, $0) }
+        })
+        XCTAssertEqual(items["id"], "1544494392")
+        XCTAssertNil(items["entity"], "Track lookup must not pass album entity=song")
+
+        // A track-only response must be rejected by albumDetail because wrapperType is "track", not "collection".
+        do {
+            _ = try await client.albumDetail(collectionID: 1_544_491_232, country: "us", language: nil)
+            XCTFail("Expected albumDetail to reject a track-only payload without a collection wrapperType")
+        } catch let error as iTunesClientError {
+            guard case .invalidResponseBody = error else {
+                return XCTFail("Expected invalidResponseBody, got \(error)")
             }
         }
     }
@@ -315,6 +449,325 @@ nonisolated final class ProviderNetworkFaultTests: XCTestCase {
         guard case .tracks(let tracks) = results else { return XCTFail("Expected text-search track results") }
         XCTAssertEqual(tracks.map(\.trackID), [123])
         XCTAssertEqual(requests.requestCount, 2)
+    }
+
+    @MainActor
+    func testITunesFileSearchSpendsSharedBudgetOnHintsBeforeDiscovery() async throws {
+        let files = ["first", "second"].map { id in
+            iTunesFileSearchInput(id: id, displayTitle: id, title: id, artist: "Artist",
+                albumArtist: "Artist", album: "Album", trackNumber: "", discNumber: "", trackTotal: 2,
+                durationMilliseconds: nil, releaseDate: "", barcode: "012345678905",
+                itunesAlbumID: "123", itunesArtistID: "", itunesCatalogID: "")
+        }
+        for (requestLimit, delay) in [(1, false), (2, false), (12, true)] {
+            let recorder = ProviderRequestRecorder()
+            ProviderFaultURLProtocol.requestHandler = { request in
+                recorder.record(request)
+                if delay { Thread.sleep(forTimeInterval: 0.7) }
+                let response = try XCTUnwrap(HTTPURLResponse(
+                    url: try XCTUnwrap(request.url), statusCode: 404, httpVersion: nil, headerFields: nil
+                ))
+                return (response, Data())
+            }
+            let budget = iTunesMultiFileSearchBudget(
+                maxTotalRequests: requestLimit, maxEagerDetailLookups: 6,
+                maxRepresentativeTrackQueries: 3, maxFallbackRepresentativeTrackQueries: 5,
+                softTimeout: delay ? .milliseconds(140) : .seconds(3)
+            )
+            let client = iTunesClient(session: makeSession(), multiFileSearchBudget: budget)
+            let started = ContinuousClock.now
+            let result = try await client.search(
+                matching: iTunesSearchQuery(mode: .file, country: "us", fileInputs: files)
+            )
+            guard case .albums(let albums) = result else { return XCTFail("Expected album results") }
+            XCTAssertTrue(albums.isEmpty)
+            XCTAssertEqual(recorder.paths, Array(repeating: "/lookup", count: delay ? 1 : requestLimit))
+            if delay { XCTAssertLessThan(ContinuousClock.now - started, .milliseconds(600)) }
+        }
+    }
+
+    @MainActor
+    func testITunesSessionResetRejectsOldInFlightClientCacheWrite() async throws {
+        let recorder = ProviderRequestRecorder()
+        let gate = ProviderResponseGate()
+        defer { gate.release() }
+        ProviderFaultURLProtocol.requestHandler = { request in
+            recorder.record(request)
+            let old = recorder.requestCount == 1
+            if old { gate.blockUntilReleased() }
+            let response = try XCTUnwrap(HTTPURLResponse(
+                url: try XCTUnwrap(request.url), statusCode: 200, httpVersion: nil, headerFields: nil
+            ))
+            let body = ["results": [["wrapperType": "collection", "collectionId": 123,
+                                     "collectionName": old ? "Retired" : "Current"]]]
+            return (response, try JSONSerialization.data(withJSONObject: body))
+        }
+        let client = iTunesClient(session: makeSession())
+        let old = Task { try await client.albumDetail(collectionID: 123, country: "us", language: nil) }
+        defer { old.cancel() }
+        let deadline = ContinuousClock.now + .seconds(2)
+        while !gate.didStart, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        XCTAssertTrue(gate.didStart)
+
+        client.clearSessionDetailCache()
+        gate.release()
+        let oldDetail = try await old.value
+        XCTAssertEqual(oldDetail.album.collectionName, "Retired")
+        let current = try await client.albumDetail(collectionID: 123, country: "us", language: nil)
+        XCTAssertEqual(current.album.collectionName, "Current")
+        XCTAssertEqual(recorder.requestCount, 2)
+    }
+
+    @MainActor
+    func testITunesMultiFileSearchPrioritizesCandidatesBoundsBudgetAndPreservesAllResults() async throws {
+        let requests = ProviderRequestRecorder()
+        // 15 discovered albums: IDs 101..106 match album/artist evidence closely (2 tracks),
+        // while IDs 201..209 are unrelated 40-track compilations that must not starve the real matches
+        // and must still remain visible in the returned list.
+        let searchAlbumsPayload: [[String: Any]] = (201...209).map { id in
+            [
+                "wrapperType": "collection",
+                "collectionId": id,
+                "collectionName": "Unrelated Mega Compilation \(id)",
+                "artistName": "Various Artists",
+                "trackCount": 40
+            ]
+        } + (101...106).map { id in
+            [
+                "wrapperType": "collection",
+                "collectionId": id,
+                "collectionName": id == 101 ? "Midnight Echoes" : "Midnight Echoes (Edition \(id))",
+                "artistName": "Aurora Lane",
+                "trackCount": 2
+            ]
+        }
+
+        ProviderFaultURLProtocol.requestHandler = { request in
+            requests.record(request)
+            let url = try XCTUnwrap(request.url)
+            let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+            let response = try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil))
+            if url.path == "/search" {
+                let entity = items.first { $0.name == "entity" }?.value
+                if entity == "album" {
+                    let data = try JSONSerialization.data(withJSONObject: ["resultCount": searchAlbumsPayload.count, "results": searchAlbumsPayload])
+                    return (response, data)
+                }
+                let data = try JSONSerialization.data(withJSONObject: ["resultCount": 0, "results": []])
+                return (response, data)
+            }
+            let id = Int(items.first { $0.name == "id" }?.value ?? "") ?? 0
+            let detailResults: [[String: Any]] = [
+                [
+                    "wrapperType": "collection",
+                    "collectionId": id,
+                    "collectionName": id == 101 ? "Midnight Echoes" : "Midnight Echoes (Edition \(id))",
+                    "artistName": "Aurora Lane",
+                    "trackCount": 2
+                ],
+                [
+                    "wrapperType": "track",
+                    "kind": "song",
+                    "trackId": id * 10 + 1,
+                    "collectionId": id,
+                    "trackName": "Opening Signal",
+                    "artistName": "Aurora Lane",
+                    "collectionName": id == 101 ? "Midnight Echoes" : "Midnight Echoes (Edition \(id))",
+                    "trackNumber": 1,
+                    "discNumber": 1,
+                    "trackCount": 2
+                ],
+                [
+                    "wrapperType": "track",
+                    "kind": "song",
+                    "trackId": id * 10 + 2,
+                    "collectionId": id,
+                    "trackName": "Closing Horizon",
+                    "artistName": "Aurora Lane",
+                    "collectionName": id == 101 ? "Midnight Echoes" : "Midnight Echoes (Edition \(id))",
+                    "trackNumber": 2,
+                    "discNumber": 1,
+                    "trackCount": 2
+                ]
+            ]
+            return (response, try JSONSerialization.data(withJSONObject: ["resultCount": detailResults.count, "results": detailResults]))
+        }
+
+        let files = [
+            iTunesFileSearchInput(id: "f1", displayTitle: "Opening Signal", title: "Opening Signal", artist: "Aurora Lane",
+                albumArtist: "Aurora Lane", album: "Midnight Echoes", trackNumber: "1", discNumber: "1", trackTotal: 2,
+                durationMilliseconds: nil, releaseDate: "", barcode: "", itunesAlbumID: "", itunesArtistID: "", itunesCatalogID: ""),
+            iTunesFileSearchInput(id: "f2", displayTitle: "Closing Horizon", title: "Closing Horizon", artist: "Aurora Lane",
+                albumArtist: "Aurora Lane", album: "Midnight Echoes", trackNumber: "2", discNumber: "1", trackTotal: 2,
+                durationMilliseconds: nil, releaseDate: "", barcode: "", itunesAlbumID: "", itunesArtistID: "", itunesCatalogID: "")
+        ]
+        let client = iTunesClient(session: makeSession())
+        let results = try await client.search(
+            matching: iTunesSearchQuery(mode: .file, country: "us", fileInputs: files),
+            limit: 25
+        )
+        guard case .albums(let albums) = results else { return XCTFail("Expected album results") }
+
+        // All 15 discovered candidates must remain visible (no destructive truncation).
+        XCTAssertEqual(albums.count, 15)
+        XCTAssertEqual(Set(albums.map(\.collectionID)), Set((101...106)).union(201...209))
+        // Total requests must stay within the 12-request budget.
+        XCTAssertLessThanOrEqual(requests.requestCount, iTunesMultiFileSearchBudget.default.maxTotalRequests)
+        // Eager detail lookups should prioritize the 6 evidence-matched albums, not the 40-track compilations.
+        let enrichedIDs = Set(albums.filter { $0.selectionMatchPreview != nil }.map(\.collectionID))
+        XCTAssertEqual(enrichedIDs, Set(101...106))
+        XCTAssertEqual(albums.first?.collectionID, 101)
+    }
+
+    @MainActor
+    func testITunesSessionDetailCacheReusesPrefetchedDetailsAndLazilyFetchesRemainingCandidates() async throws {
+        let requests = ProviderRequestRecorder()
+        let searchAlbumsPayload: [[String: Any]] = (1...8).map { id in
+            [
+                "wrapperType": "collection",
+                "collectionId": id,
+                "collectionName": id <= 2 ? "Target Album \(id)" : "Other Candidate \(id)",
+                "artistName": "Artist",
+                "trackCount": 2
+            ]
+        }
+
+        ProviderFaultURLProtocol.requestHandler = { request in
+            requests.record(request)
+            let url = try XCTUnwrap(request.url)
+            let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+            let response = try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil))
+            if url.path == "/search" {
+                let entity = items.first { $0.name == "entity" }?.value
+                let results = entity == "album" ? searchAlbumsPayload : []
+                return (response, try JSONSerialization.data(withJSONObject: ["resultCount": results.count, "results": results]))
+            }
+            let id = Int(items.first { $0.name == "id" }?.value ?? "") ?? 0
+            let detailResults: [[String: Any]] = [
+                ["wrapperType": "collection", "collectionId": id, "collectionName": "Album \(id)", "artistName": "Artist", "trackCount": 2],
+                ["wrapperType": "track", "kind": "song", "trackId": id * 10 + 1, "collectionId": id, "trackName": "Track 1", "artistName": "Artist", "collectionName": "Album \(id)", "trackNumber": 1, "discNumber": 1, "trackCount": 2]
+            ]
+            return (response, try JSONSerialization.data(withJSONObject: ["resultCount": detailResults.count, "results": detailResults]))
+        }
+
+        let budget = iTunesMultiFileSearchBudget(
+            maxTotalRequests: 6,
+            maxEagerDetailLookups: 2,
+            maxRepresentativeTrackQueries: 1,
+            maxFallbackRepresentativeTrackQueries: 1,
+            softTimeout: .seconds(5)
+        )
+        let client = iTunesClient(session: makeSession(), multiFileSearchBudget: budget)
+        let store = iTunesBrowserStore(client: client, operationTimeout: .seconds(5))
+        let files = [
+            AudioFileTestFactory.make(title: "Track 1", artist: "Artist", album: "Target Album 1", track: 1, trackTotal: 2),
+            AudioFileTestFactory.make(title: "Track 2", artist: "Artist", album: "Target Album 1", track: 2, trackTotal: 2)
+        ]
+        store.seed(from: files)
+        store.search()
+
+        let deadline = ContinuousClock.now.advanced(by: .seconds(3))
+        while store.publication == nil && ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        let publication = try XCTUnwrap(store.publication)
+        guard case .albums(let albums) = publication.results else { return XCTFail("Expected album results") }
+        XCTAssertEqual(albums.count, 8)
+        let context = try XCTUnwrap(store.submittedContext)
+        let requestsAfterSearch = requests.requestCount
+
+        // Clicking an eagerly prefetched album must reuse the session detail cache (0 extra network calls).
+        let prefetchedAlbum = try XCTUnwrap(albums.first { $0.selectionMatchPreview != nil })
+        _ = try await store.albumDetail(for: prefetchedAlbum, context: context)
+        XCTAssertEqual(requests.requestCount, requestsAfterSearch)
+
+        // Clicking an un-prefetched candidate lazily fetches detail once, then reuses cache.
+        let lazyAlbum = try XCTUnwrap(albums.first { $0.selectionMatchPreview == nil })
+        let lazyDetail = try await store.albumDetail(for: lazyAlbum, context: context)
+        XCTAssertEqual(lazyDetail.album.collectionID, lazyAlbum.collectionID)
+        XCTAssertNotNil(lazyDetail.selectionMatchPreview)
+        XCTAssertEqual(requests.requestCount, requestsAfterSearch + 1)
+
+        _ = try await store.albumDetail(for: lazyAlbum, context: context)
+        XCTAssertEqual(requests.requestCount, requestsAfterSearch + 1)
+
+        // Replacing the session clears both store and client caches.
+        store.beginReplacementSession()
+        _ = try await client.albumDetail(collectionID: prefetchedAlbum.collectionID, country: "us", language: nil)
+        XCTAssertEqual(requests.requestCount, requestsAfterSearch + 2)
+    }
+
+    @MainActor
+    func testITunesSoftTimeoutReturnsPartialEnrichedResultsInsteadOfFailing() async throws {
+        let lookupCounter = OSAllocatedUnfairLock(initialState: 0)
+        let searchAlbumsPayload: [[String: Any]] = (1...6).map { id in
+            [
+                "wrapperType": "collection",
+                "collectionId": id,
+                "collectionName": "Album \(id)",
+                "artistName": "Artist",
+                "trackCount": 2
+            ]
+        }
+
+        ProviderFaultURLProtocol.requestHandler = { request in
+            let url = try XCTUnwrap(request.url)
+            let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+            let response = try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil))
+            if url.path == "/search" {
+                let entity = items.first { $0.name == "entity" }?.value
+                let results = entity == "album" ? searchAlbumsPayload : []
+                return (response, try JSONSerialization.data(withJSONObject: ["resultCount": results.count, "results": results]))
+            }
+            let lookupIndex = lookupCounter.withLock { count -> Int in
+                count += 1
+                return count
+            }
+            if lookupIndex >= 2 {
+                // Exceed the 200ms soft timeout while staying well below the 5s hard timeout.
+                Thread.sleep(forTimeInterval: 0.6)
+            }
+            let id = Int(items.first { $0.name == "id" }?.value ?? "") ?? 0
+            let detailResults: [[String: Any]] = [
+                ["wrapperType": "collection", "collectionId": id, "collectionName": "Album \(id)", "artistName": "Artist", "trackCount": 2],
+                ["wrapperType": "track", "kind": "song", "trackId": id * 10 + 1, "collectionId": id, "trackName": "Track 1", "artistName": "Artist", "collectionName": "Album \(id)", "trackNumber": 1, "discNumber": 1, "trackCount": 2]
+            ]
+            return (response, try JSONSerialization.data(withJSONObject: ["resultCount": detailResults.count, "results": detailResults]))
+        }
+
+        let budget = iTunesMultiFileSearchBudget(
+            maxTotalRequests: 12,
+            maxEagerDetailLookups: 6,
+            maxRepresentativeTrackQueries: 0,
+            maxFallbackRepresentativeTrackQueries: 0,
+            softTimeout: .milliseconds(200)
+        )
+        let client = iTunesClient(session: makeSession(), multiFileSearchBudget: budget)
+        let store = iTunesBrowserStore(client: client, operationTimeout: .seconds(5))
+        let files = [
+            AudioFileTestFactory.make(title: "Track 1", artist: "Artist", album: "Album 1", track: 1, trackTotal: 2),
+            AudioFileTestFactory.make(title: "Track 2", artist: "Artist", album: "Album 1", track: 2, trackTotal: 2)
+        ]
+        store.seed(from: files)
+        let startedAt = ContinuousClock.now
+        store.search()
+
+        let deadline = ContinuousClock.now.advanced(by: .seconds(3))
+        while store.isSearching && ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        let elapsed = ContinuousClock.now - startedAt
+        XCTAssertFalse(store.isSearching)
+        XCTAssertNil(store.errorMessage)
+        XCTAssertLessThan(elapsed, .seconds(2), "Soft timeout should return partial results well before the hard timeout")
+
+        let publication = try XCTUnwrap(store.publication)
+        guard case .albums(let albums) = publication.results else { return XCTFail("Expected partial album results") }
+        XCTAssertEqual(albums.count, 6)
+        XCTAssertGreaterThanOrEqual(albums.filter { $0.selectionMatchPreview != nil }.count, 1)
+        XCTAssertLessThan(albums.filter { $0.selectionMatchPreview != nil }.count, 6)
     }
 
     @MainActor

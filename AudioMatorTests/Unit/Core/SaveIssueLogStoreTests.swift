@@ -168,6 +168,40 @@ nonisolated final class SaveIssueLogStoreTests: XCTestCase {
         XCTAssertEqual(store.entries.count, 1)
     }
 
+    @MainActor
+    func testClearPreservesEntriesAndReportsErrorWhenDiskUpdateFails() throws {
+        let url = temporaryLogURL()
+        let directory = url.deletingLastPathComponent()
+        addTeardownBlock {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: directory.path)
+            try? FileManager.default.removeItem(at: directory)
+        }
+
+        let store = SaveIssueLogStore(fileURL: url, limit: 10)
+        store.recordSingleIssue(
+            title: "Changes Couldn’t Be Saved",
+            subtitle: "locked.flac\nDenied.",
+            fileName: "locked.flac",
+            messages: ["Denied."],
+            severity: .failure
+        )
+        XCTAssertEqual(store.entries.count, 1)
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: directory.path)
+        let failedClear = store.clear()
+        XCTAssertFalse(failedClear)
+        XCTAssertEqual(store.entries.count, 1, "Failed clear must retain in-memory entries")
+        XCTAssertNotNil(store.lastClearErrorMessage)
+        XCTAssertEqual(SaveIssueLogStore(fileURL: url, limit: 10).entries.count, 1)
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: directory.path)
+        let succeededClear = store.clear()
+        XCTAssertTrue(succeededClear)
+        XCTAssertTrue(store.entries.isEmpty)
+        XCTAssertNil(store.lastClearErrorMessage)
+        XCTAssertTrue(SaveIssueLogStore(fileURL: url, limit: 10).entries.isEmpty)
+    }
+
     private func temporaryLogURL() -> URL {
         FileManager.default.temporaryDirectory
             .appendingPathComponent("AudioMatorTests-\(UUID().uuidString)", isDirectory: true)

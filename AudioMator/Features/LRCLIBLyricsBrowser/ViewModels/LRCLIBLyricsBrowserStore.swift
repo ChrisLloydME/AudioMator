@@ -417,6 +417,8 @@ final class LRCLIBLyricsBrowserStore: ObservableObject {
         writer: any LRCLIBLyricsWriting
     ) async {
         var entries: [LRCLIBLyricsAutoWriteEntry] = []
+        var searchFailures: [LRCLIBLyricsSearchFailure] = []
+        var unmatchedFileNames: [String] = []
         let totalCount = queue.count
         let client = self.client
         let providerCallTimeout = self.providerCallTimeout
@@ -436,11 +438,15 @@ final class LRCLIBLyricsBrowserStore: ObservableObject {
 
             let query = row.input.query
             guard !query.isEmpty else {
+                let message = LRCLIBClientError.emptyQuery.localizedDescription
                 updateState(for: token, fileID: row.id) { state in
-                    state.searchState = .failed(LRCLIBClientError.emptyQuery.localizedDescription)
+                    state.searchState = .failed(message)
                     state.rankedCandidates = []
                     state.selectedCandidateID = nil
                 }
+                searchFailures.append(
+                    LRCLIBLyricsSearchFailure(fileName: row.input.fileName, message: message)
+                )
                 continue
             }
 
@@ -482,6 +488,8 @@ final class LRCLIBLyricsBrowserStore: ObservableObject {
                             operation: token
                         )
                     )
+                } else {
+                    unmatchedFileNames.append(row.input.fileName)
                 }
             } catch is CancellationError {
                 finishOperation(token)
@@ -491,13 +499,15 @@ final class LRCLIBLyricsBrowserStore: ObservableObject {
                     finishOperation(token)
                     return
                 }
+                let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
                 updateState(for: token, fileID: row.id) { state in
-                    state.searchState = .failed(
-                        (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
-                    )
+                    state.searchState = .failed(message)
                     state.rankedCandidates = []
                     state.selectedCandidateID = nil
                 }
+                searchFailures.append(
+                    LRCLIBLyricsSearchFailure(fileName: row.input.fileName, message: message)
+                )
             }
         }
 
@@ -515,7 +525,12 @@ final class LRCLIBLyricsBrowserStore: ObservableObject {
             fileName: ""
         )
 
-        let intent = LRCLIBLyricsAutoWriteIntent(operation: token, entries: entries)
+        let intent = LRCLIBLyricsAutoWriteIntent(
+            operation: token,
+            entries: entries,
+            searchFailures: searchFailures,
+            unmatchedFileNames: unmatchedFileNames
+        )
         let outcome = await writer.applyLRCLIBLyricsAutoMatches(intent)
         if isCurrent(token) {
             markApplied(outcome.appliedEntries, for: token)

@@ -90,7 +90,7 @@ enum MetadataExchangeExternalTextFileLoader {
         from url: URL,
         maximumByteCount: Int = maximumByteCount
     ) async throws -> String {
-        try await Task.detached(priority: .userInitiated) {
+        let loadTask = Task.detached(priority: .userInitiated) {
             guard maximumByteCount >= 0 else {
                 throw LoadingError.tooLarge(maximumByteCount: 0)
             }
@@ -132,7 +132,12 @@ enum MetadataExchangeExternalTextFileLoader {
 
             try Task.checkCancellation()
             return try decode(data)
-        }.value
+        }
+        return try await withTaskCancellationHandler {
+            try await loadTask.value
+        } onCancel: {
+            loadTask.cancel()
+        }
     }
 
     nonisolated static func decode(_ data: Data) throws -> String {
@@ -198,7 +203,7 @@ enum MetadataExchangeExternalTextFileLoader {
         guard let text = String(data: Data(data), encoding: encoding) else { return nil }
 
         for scalar in text.unicodeScalars {
-            if scalar.value == 0xFFFD || scalar.value == 0x7F {
+            if scalar.value == 0x7F {
                 return nil
             }
 
@@ -357,6 +362,7 @@ struct MetadataFilenameWindowView: View {
         guard
             let selectedConverterMode,
             store.isTargetResolutionComplete,
+            !store.isLoadingExternalFile(for: selectedConverterMode),
             !isApplying,
             viewModel.metadataSaveProgress == nil,
             !viewModel.hasUnsavedInspectorChanges
@@ -446,21 +452,32 @@ struct MetadataFilenameWindowView: View {
             store.setFieldTransferOptions(
                 source: fieldTransferStore.source,
                 destination: fieldTransferStore.destination,
-                operation: fieldTransferStore.operation
+                operation: fieldTransferStore.operation,
+                allowLossyMultiValueCut: fieldTransferStore.allowLossyMultiValueCut
             )
         }
         .onChange(of: fieldTransferStore.destination) { _, _ in
             store.setFieldTransferOptions(
                 source: fieldTransferStore.source,
                 destination: fieldTransferStore.destination,
-                operation: fieldTransferStore.operation
+                operation: fieldTransferStore.operation,
+                allowLossyMultiValueCut: fieldTransferStore.allowLossyMultiValueCut
             )
         }
         .onChange(of: fieldTransferStore.operation) { _, _ in
             store.setFieldTransferOptions(
                 source: fieldTransferStore.source,
                 destination: fieldTransferStore.destination,
-                operation: fieldTransferStore.operation
+                operation: fieldTransferStore.operation,
+                allowLossyMultiValueCut: fieldTransferStore.allowLossyMultiValueCut
+            )
+        }
+        .onChange(of: fieldTransferStore.allowLossyMultiValueCut) { _, _ in
+            store.setFieldTransferOptions(
+                source: fieldTransferStore.source,
+                destination: fieldTransferStore.destination,
+                operation: fieldTransferStore.operation,
+                allowLossyMultiValueCut: fieldTransferStore.allowLossyMultiValueCut
             )
         }
         .task {

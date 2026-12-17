@@ -51,7 +51,7 @@ AudioMator:
 - has no telemetry, analytics, or crash reporting,
 - does not store credentials or API tokens,
 - serializes file mutations and uses the dependency's expected-version commit guard,
-- does not automatically check for or install updates (packaged releases use Sparkle to check, verify, download, and install signed updates only after explicit user action and confirmation).
+- disables automatic update checks and downloads by default: in packaged releases, Sparkle checks, verifies, downloads, and installs Ed25519-signed updates only on explicit user action and confirmation unless the user opts in under **Settings → General → Updates** (**Automatically Check for Updates** enables periodic background checks on Sparkle's schedule; **Automatically Download Updates** downloads signed updates in the background and installs them when AudioMator quits; end-to-end on-device update installation remains a separate verification gap).
 
 Known limitations and unverified areas are documented in [Security and Data Integrity](Docs/Security/SECURITY_AND_DATA_INTEGRITY.md). Do not assume a protection that is listed as recommended or unverified.
 

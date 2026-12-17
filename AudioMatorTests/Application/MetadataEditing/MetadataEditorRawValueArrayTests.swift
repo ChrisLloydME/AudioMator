@@ -460,6 +460,60 @@ nonisolated final class MetadataEditorRawValueArrayTests: XCTestCase {
     }
 
     @MainActor
+    func testVerifiedUnsupportedFormatReachesFormatPreflightAndRejectsWithoutWriting() async throws {
+        let flacURL = try MetadataTestTokens.makeFixtureCopy(fileExtension: "flac")
+        addTeardownBlock { MetadataTestTokens.removeFixtureCopy(at: flacURL) }
+
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AudioMator-AM067-Unsupported-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("note.xyz")
+        try Data(repeating: 0x41, count: 32).write(to: url)
+        let beforeBytes = try Data(contentsOf: url)
+
+        let templateSnapshot = try TagLibMetadataManager.readSnapshot(from: flacURL)
+        let templateVersion = try XCTUnwrap(templateSnapshot.fileVersion)
+        let fingerprint = try AudioFileFingerprint.capture(at: url)
+        let baseline = MetadataConflictBaseline(templateSnapshot)
+        let file = AudioFileTestFactory.makeObserved(
+            url: url,
+            fileFingerprint: fingerprint,
+            metadataFileVersion: templateVersion,
+            metadataConflictBaseline: baseline
+        )
+
+        let pipeline = ArrayMetadataEditorPipeline(
+            valuesByURL: [url: baseline.editorValues],
+            snapshotsByURL: [url: templateSnapshot]
+        )
+        let store = MetadataEditorStore(metadataPipeline: pipeline)
+        store.present(targetFiles: [file])
+        try await waitUntilLoaded(store)
+        XCTAssertNil(store.loadErrorMessage)
+
+        store.upsertField(key: "CUSTOM", values: ["B", "B", ""])
+        let request = try XCTUnwrap(store.startApply())
+
+        let viewModel = AudioViewModelTestFactory.make(metadataPipeline: pipeline, writableFixtures: [file])
+        viewModel.mergeQuickImportFiles([file])
+        let outcome = await viewModel.applyRawMetadataApplyRequest(request)
+
+        XCTAssertFalse(outcome.didApplyAllChanges)
+        XCTAssertEqual(outcome.failedTargetIDs, [file.id])
+        XCTAssertEqual(pipeline.rawMapWriteCount, 0, "Format preflight must block unsupported extensions before invoking a writer")
+        XCTAssertEqual(try Data(contentsOf: url), beforeBytes, "Rejected unsupported format write must leave bytes unchanged")
+        XCTAssertEqual(store.completeApply(outcome), .remainReady)
+        XCTAssertEqual(store.draftPropertyMaps[file.id]?["CUSTOM"], ["B", "B", ""])
+
+        let issueMessages = viewModel.saveIssueLogStore.entries.first?.issues.first?.messages ?? []
+        XCTAssertTrue(
+            issueMessages.contains { $0.contains("doesn't support saving metadata to this file format") },
+            "Expected format-preflight rejection message, got \(issueMessages)"
+        )
+    }
+
+    @MainActor
     func testArrayRequestWithoutCapturedChangesFallsBackToReviewedBaseline() async throws {
         let file = AudioFileTestFactory.make(
             id: UUID(), url: URL(fileURLWithPath: "/tmp/raw-baseline-fallback.mp3"),
@@ -509,10 +563,15 @@ nonisolated final class MetadataEditorRawValueArrayTests: XCTestCase {
 private nonisolated final class ArrayMetadataEditorPipeline: AudioMetadataPipeline, @unchecked Sendable {
     private let lock = NSLock()
     private let valuesByURL: [URL: RawMetadataValueMap]
+    private let snapshotsByURL: [URL: MetadataSnapshot]
     private var writeCount = 0
 
-    init(valuesByURL: [URL: RawMetadataValueMap]) {
+    init(
+        valuesByURL: [URL: RawMetadataValueMap],
+        snapshotsByURL: [URL: MetadataSnapshot] = [:]
+    ) {
         self.valuesByURL = valuesByURL
+        self.snapshotsByURL = snapshotsByURL
     }
 
     var rawMapWriteCount: Int {
@@ -529,6 +588,20 @@ private nonisolated final class ArrayMetadataEditorPipeline: AudioMetadataPipeli
 
     nonisolated func rawMetadataValueMap(for url: URL) throws -> RawMetadataValueMap {
         valuesByURL[url] ?? [:]
+    }
+
+    nonisolated func metadataFileVersion(at url: URL) throws -> MetadataFileVersion {
+        guard let version = snapshotsByURL[url]?.fileVersion else {
+            throw TagLibManagerError.fileChanged
+        }
+        return version
+    }
+
+    nonisolated func conflictSnapshot(for url: URL) throws -> MetadataSnapshot {
+        guard let snapshot = snapshotsByURL[url] else {
+            throw TagLibManagerError.fileChanged
+        }
+        return snapshot
     }
 
     nonisolated func writeMetadata(

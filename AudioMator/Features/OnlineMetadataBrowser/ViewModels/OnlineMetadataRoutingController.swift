@@ -1,8 +1,7 @@
 import Foundation
 
-/// Routes the main-window Online Metadata entry points. Local seeding happens here; the
-/// only request handoff is the explicit Find-in-MusicBrainz presentation intent, which the
-/// window session consumes exactly once.
+/// Routes the main-window Online Metadata entry point. Local seeding happens here, and the
+/// window always opens or retargets to the provider picker without contacting any provider.
 @MainActor
 final class OnlineMetadataRoutingController {
     private let musicBrainzStore: MusicBrainzBrowserStore
@@ -26,20 +25,6 @@ final class OnlineMetadataRoutingController {
         replaceLocalProviderState(selectedFiles: selectedFiles, musicBrainzSeed: seed)
         activationStore.publish(.showProviderPicker)
         openWindow()
-    }
-
-    /// Explicit Find in MusicBrainz command: seed locally, then hand the captured query to
-    /// the window through a consume-once intent. Returns false (and does nothing) when the
-    /// selection cannot produce a seed, preserving the current empty-selection behavior.
-    @discardableResult
-    func findInMusicBrainz(selectedFiles: [AudioFile], openWindow: () -> Void) -> Bool {
-        guard let seed = OnlineMetadataSearchSeedBuilder.musicBrainzSeed(from: selectedFiles) else {
-            return false
-        }
-        replaceLocalProviderState(selectedFiles: selectedFiles, musicBrainzSeed: seed)
-        activationStore.publish(.findInMusicBrainz(seed))
-        openWindow()
-        return true
     }
 
     /// A replacement command follows the AM-08 ownership policy explicitly: the MusicBrainz

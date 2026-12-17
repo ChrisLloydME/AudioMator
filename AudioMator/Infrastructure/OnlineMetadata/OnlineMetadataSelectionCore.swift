@@ -1,6 +1,6 @@
 import Foundation
 
-struct OnlineMetadataFileSelectionSummary: Equatable, Hashable {
+nonisolated struct OnlineMetadataFileSelectionSummary: Equatable, Hashable, Sendable {
     let albumCandidate: String
     let albumArtistCandidate: String
     let primaryArtistCandidate: String

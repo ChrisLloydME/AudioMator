@@ -352,10 +352,9 @@ nonisolated enum InspectorDraftDelta {
     static func reappliedMultiDraft(
         readbackFiles: [AudioFile],
         live: MultiFileEditModel,
-        submitted: MultiFileEditModel,
-        artworkState: MultiFileArtworkState?
+        submitted: MultiFileEditModel
     ) -> MultiFileEditModel {
-        var result = MultiFileEditModel(files: readbackFiles, artworkState: artworkState)
+        var result = MultiFileEditModel(files: readbackFiles)
         for field in MultiFileEditableTextField.allCases
         where live.text(for: field) != submitted.text(for: field) {
             result.setText(live.text(for: field), for: field)

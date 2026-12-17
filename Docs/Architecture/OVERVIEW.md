@@ -1,6 +1,6 @@
 # Architecture Overview
 
-AudioMator is a single macOS application target assembled from layered source folders under `AudioMator/`. The application is deliberately small at the center: a SwiftUI app shell owns lifecycle, a main-actor view model owns file state and selection, and all container-specific metadata I/O is delegated to the external `TagLibAudioMetadata` package (pinned 0.8.5, mapping contract `AM-TLAM-MAPPING-2.2`) through an adapter protocol.
+AudioMator is a single macOS application target assembled from layered source folders under `AudioMator/`. The application is deliberately small at the center: a SwiftUI app shell owns lifecycle, a main-actor view model owns file state and selection, and all container-specific metadata I/O is delegated to the external `TagLibAudioMetadata` package (pinned 0.8.7, mapping contract `AM-TLAM-MAPPING-2.2`) through an adapter protocol.
 
 This document describes the current structure. Detailed behavior lives in the linked architecture documents.
 
@@ -77,7 +77,7 @@ The allowed dependency direction and its documented exceptions are in [Dependenc
 2. Injects the pipeline, log store, bookmark stores, and preferences into `AudioViewModel`.
 3. Creates `SharedState`, the provider browser and activation stores, `MetadataFilenameToolStore`, and a `MetadataEditorStore` bound to the same pipeline. It owns the `SparkleUpdateController` shared by the app menu and Settings, and connects the app delegate's quit guard to draft state and the mutation coordinator.
 4. Declares seven scenes:
-   - the main `WindowGroup` (`ContentView`), default 1,360 × 760 points,
+   - the single main `Window` (`ContentView`), default 1,360 × 760 points (no `File → New Window` / `⌘N` multi-window entry),
    - the AudioMator Help `Window` (`AudioMatorHelpView`; window restoration disabled),
    - the Metadata Field Guide `Window` (`MetadataFieldGuideView`; window restoration disabled),
    - `Settings` (`SettingsView`),
@@ -91,7 +91,7 @@ The `AudioMatorTestHost` path substitutes temporary preferences and a temporary 
 ## Application Lifecycle
 
 - `AudioMatorApp` is the `@main` SwiftUI app and installs `AppDelegate` through `NSApplicationDelegateAdaptor`.
-- On first launch, `AppDelegate` checks `hasLaunchedBefore`, centers the first window, and stores the flag. The SwiftUI scene supplies the default size for new main windows. macOS restores the previous size for restored windows.
+- On first launch, `AppDelegate` checks `hasLaunchedBefore`, centers the main window, and stores the flag. The SwiftUI `Window` scene supplies the default size for the main window. macOS restores the previous size for restored windows.
 - The app terminates when the last window closes (`applicationShouldTerminateAfterLastWindowClosed`).
 - On quit or Sparkle update restart, `AppDelegate.applicationShouldTerminate(_:)` (outside `AudioMatorTestHost`) delegates synchronously to `AppTerminationGuard` and returns `.terminateNow` or `.terminateCancel` directly (avoiding `.terminateLater` + `MainActor` task deadlocks when quit is triggered from a `DispatchQueue.main` callback): it checks whether Inspector/Metadata Editor/Filename Tool/rename-recovery writes are busy, reserves the lock-backed `FileMutationCoordinator.beginTerminationIfIdle()` so new writes cannot race an approved quit, and rechecks after modal alerts. Active operations block termination with a notice; unsaved Inspector or Metadata Editor drafts require discard confirmation (**Keep Editing** calls `cancelTermination()`, **Discard and Quit** proceeds), and re-entrant quit attempts during confirmation return `.terminateCancel`. When an alert must be shown while AudioMator is inactive, `AppDelegate` requests cooperative activation via `NSApplication.activate()`; clean idle quits neither prompt nor activate.
 - The welcome sheet is presented when `WelcomeSplashProgress.pagesToPresentOnLaunch` returns non-empty onboarding pages (`hasCompletedWelcomeSplash` / `completedWelcomeSplashVersion`, current version 4). First-time launches and manual reopens from Settings or the Help menu show the full flow (core workflows, safe-save folder authorization, privacy and network access, and Sparkle automatic software updates); upgrades from a completed earlier version show only the newly added page(s) (for example, only Automatic Software Updates when upgrading from version 3). Initial automatic-update opt-in switches are applied to `SparkleUpdateController` on completion.

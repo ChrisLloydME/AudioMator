@@ -35,6 +35,54 @@ nonisolated final class ArtworkHandoffOwnershipTests: XCTestCase {
     }
 
     @MainActor
+    func testFinderHandoffRejectsOversizedAndNonRegularFilesBeforeNormalization() async throws {
+        let harness = try makeSingleHarness()
+        defer { harness.removeTemporaryDirectory() }
+
+        let oversizedURL = harness.temporaryDirectory.appendingPathComponent("oversized.tiff")
+        FileManager.default.createFile(atPath: oversizedURL.path, contents: nil)
+        let handle = try FileHandle(forWritingTo: oversizedURL)
+        try handle.truncate(atOffset: UInt64(ArtworkImageNormalizer.maximumInputByteCount) + 1)
+        try handle.close()
+
+        final class CallCounter: @unchecked Sendable {
+            private let lock = NSLock()
+            private var storage = 0
+            nonisolated var count: Int { lock.withLock { storage } }
+            nonisolated func increment() { lock.withLock { storage += 1 } }
+        }
+        let normalizerCalls = CallCounter()
+        let intent = try XCTUnwrap(
+            harness.viewModel.beginArtworkImport(for: harness.file, source: .finder)
+        )
+        let oversizedOutcome = await harness.viewModel.finishPickedArtworkImport(
+            url: oversizedURL,
+            intent: intent
+        ) { data in
+            normalizerCalls.increment()
+            return data
+        }
+
+        XCTAssertNil(oversizedOutcome)
+        XCTAssertEqual(normalizerCalls.count, 0, "Oversized file must be rejected before invoking the normalizer")
+        XCTAssertEqual(harness.viewModel.metadataWriteHUD?.style, .failure)
+
+        let directoryIntent = try XCTUnwrap(
+            harness.viewModel.beginArtworkImport(for: harness.file, source: .finder)
+        )
+        let directoryOutcome = await harness.viewModel.finishPickedArtworkImport(
+            url: harness.temporaryDirectory,
+            intent: directoryIntent
+        ) { data in
+            normalizerCalls.increment()
+            return data
+        }
+
+        XCTAssertNil(directoryOutcome)
+        XCTAssertEqual(normalizerCalls.count, 0, "Non-regular file must be rejected before invoking the normalizer")
+    }
+
+    @MainActor
     func testPhotoLibrarySingleHandoffStagesIntoCapturedDraft() async throws {
         let harness = try makeSingleHarness()
         defer { harness.removeTemporaryDirectory() }

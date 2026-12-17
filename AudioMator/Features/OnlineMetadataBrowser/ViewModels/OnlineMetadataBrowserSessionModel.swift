@@ -1,9 +1,9 @@
 import Foundation
 import Combine
 
-/// Owns the singleton window's presented provider and consumes activation intents. It is
-/// the only place that turns a presentation intent into a provider request, so onAppear,
-/// onChange and source selection cannot both hand off the same explicit action.
+/// Owns the singleton window's presented provider and consumes presentation intents from
+/// the main window's Online Metadata command. Consuming an intent only updates local
+/// presentation state; network requests begin only from explicit actions inside each provider.
 @MainActor
 final class OnlineMetadataBrowserSessionModel: ObservableObject {
     @Published private(set) var selectedSource: MetadataBrowserSource?
@@ -35,10 +35,6 @@ final class OnlineMetadataBrowserSessionModel: ObservableObject {
         switch intent.action {
         case .showProviderPicker:
             selectedSource = nil
-        case .findInMusicBrainz(let seed):
-            selectedSource = .musicBrainz
-            musicBrainzStore.apply(seed: seed)
-            musicBrainzStore.search()
         }
     }
 

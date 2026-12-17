@@ -866,6 +866,15 @@ nonisolated final class MetadataEditorRawValueArrayPersistenceTests: XCTestCase 
         store.upsertField(key: "TITLE", values: ["Edited title"])
         let request = try XCTUnwrap(store.startApply())
 
+        // Perform a genuine post-capture in-place external write on an independent
+        // key between review capture and Apply (preserving entry identity) so the
+        // test proves the writer merges external changes rather than overwriting
+        // from a stale whole map.
+        try writeExternalChangeInPlace(
+            ["X-E2-POST-CAPTURE": ["External After Capture"]],
+            at: url
+        )
+
         let mediaPipeline = TagLibAudioMetadataPipeline()
         let viewModel = AudioViewModelTestFactory.make(metadataPipeline: mediaPipeline, writableFixtures: [file])
         viewModel.mergeQuickImportFiles([file])
@@ -885,6 +894,11 @@ nonisolated final class MetadataEditorRawValueArrayPersistenceTests: XCTestCase 
             saved["X-E2-UNRELATED"],
             ["A; B", "Second", "Second"],
             "Independent external keys and duplicate values must survive"
+        )
+        XCTAssertEqual(
+            saved["X-E2-POST-CAPTURE"],
+            ["External After Capture"],
+            "An independent external key written after capture must survive Apply"
         )
     }
 
@@ -927,7 +941,16 @@ nonisolated final class MetadataEditorRawValueArrayPersistenceTests: XCTestCase 
     }
 
     @MainActor
-    func testDuplicateAndBlankArrayEditRoundTripsOrFailsAtomically() async throws {
+    func testFLACDuplicateArrayPersistsAndBlankElementFailsVerification() async throws {
+        try await verifyDuplicateArrayEdit(["A", "A", "B"], expectsBlankElementRejection: false)
+        try await verifyDuplicateArrayEdit(["A", "A", ""], expectsBlankElementRejection: true)
+    }
+
+    @MainActor
+    private func verifyDuplicateArrayEdit(
+        _ editedValues: [String],
+        expectsBlankElementRejection: Bool
+    ) async throws {
         let url = try MetadataTestTokens.makeFixtureCopy(fileExtension: "flac")
         addTeardownBlock { MetadataTestTokens.removeFixtureCopy(at: url) }
 
@@ -940,37 +963,36 @@ nonisolated final class MetadataEditorRawValueArrayPersistenceTests: XCTestCase 
         store.present(targetFiles: [file])
         try await waitUntilLoaded(store)
 
-        let editedValues = ["A", "A", ""]
         store.setFieldValues(editedValues, forKey: "X-E2-ARRAY")
         let request = try XCTUnwrap(store.startApply())
         let beforeBytes = try Data(contentsOf: url)
 
-        let mediaPipeline = TagLibAudioMetadataPipeline()
+        let mediaPipeline = CountingRawPatchPipeline()
         let viewModel = AudioViewModelTestFactory.make(metadataPipeline: mediaPipeline, writableFixtures: [file])
         viewModel.mergeQuickImportFiles([file])
         let outcome = await viewModel.applyRawMetadataApplyRequest(request)
 
-        if outcome.didApplyAllChanges {
-            XCTAssertEqual(store.completeApply(outcome), .dismiss)
-            let saved = try mediaPipeline.rawMetadataValueMap(for: url)
-            XCTAssertEqual(
-                saved["X-E2-ARRAY"],
-                editedValues,
-                "Duplicate and explicit blank elements must round-trip exactly where the container accepts them"
-            )
-        } else {
+        XCTAssertEqual(
+            mediaPipeline.rawWriteCallCount,
+            1,
+            "Apply must reach the package raw writer rather than failing early on permission or admission"
+        )
+
+        if expectsBlankElementRejection {
             XCTAssertEqual(outcome.failedTargetIDs, [file.id])
-            let issue = try XCTUnwrap(
-                viewModel.saveIssueLogStore.entries.first?.issues.first,
-                "A folder access failure must not count as a rejected write"
-            )
-            XCTAssertEqual(issue.fileName, request.pendingTargets.first?.fileName)
-            XCTAssertFalse(issue.messages.isEmpty)
-            XCTAssertEqual(
-                try Data(contentsOf: url),
-                beforeBytes,
-                "A container that rejects a blank array element must fail atomically"
-            )
+            let error = try XCTUnwrap(mediaPipeline.lastRawWriteError)
+            guard case TagLibManagerError.verificationFailed(let issues) = error else {
+                return XCTFail("Expected staged PropertyMap verification failure, got \(error)")
+            }
+            XCTAssertEqual(issues, ["PropertyMap field X-E2-ARRAY differs from the requested delta."])
+            XCTAssertEqual(store.completeApply(outcome), .remainReady)
+            XCTAssertEqual(try Data(contentsOf: url), beforeBytes)
+            XCTAssertEqual(try mediaPipeline.rawMetadataValueMap(for: url), seededMap)
+        } else {
+            XCTAssertTrue(outcome.didApplyAllChanges)
+            XCTAssertNil(mediaPipeline.lastRawWriteError)
+            XCTAssertEqual(store.completeApply(outcome), .dismiss)
+            XCTAssertEqual(try mediaPipeline.rawMetadataValueMap(for: url)["X-E2-ARRAY"], editedValues)
         }
     }
 
@@ -1628,8 +1650,7 @@ nonisolated final class MetadataEditorRawValueArrayPersistenceTests: XCTestCase 
             XCTAssertNil(afterCGDelete.first { $0.key == "----:com.apple.iTunes:GROUPING" })
         }
 
-        // 3. Editing canonical GROUPING preserves both siblings. Deleting it
-        // is blocked up front while 0.8.5 verifies against the display alias.
+        // 3. Editing and deleting canonical GROUPING preserves both siblings.
         do {
             let url = try makeDisposableFixture("m4a")
             _ = try TagLibMetadataManager.applyMetadataPatch(.init(fields: [.contentGroup: .text("Keep native"), .grouping: .remove]), to: url)
@@ -1667,36 +1688,27 @@ nonisolated final class MetadataEditorRawValueArrayPersistenceTests: XCTestCase 
             XCTAssertEqual(afterUpperEdit.first { $0.key == "----:com.apple.iTunes:Grouping" }?.value, "Mixed")
 
             let reloaded = try await pipeline.loadAudioFile(at: url, id: file.id)
-            let bytesBeforeDelete = try Data(contentsOf: url)
-            let version = try XCTUnwrap(reloaded.metadataFileVersion)
-            XCTAssertThrowsError(
-                try TagLibMetadataManager.applyMetadataPatch(
-                    .init(fields: [.grouping: .remove]), to: url, expectedVersion: version
-                )
-            ) { error in
-                guard case TagLibManagerError.verificationFailed(let failures) = error else {
-                    return XCTFail("Expected Grouping verification failure, got \(error)")
-                }
-                XCTAssertTrue(failures.contains("Patched semantic field grouping remains after removal."))
-            }
-            XCTAssertEqual(try Data(contentsOf: url), bytesBeforeDelete)
+            let beforeItems = try mp4ItemBytes(at: url)
+            let nativeGroup = try XCTUnwrap(beforeItems.first { $0.dropFirst(4).starts(with: [0xA9, 0x67, 0x72, 0x70]) })
+            let mixed = try XCTUnwrap(beforeItems.first { $0.range(of: Data("Grouping".utf8)) != nil })
+            let canonical = try XCTUnwrap(beforeItems.first { $0.range(of: Data("GROUPING".utf8)) != nil })
 
             let deleteStore = MetadataEditorStore(metadataPipeline: pipeline)
             deleteStore.present(targetFiles: [reloaded])
             try await waitUntilLoaded(deleteStore)
             deleteStore.selectedRowIDs = [upperRowID]
-            let generation = deleteStore.draftGeneration
-            XCTAssertEqual(
-                deleteStore.deleteSelectedField(),
-                .rejected(.mp4MixedCaseFreeformBlocked(atomKey: "----:com.apple.iTunes:GROUPING"))
-            )
-            XCTAssertEqual(deleteStore.draftGeneration, generation)
-            XCTAssertFalse(deleteStore.hasUnsavedChanges)
-            XCTAssertEqual(try Data(contentsOf: url), bytesBeforeDelete)
-            let afterUpperDelete = try TagLibMetadataManager.readSnapshot(from: url).structured.mp4Atoms
-            XCTAssertEqual(afterUpperDelete.first { $0.key == "©grp" }?.value, "Keep native")
-            XCTAssertEqual(afterUpperDelete.first { $0.key == "----:com.apple.iTunes:GROUPING" }?.value, "Upper Edited")
-            XCTAssertEqual(afterUpperDelete.first { $0.key == "----:com.apple.iTunes:Grouping" }?.value, "Mixed")
+            XCTAssertEqual(deleteStore.deleteSelectedField(), .applied)
+            try await save(deleteStore, files: [reloaded])
+
+            let afterUpperDelete = try TagLibMetadataManager.readSnapshot(from: url)
+            XCTAssertEqual(afterUpperDelete.structured.mp4Atoms.first { $0.key == "©grp" }?.value, "Keep native")
+            XCTAssertNil(afterUpperDelete.structured.mp4Atoms.first { $0.key == "----:com.apple.iTunes:GROUPING" })
+            XCTAssertEqual(afterUpperDelete.structured.mp4Atoms.first { $0.key == "----:com.apple.iTunes:Grouping" }?.value, "Mixed")
+            XCTAssertEqual(afterUpperDelete.basic.grouping, "Mixed")
+            let afterItems = try mp4ItemBytes(at: url)
+            XCTAssertTrue(afterItems.contains(nativeGroup))
+            XCTAssertTrue(afterItems.contains(mixed))
+            XCTAssertFalse(afterItems.contains(canonical))
         }
     }
 
@@ -2391,6 +2403,30 @@ nonisolated final class MetadataEditorRawValueArrayPersistenceTests: XCTestCase 
 
     // MARK: - Helpers
 
+    /// Walks the fixture's small 32-bit ilst boxes independently of TagLib.
+    private func mp4ItemBytes(at url: URL) throws -> [Data] {
+        let bytes = try Data(contentsOf: url)
+        let ilst = try XCTUnwrap(bytes.range(of: Data("ilst".utf8)))
+        func size(at start: Int) -> Int {
+            bytes[start..<(start + 4)].reduce(0) { ($0 << 8) | Int($1) }
+        }
+        let start = ilst.lowerBound - 4
+        guard start >= 0, size(at: start) >= 8, size(at: start) <= bytes.count - start else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        let end = start + size(at: start)
+        var offset = ilst.upperBound
+        var items: [Data] = []
+        while offset < end {
+            guard end - offset >= 8 else { throw CocoaError(.fileReadCorruptFile) }
+            let count = size(at: offset)
+            guard count >= 8, count <= end - offset else { throw CocoaError(.fileReadCorruptFile) }
+            items.append(bytes.subdata(in: offset..<(offset + count)))
+            offset += count
+        }
+        return items
+    }
+
     private func makeDisposableFixture(_ fileExtension: String) throws -> URL {
         let url = try MetadataTestTokens.makeFixtureCopy(fileExtension: fileExtension)
         addTeardownBlock { MetadataTestTokens.removeFixtureCopy(at: url) }
@@ -2416,6 +2452,24 @@ nonisolated final class MetadataEditorRawValueArrayPersistenceTests: XCTestCase 
     }
 
     @MainActor
+    private func writeExternalChangeInPlace(_ values: RawMetadataValueMap, at url: URL) throws {
+        let scratch = url.deletingLastPathComponent()
+            .appendingPathComponent("external-\(UUID().uuidString).\(url.pathExtension)")
+        try FileManager.default.copyItem(at: url, to: scratch)
+        defer { try? FileManager.default.removeItem(at: scratch) }
+        _ = try TagLibMetadataManager.applyRawMetadataPatch(
+            RawMetadataPatch(valuesToSet: values),
+            to: scratch
+        )
+        let bytes = try Data(contentsOf: scratch)
+        let handle = try FileHandle(forUpdating: url)
+        defer { try? handle.close() }
+        try handle.truncate(atOffset: 0)
+        try handle.write(contentsOf: bytes)
+        try handle.synchronize()
+    }
+
+    @MainActor
     private func waitUntilLoaded(
         _ store: MetadataEditorStore,
         file: StaticString = #filePath,
@@ -2427,6 +2481,73 @@ nonisolated final class MetadataEditorRawValueArrayPersistenceTests: XCTestCase 
         }
         XCTAssertFalse(store.isLoading, "Timed out waiting for Metadata Editor load", file: file, line: line)
         XCTAssertNil(store.loadErrorMessage, file: file, line: line)
+    }
+}
+
+private nonisolated final class CountingRawPatchPipeline: AudioMetadataPipeline, @unchecked Sendable {
+    private let base = TagLibAudioMetadataPipeline()
+    private let lock = NSLock()
+    private var writeCount = 0
+    private var lastError: (any Error)?
+
+    var rawWriteCallCount: Int {
+        lock.withLock { writeCount }
+    }
+
+    var lastRawWriteError: (any Error)? {
+        lock.withLock { lastError }
+    }
+
+    nonisolated func loadAudioFile(at url: URL, id: UUID) async throws -> AudioFile {
+        try await base.loadAudioFile(at: url, id: id)
+    }
+
+    nonisolated func rawMetadataDumpText(for url: URL) -> String? {
+        base.rawMetadataDumpText(for: url)
+    }
+
+    nonisolated func rawMetadataValueMap(for url: URL) throws -> RawMetadataValueMap {
+        try base.rawMetadataValueMap(for: url)
+    }
+
+    nonisolated func metadataFileVersion(at url: URL) throws -> MetadataFileVersion {
+        try base.metadataFileVersion(at: url)
+    }
+
+    nonisolated func conflictSnapshot(for url: URL) throws -> MetadataSnapshot {
+        try base.conflictSnapshot(for: url)
+    }
+
+    nonisolated func writeMetadata(
+        _ edit: MetadataEditPayload,
+        to url: URL,
+        expectedVersion: MetadataFileVersion?
+    ) throws -> AudioMetadataWriteResult {
+        try base.writeMetadata(edit, to: url, expectedVersion: expectedVersion)
+    }
+
+    nonisolated func writeRawMetadataPatch(
+        _ patch: RawMetadataPatch,
+        to url: URL,
+        expectedVersion: MetadataFileVersion?
+    ) throws -> AudioMetadataWriteResult {
+        lock.withLock {
+            writeCount += 1
+            lastError = nil
+        }
+        do {
+            return try base.writeRawMetadataPatch(patch, to: url, expectedVersion: expectedVersion)
+        } catch {
+            lock.withLock { lastError = error }
+            throw error
+        }
+    }
+
+    nonisolated func eraseAllMetadata(
+        at url: URL,
+        expectedVersion: MetadataFileVersion?
+    ) throws -> AudioMetadataWriteResult {
+        try base.eraseAllMetadata(at: url, expectedVersion: expectedVersion)
     }
 }
 #endif

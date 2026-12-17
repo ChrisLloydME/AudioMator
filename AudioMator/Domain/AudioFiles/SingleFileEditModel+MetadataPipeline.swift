@@ -15,6 +15,8 @@ nonisolated extension MetadataEditPayload {
             originalTrackTotal: nil,
             originalDiscNumber: nil,
             originalDiscTotal: nil,
+            originalTrackNumberText: nil,
+            originalDiscNumberText: nil,
             contentAdvisoryChanged: true,
             trackNumberTextChanged: true,
             discNumberTextChanged: true
@@ -34,6 +36,11 @@ nonisolated extension MetadataEditPayload {
         )
         changedFields.formUnion(containerFields.keys)
 
+        let explicitComponentRemovals = Self.explicitComponentRemovals(
+            from: edit,
+            comparedTo: baseline
+        )
+
         self.init(
             edit,
             changedFields: changedFields,
@@ -42,12 +49,15 @@ nonisolated extension MetadataEditPayload {
             originalTrackTotal: baseline.trackTotal,
             originalDiscNumber: baseline.disc,
             originalDiscTotal: baseline.discTotal,
+            originalTrackNumberText: baseline.trackNumberText,
+            originalDiscNumberText: baseline.discNumberText,
             contentAdvisoryChanged: edit.contentAdvisory != baseline.contentAdvisory
                 || (edit.clearsUnknownAdvisory && file.advisoryRawValue != nil),
             trackNumberTextChanged: edit.trackNumberText != baseline.trackNumberText ||
                 edit.track != baseline.track || edit.trackTotal != baseline.trackTotal,
             discNumberTextChanged: edit.discNumberText != baseline.discNumberText ||
-                edit.disc != baseline.disc || edit.discTotal != baseline.discTotal
+                edit.disc != baseline.disc || edit.discTotal != baseline.discTotal,
+            explicitComponentRemovals: explicitComponentRemovals
         )
     }
 
@@ -59,9 +69,12 @@ nonisolated extension MetadataEditPayload {
         originalTrackTotal: Int?,
         originalDiscNumber: Int?,
         originalDiscTotal: Int?,
+        originalTrackNumberText: String?,
+        originalDiscNumberText: String?,
         contentAdvisoryChanged: Bool,
         trackNumberTextChanged: Bool,
-        discNumberTextChanged: Bool
+        discNumberTextChanged: Bool,
+        explicitComponentRemovals: Set<MetadataFieldKey> = []
     ) {
         self.title = edit.title
         self.artist = edit.artist
@@ -81,6 +94,8 @@ nonisolated extension MetadataEditPayload {
         self.originalTrackTotal = originalTrackTotal
         self.originalDiscNumber = originalDiscNumber
         self.originalDiscTotal = originalDiscTotal
+        self.originalTrackNumberText = originalTrackNumberText
+        self.originalDiscNumberText = originalDiscNumberText
         self.albumArtist = edit.albumArtist
         self.releaseDate = edit.releaseDate
         self.originalReleaseDate = edit.originalReleaseDate
@@ -122,6 +137,50 @@ nonisolated extension MetadataEditPayload {
         self.contentAdvisoryChanged = contentAdvisoryChanged
         self.trackNumberTextChanged = trackNumberTextChanged
         self.discNumberTextChanged = discNumberTextChanged
+        self.explicitComponentRemovals = explicitComponentRemovals
+    }
+
+    private static func explicitComponentRemovals(
+        from edit: SingleFileEditModel,
+        comparedTo baseline: SingleFileEditModel
+    ) -> Set<MetadataFieldKey> {
+        var removals: Set<MetadataFieldKey> = []
+
+        let baselineTrack = AudioTagNumberText.components(from: baseline.trackNumberText)
+        let editTrack = AudioTagNumberText.components(from: edit.trackNumberText)
+        if baseline.track == 0, edit.track == 0,
+           isZeroOrMalformedRawComponent(baselineTrack.number),
+           editTrack.number.isEmpty {
+            removals.insert(.track)
+        }
+        if baseline.trackTotal == 0, edit.trackTotal == 0,
+           isZeroOrMalformedRawComponent(baselineTrack.total),
+           editTrack.total?.isEmpty ?? true {
+            removals.insert(.trackTotal)
+        }
+
+        let baselineDisc = AudioTagNumberText.components(from: baseline.discNumberText)
+        let editDisc = AudioTagNumberText.components(from: edit.discNumberText)
+        if baseline.disc == 0, edit.disc == 0,
+           isZeroOrMalformedRawComponent(baselineDisc.number),
+           editDisc.number.isEmpty {
+            removals.insert(.disc)
+        }
+        if baseline.discTotal == 0, edit.discTotal == 0,
+           isZeroOrMalformedRawComponent(baselineDisc.total),
+           editDisc.total?.isEmpty ?? true {
+            removals.insert(.discTotal)
+        }
+
+        return removals
+    }
+
+    private static func isZeroOrMalformedRawComponent(_ raw: String?) -> Bool {
+        guard let raw else { return false }
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return false }
+        guard let parsed = Int(trimmed) else { return true }
+        return parsed <= 0
     }
 
     /// Builds typed patch values only for container fields whose value text

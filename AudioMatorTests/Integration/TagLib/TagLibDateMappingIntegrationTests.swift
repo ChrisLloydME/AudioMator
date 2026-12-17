@@ -266,22 +266,19 @@ nonisolated final class TagLibDateMappingIntegrationTests: XCTestCase {
         switch ext.lowercased() {
         case "mp3", "aac", "wav":
             let frames = snapshot.structured.id3v2Frames
-            let values: [String]
             switch field {
             case .year:
-                values = frameValues(frames, identifiers: ["TDRC", "TYER"])
+                return frameValues(frames, identifiers: ["TDRC", "TYER"])
             case .standaloneDate:
-                values = frameValues(frames, identifiers: ["TDAT"])
+                return frameValues(frames, identifiers: ["TDAT"])
                     + frameValues(frames, identifiers: ["TXXX"], descriptions: ["DATE"])
             case .releaseDate:
-                values = frameValues(frames, identifiers: ["TDRL"])
+                return frameValues(frames, identifiers: ["TDRL"])
             case .originalReleaseDate:
-                values = frameValues(frames, identifiers: ["TDOR", "TORY"])
+                return frameValues(frames, identifiers: ["TDOR", "TORY"])
             default:
-                values = []
+                return []
             }
-            if !values.isEmpty { return values }
-            return propertyValues(snapshot, keys: propertyKeys(for: field))
         case "m4a", "mp4", "m4b":
             let atoms = snapshot.structured.mp4Atoms.filter { !$0.remove }
             switch field {
@@ -342,9 +339,43 @@ nonisolated final class TagLibDateMappingIntegrationTests: XCTestCase {
     }
 
     private func atomValues(_ atoms: [StructuredMP4Atom], freeformDescription: String) -> [String] {
-        atoms.filter {
-            $0.freeformDescription?.uppercased() == freeformDescription.uppercased()
+        let canonicalKey = "----:com.apple.iTunes:\(freeformDescription)"
+        return atoms.filter {
+            $0.key == canonicalKey
         }.flatMap { $0.values.isEmpty ? [$0.value] : $0.values }
+    }
+
+    func testNativeDateOracleRejectsWrongMP4NamespaceAndNonCanonicalCasing() {
+        let atoms: [StructuredMP4Atom] = [
+            StructuredMP4Atom(
+                key: "----:com.example.other:DATE",
+                type: "stringList",
+                value: "2001-01-01",
+                values: ["2001-01-01"]
+            ),
+            StructuredMP4Atom(
+                key: "----:com.apple.iTunes:date",
+                type: "stringList",
+                value: "2002-02-02",
+                values: ["2002-02-02"]
+            ),
+            StructuredMP4Atom(
+                key: "----:com.apple.iTunes:DATE",
+                type: "stringList",
+                value: "2008-03-04",
+                values: ["2008-03-04"]
+            ),
+        ]
+
+        XCTAssertEqual(
+            atomValues(atoms, freeformDescription: "DATE"),
+            ["2008-03-04"],
+            "MP4 date oracle must accept only the canonical com.apple.iTunes namespace and uppercase description"
+        )
+        XCTAssertTrue(
+            atomValues(Array(atoms.prefix(2)), freeformDescription: "DATE").isEmpty,
+            "Wrong-namespace and lowercase MP4 freeform atoms must never satisfy the canonical date oracle"
+        )
     }
 
     private func writableFixture(extension fixtureName: String) throws -> URL {

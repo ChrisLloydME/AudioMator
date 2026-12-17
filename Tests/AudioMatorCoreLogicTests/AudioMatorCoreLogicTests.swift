@@ -425,6 +425,27 @@ final class AudioMatorCoreLogicTests: XCTestCase {
         }
     }
 
+    func testCSVCodecLexesAndRoundTripsCombiningMarksAndVariationSelectors() throws {
+        let rows: [[String]] = [
+            ["First", "\u{0301}Accent at start"],
+            ["First", "\u{0301}Needs, quoting"],
+            ["Quote\"\u{0301}Mark", "Comma,\u{FE0F}VS", "\u{FE0F}StartVS", "End\u{0301}"]
+        ]
+
+        for delimiter in [Character(","), Character(";"), Character("|"), Character("\t")] {
+            let serialized = MetadataExchangeCSV.serialize(rows, delimiter: delimiter)
+            let codec = MetadataExchangeCSVCodec(profileVersion: 2)
+            let parsed = try MetadataExchangeCSV.parseFields(serialized, delimiter: delimiter)
+                .map { row in row.map(codec.importedValue) }
+            XCTAssertEqual(parsed, rows, "delimiter=\(delimiter)")
+        }
+
+        // Delimiter detection must also scan scalars so combining marks following
+        // a delimiter or quote do not hide separators.
+        let semicolonDoc = "a;\u{0301}b;\u{FE0F}c\r\n\"\u{0301}x,y\";\u{0301}z"
+        XCTAssertEqual(MetadataExchangeCSV.detectDelimiter(in: semicolonDoc), ";")
+    }
+
     func testMetadataExchangeCSVCodecKeepsUnmarkedExternalCellsLiteral() throws {
         let rows = try MetadataExchangeCSV.parseFields("'+44,\"'=literal\",\"''=A1\",\" '=B2\"")
         let literal = MetadataExchangeCSVCodec(profileVersion: nil)
@@ -935,6 +956,28 @@ final class AudioMatorCoreLogicTests: XCTestCase {
         XCTAssertEqual(statuses["b"], .ready)
     }
 
+    func testFileRenameCollisionPolicyPropagatesBlockedChainAndPreservesDisjointCycle() {
+        let chainLength = 4_000
+        var drafts: [FileRenameCoreDraft<String>] = (0..<chainLength).map { index in
+            FileRenameCoreDraft(
+                id: "chain-\(index)",
+                sourceKey: "/music/\(index).flac",
+                destinationKey: "/music/\(index + 1).flac",
+                destinationExists: true,
+                initialStatus: .ready
+            )
+        }
+        drafts.append(FileRenameCoreDraft(id: "swap-a", sourceKey: "/music/a.flac", destinationKey: "/music/b.flac", destinationExists: true, initialStatus: .ready))
+        drafts.append(FileRenameCoreDraft(id: "swap-b", sourceKey: "/music/b.flac", destinationKey: "/music/a.flac", destinationExists: true, initialStatus: .ready))
+
+        let statuses = FileRenameCollisionPolicy.finalizedStatuses(for: drafts)
+        for index in 0..<chainLength {
+            XCTAssertEqual(statuses["chain-\(index)"], .existingFile)
+        }
+        XCTAssertEqual(statuses["swap-a"], .ready)
+        XCTAssertEqual(statuses["swap-b"], .ready)
+    }
+
     func testOnlineMetadataSelectionCoreComputesMajoritiesMixedStateAndRepresentatives() {
         let summary = OnlineMetadataSelectionCore.summary(
             albums: [" Album ", "Album", "Other"],
@@ -996,6 +1039,12 @@ final class AudioMatorCoreLogicTests: XCTestCase {
         XCTAssertEqual(try iTunesProviderLinkParser.parse("1440857781"), .album(1_440_857_781))
         XCTAssertEqual(try iTunesProviderLinkParser.parse("https://music.apple.com/us/album/demo/id1440857781?i=1440857783"), .track(1_440_857_783))
         XCTAssertEqual(try iTunesProviderLinkParser.parse("https://music.apple.com/us/album/demo/id1440857781"), .album(1_440_857_781))
+        XCTAssertEqual(try iTunesProviderLinkParser.parse("https://music.apple.com/us/album/demo/1440833098"), .album(1_440_833_098))
+        XCTAssertEqual(try iTunesProviderLinkParser.parse("https://music.apple.com/us/album/song/1544491232"), .album(1_544_491_232))
+        XCTAssertEqual(try iTunesProviderLinkParser.parse("https://music.apple.com/us/album/song/1544491232?i=1544494392"), .track(1_544_494_392))
+        XCTAssertEqual(try iTunesProviderLinkParser.parse("https://music.apple.com/us/song/1544494392"), .track(1_544_494_392))
+        XCTAssertEqual(try iTunesProviderLinkParser.parse("https://music.apple.com/us/song/track-slug/1544494392"), .track(1_544_494_392))
+        XCTAssertEqual(try iTunesProviderLinkParser.parse("https://music.apple.com/us/song/track-slug/id1544494392"), .track(1_544_494_392))
     }
 
     func testiTunesArtworkCoreBuildsRequestsTransformsJSONAndOrdersDownloadURLs() throws {
@@ -1140,6 +1189,19 @@ final class AudioMatorCoreLogicTests: XCTestCase {
 
         XCTAssertEqual(queries, Array(NSOrderedSet(array: queries)) as? [String])
         XCTAssertLessThanOrEqual(queries.count, 6)
+    }
+
+    func testMusicBrainzProviderLuceneFileStrongQueriesUseRecordingID() {
+        let recordingUUID = "22222222-2222-4222-8222-222222222222"
+        let escapedUUID = "22222222\\-2222\\-4222\\-8222\\-222222222222"
+        let query = MusicBrainzProviderSearchQuery(
+            mode: .file,
+            trackID: recordingUUID
+        )
+
+        let queries = MusicBrainzProviderLuceneQueryBuilder.fileStrongSearchQueries(from: query)
+        XCTAssertEqual(queries, ["rid:\"\(escapedUUID)\""])
+        XCTAssertFalse(queries.contains { $0.contains("tid:") })
     }
 
     func testAudioFormatSupportCoreNormalizesWritableAndArtworkExtensions() {

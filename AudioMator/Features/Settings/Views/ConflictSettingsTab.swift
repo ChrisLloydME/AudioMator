@@ -88,7 +88,8 @@ struct ConflictSettingsTab: View {
     private var safetyNotes: [String] {
         [
             String(localized: "Applies when you save changes from the Inspector or Metadata Editor. Even when you choose “Prefer my changes” or “Prefer disk changes”, edits to different fields are still combined. Track number and total tracks, disc number and total discs, and artwork are each treated as a single group."),
-            String(localized: "AudioMator checks each file again right before saving. If a file was replaced, can’t be read, or changes while saving, saving stops and your unsaved edits are kept. Tools with a preview and Clear All Metadata only run when the file hasn’t changed on disk."),
+            String(localized: "Automatic merging requires matching audio-content continuity tokens. Supported layouts include FLAC (including ID3v2-prefixed files), MP3, MP4/M4A with AAC or ALAC, Ogg Vorbis or Opus, WAV, and AIFF. If AudioMator can’t verify the audio layout, or the file changed before it could capture the original token, use Reload from Disk."),
+            String(localized: "AudioMator checks the file again immediately before replacing it. If that check finds that the file changed or can’t be verified, saving stops and your unsaved edits are kept. Another app can still change the file between the final check and replacement. Tools with a preview and Clear All Metadata require the reviewed file revision."),
             String(localized: "When you switch back to AudioMator, it checks the selected files for updates. Unedited fields in the Inspector refresh automatically, while your unsaved edits stay intact. Watched folders rescan when files are added, removed, or renamed; if you edit an existing file’s tags in another app, you may need to refresh the list manually. This setting only controls how changes are saved—it doesn’t continuously watch every open file.")
         ]
     }
@@ -103,11 +104,11 @@ struct ConflictSettingsTab: View {
     private var explanation: String {
         switch policyBinding.wrappedValue {
         case .mergeNonConflicting:
-            String(localized: "Automatically keeps changes to different fields. If both sides changed the same field and a safe merge cannot be verified, saving stops and your draft is kept so you can choose how to resolve it.")
+            String(localized: "For formats with an audio-content continuity token, automatically keeps changes to different fields. If both sides changed the same field, the format does not provide a continuity token, or a safe merge cannot be verified, saving stops and your draft is kept.")
         case .preferUserChanges:
-            String(localized: "Automatically merges changes and uses your draft for conflicting fields. External edits to those fields may be overwritten; other disk changes are kept.")
+            String(localized: "For formats with an audio-content continuity token, automatically merges changes and uses your draft for conflicting fields. External edits to those fields may be overwritten; formats without a continuity token stop and require Reload from Disk.")
         case .preferDiskChanges:
-            String(localized: "Automatically merges changes and keeps the disk values for conflicting fields. Your edits to those fields are discarded, and the save report lists them.")
+            String(localized: "For formats with an audio-content continuity token, automatically merges changes and keeps the disk values for conflicting fields, listing discarded draft fields in the save report. Formats without a continuity token stop and require Reload from Disk.")
         case .requireReload:
             String(localized: "Stops saving whenever the file revision changes. Your draft is kept. Use Reload from Disk in the file menu before editing again, then reopen Metadata Editor if it is open.")
         }

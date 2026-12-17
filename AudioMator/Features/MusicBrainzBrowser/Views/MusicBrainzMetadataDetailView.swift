@@ -513,31 +513,14 @@ struct MusicBrainzMetadataDetailView: View {
             }
 
             do {
-                for releaseSummary in recording.releases {
-                    let release = try await releaseDetail(for: releaseSummary)
-                    try Task.checkCancellation()
-                    guard let preview = MusicBrainzTaggingPreviewBuilder.makeSingleTrackPreview(
-                        file: selectedFile,
-                        release: release,
-                        recordingID: recording.id
-                    ) else {
-                        continue
+                guard let prepared = try await MusicBrainzRecordingWorkbenchPreparation.prepare(
+                    for: recording,
+                    selectedFile: selectedFile,
+                    loadedFiles: viewModel.files,
+                    browserStore: store,
+                    fetchReleaseDetail: { releaseSummary in
+                        try await releaseDetail(for: releaseSummary)
                     }
-
-                    workbenchStore = MusicBrainzTaggingWorkbenchStore(
-                        release: release,
-                        preview: preview,
-                        loadedFiles: viewModel.files,
-                        browserStore: store
-                    )
-                    return
-                }
-
-                let release = recordingOnlyRelease(for: recording)
-                guard let preview = MusicBrainzTaggingPreviewBuilder.makeSingleTrackPreview(
-                    file: selectedFile,
-                    release: release,
-                    recordingID: recording.id
                 ) else {
                     recordingWorkbenchErrorMessage = L10n.string(
                         "No MusicBrainz recording metadata could be prepared for this file."
@@ -545,12 +528,7 @@ struct MusicBrainzMetadataDetailView: View {
                     return
                 }
 
-                workbenchStore = MusicBrainzTaggingWorkbenchStore(
-                    release: release,
-                    preview: preview,
-                    loadedFiles: viewModel.files,
-                    browserStore: store
-                )
+                workbenchStore = prepared
             } catch is CancellationError {
                 return
             } catch {
@@ -579,54 +557,6 @@ struct MusicBrainzMetadataDetailView: View {
         }
 
         return L10n.string("Apply this MusicBrainz track from one of its releases")
-    }
-
-    private func recordingOnlyRelease(
-        for recording: MusicBrainzRecordingDetail
-    ) -> MusicBrainzReleaseDetail {
-        MusicBrainzReleaseDetail(
-            id: "",
-            title: "",
-            artistCredit: recording.artistCredit,
-            date: recording.firstReleaseDate,
-            country: "",
-            status: "",
-            barcode: "",
-            packaging: "",
-            asin: "",
-            quality: "",
-            language: "",
-            script: "",
-            annotation: recording.annotation,
-            genres: recording.genres,
-            tags: recording.tags,
-            releaseGroupTitle: "",
-            releaseGroupID: "",
-            releaseGroupPrimaryType: "",
-            releaseGroupSecondaryTypes: [],
-            labels: [],
-            media: [
-                MusicBrainzReleaseDetail.Medium(
-                    id: "recording-only-medium",
-                    title: "",
-                    format: "",
-                    trackCount: 1,
-                    discIDs: [],
-                    tracks: [
-                        MusicBrainzReleaseDetail.Medium.Track(
-                            id: recording.id,
-                            number: "",
-                            title: recording.title,
-                            artistCredit: recording.artistCredit,
-                            durationMilliseconds: recording.durationMilliseconds,
-                            recordingID: recording.id,
-                            isrcs: recording.isrcs
-                        )
-                    ]
-                )
-            ],
-            selectionMatchPreview: nil
-        )
     }
 
     private func formattedTerms(_ terms: [MusicBrainzTerm]) -> String {

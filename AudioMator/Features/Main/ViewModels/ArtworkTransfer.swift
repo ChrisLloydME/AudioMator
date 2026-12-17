@@ -279,8 +279,9 @@ extension AudioViewModel {
         )
     }
 
-    /// Finder variant: the picked file is read under security scope, then
-    /// normalized and committed through the same guarded boundary.
+    /// Finder variant: the picked file is validated and read off the main actor
+    /// under security scope with regular-file and byte-size bounds before
+    /// normalization and draft publication.
     @discardableResult
     func finishPickedArtworkImport(
         url: URL,
@@ -291,9 +292,10 @@ extension AudioViewModel {
 
         let data: Data
         do {
-            data = try SecurityScopedResourceAccess.withAccess(to: url) {
-                try Data(contentsOf: url, options: .mappedIfSafe)
-            }
+            data = try await Self.loadBoundedArtworkFileData(from: url)
+            try Task.checkCancellation()
+        } catch is CancellationError {
+            return nil
         } catch {
             guard isArtworkTransferCurrent(intent) else { return nil }
             presentArtworkPreparationFailure(
@@ -308,6 +310,35 @@ extension AudioViewModel {
             intent: intent,
             normalize: normalize
         )
+    }
+
+    @concurrent
+    nonisolated static func loadBoundedArtworkFileData(
+        from url: URL,
+        maximumInputByteCount: Int = ArtworkImageNormalizer.maximumInputByteCount
+    ) async throws -> Data {
+        try Task.checkCancellation()
+        return try SecurityScopedResourceAccess.withAccess(to: url) {
+            try Task.checkCancellation()
+            let resourceValues = try url.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
+            guard resourceValues.isRegularFile == true else {
+                throw ArtworkImageNormalizerError.invalidImage
+            }
+            if let fileSize = resourceValues.fileSize, fileSize > maximumInputByteCount {
+                throw ArtworkImageNormalizerError.inputTooLarge
+            }
+
+            let handle = try FileHandle(forReadingFrom: url)
+            defer { try? handle.close() }
+            let bounded = try handle.read(upToCount: maximumInputByteCount + 1) ?? Data()
+            guard !bounded.isEmpty else {
+                throw ArtworkImageNormalizerError.invalidImage
+            }
+            guard bounded.count <= maximumInputByteCount else {
+                throw ArtworkImageNormalizerError.inputTooLarge
+            }
+            return bounded
+        }
     }
 
     /// Photo-library completion. `nil` data presents the existing load failure

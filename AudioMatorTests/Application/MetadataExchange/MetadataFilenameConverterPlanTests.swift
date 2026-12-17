@@ -12,7 +12,7 @@ private nonisolated final class ConverterTestPlannerWorker: MetadataFilenamePlan
     private var inputs: [MetadataFilenamePlannerInput] = []
     private var holdsInvocations = false
     private var heldContinuations: [CheckedContinuation<Void, Never>] = []
-    private var invocationWaiters: [CheckedContinuation<Void, Never>] = []
+    private var pendingReleasePermits = 0
     private var durations: [Duration] = []
 
     init(base: any MetadataFilenamePlanWorking = MetadataFilenamePlannerWorker()) {
@@ -44,43 +44,70 @@ private nonisolated final class ConverterTestPlannerWorker: MetadataFilenamePlan
     }
 
     func releaseNextHeldInvocation() {
-        lock.lock()
-        guard !heldContinuations.isEmpty else {
-            lock.unlock()
-            return
+        let continuation: CheckedContinuation<Void, Never>? = lock.withLock {
+            if !heldContinuations.isEmpty {
+                return heldContinuations.removeFirst()
+            }
+            pendingReleasePermits += 1
+            return nil
         }
-        let continuation = heldContinuations.removeFirst()
-        lock.unlock()
-        continuation.resume()
+        continuation?.resume()
     }
 
-    func waitForInvocationCount(_ count: Int) async {
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            lock.lock()
-            if inputs.count >= count {
-                lock.unlock()
-                continuation.resume()
-            } else {
-                invocationWaiters.append(continuation)
-                lock.unlock()
-            }
+    func releaseAllHeldInvocations() {
+        let continuations: [CheckedContinuation<Void, Never>] = lock.withLock {
+            holdsInvocations = false
+            pendingReleasePermits = 0
+            let pending = heldContinuations
+            heldContinuations.removeAll()
+            return pending
+        }
+        for continuation in continuations {
+            continuation.resume()
+        }
+    }
+
+    func waitForInvocationCount(
+        _ count: Int,
+        timeout: Duration = .seconds(5),
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) async {
+        let deadline = ContinuousClock.now.advanced(by: timeout)
+        while invocationCount < count, ContinuousClock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+        if invocationCount < count {
+            XCTFail(
+                "Timed out waiting for converter worker invocation count \(count) (observed \(invocationCount))",
+                file: file,
+                line: line
+            )
         }
     }
 
     nonisolated func makePlan(_ input: MetadataFilenamePlannerInput) async throws -> MetadataFilenameConverterResult {
-        let (waiters, shouldHold) = lock.withLock { () -> ([CheckedContinuation<Void, Never>], Bool) in
+        let shouldHold: Bool = lock.withLock {
             inputs.append(input)
-            let waiters = invocationWaiters
-            invocationWaiters.removeAll()
-            return (waiters, holdsInvocations)
-        }
-        for waiter in waiters {
-            waiter.resume()
+            return holdsInvocations
         }
 
         if shouldHold {
             await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-                lock.withLock { heldContinuations.append(continuation) }
+                let shouldResumeImmediately: Bool = lock.withLock {
+                    if !holdsInvocations {
+                        return true
+                    }
+                    if pendingReleasePermits > 0 {
+                        pendingReleasePermits -= 1
+                        return true
+                    }
+                    heldContinuations.append(continuation)
+                    return false
+                }
+                if shouldResumeImmediately {
+                    continuation.resume()
+                }
             }
         }
         try Task.checkCancellation()
@@ -139,16 +166,23 @@ private nonisolated final class ConverterTestClock: MetadataFilenameDebounceCloc
         try Task.checkCancellation()
     }
 
-    func waitForSleeperCount(_ count: Int) async {
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            lock.lock()
-            if sleeperCount >= count {
-                lock.unlock()
-                continuation.resume()
-            } else {
-                sleeperWaiters.append(continuation)
-                lock.unlock()
-            }
+    func waitForSleeperCount(
+        _ count: Int,
+        timeout: Duration = .seconds(5),
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) async {
+        let deadline = ContinuousClock.now.advanced(by: timeout)
+        while lock.withLock({ sleeperCount }) < count, ContinuousClock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+        let observed = lock.withLock { sleeperCount }
+        if observed < count {
+            XCTFail(
+                "Timed out waiting for converter debounce sleeper count \(count) (observed \(observed))",
+                file: file,
+                line: line
+            )
         }
     }
 
@@ -169,41 +203,40 @@ private nonisolated final class ConverterTestClock: MetadataFilenameDebounceCloc
 private nonisolated final class ConverterTestLoaderGate: @unchecked Sendable {
     private let lock = NSLock()
     private var entered = false
-    private var entryWaiters: [CheckedContinuation<Void, Never>] = []
+    private var released = false
     private var releaseContinuations: [CheckedContinuation<Void, Never>] = []
 
     func wait() async {
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            lock.lock()
-            entered = true
-            let waiters = entryWaiters
-            entryWaiters.removeAll()
-            releaseContinuations.append(continuation)
-            lock.unlock()
-            for waiter in waiters {
-                waiter.resume()
+            let shouldResume = lock.withLock {
+                entered = true
+                if released { return true }
+                releaseContinuations.append(continuation)
+                return false
             }
+            if shouldResume { continuation.resume() }
         }
     }
 
-    func waitForEntry() async {
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            lock.lock()
-            if entered {
-                lock.unlock()
-                continuation.resume()
-            } else {
-                entryWaiters.append(continuation)
-                lock.unlock()
-            }
+    func waitForEntry(timeout: Duration = .seconds(2)) async throws {
+        let clock = ContinuousClock()
+        let deadline = clock.now + timeout
+        while !lock.withLock({ entered }), clock.now < deadline {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        guard lock.withLock({ entered }) else {
+            XCTFail("External document loader did not enter within \(timeout)")
+            throw CocoaError(.fileReadUnknown)
         }
     }
 
     func release() {
-        lock.lock()
-        let continuations = releaseContinuations
-        releaseContinuations.removeAll()
-        lock.unlock()
+        let continuations = lock.withLock {
+            released = true
+            let pending = releaseContinuations
+            releaseContinuations.removeAll()
+            return pending
+        }
         for continuation in continuations {
             continuation.resume()
         }
@@ -395,6 +428,7 @@ nonisolated final class MetadataFilenameConverterPlanTests: XCTestCase {
         present(fixture, in: store)
 
         worker.holdInvocations()
+        defer { worker.releaseAllHeldInvocations() }
         store.updateTemplate("{{title}}", for: .metadataToFilename)
         store.selectMode(.metadataToFilename)
         await worker.waitForInvocationCount(1)
@@ -466,6 +500,7 @@ nonisolated final class MetadataFilenameConverterPlanTests: XCTestCase {
         present(fixture, in: store)
 
         worker.holdInvocations()
+        defer { worker.releaseAllHeldInvocations() }
         store.updateTemplate("{{title}}", for: .metadataToFilename)
         store.selectMode(.metadataToFilename)
         await worker.waitForInvocationCount(1)
@@ -495,7 +530,7 @@ nonisolated final class MetadataFilenameConverterPlanTests: XCTestCase {
     }
 
     @MainActor
-    func testLoaderCompletionAfterManualTypingCannotReplaceTheText() async {
+    func testLoaderCompletionAfterManualTypingCannotReplaceTheText() async throws {
         let fixture = ConverterTestFixture()
         let worker = ConverterTestPlannerWorker()
         let store = makeStore(worker: worker)
@@ -506,6 +541,7 @@ nonisolated final class MetadataFilenameConverterPlanTests: XCTestCase {
         await settle(store)
 
         let gate = ConverterTestLoaderGate()
+        defer { gate.release() }
         store.loadExternalTextFile(
             from: fixture.directory.appendingPathComponent("import.csv"),
             for: .csvToMetadata
@@ -513,7 +549,7 @@ nonisolated final class MetadataFilenameConverterPlanTests: XCTestCase {
             await gate.wait()
             return "Original Alpha.mp3,Loaded Title"
         }
-        await gate.waitForEntry()
+        try await gate.waitForEntry()
         store.setExternalSource("Original Alpha.mp3,Manual Title", for: .csvToMetadata)
         await settle(store)
         gate.release()
@@ -532,6 +568,96 @@ nonisolated final class MetadataFilenameConverterPlanTests: XCTestCase {
         XCTAssertFalse(plan.rows.contains { row in
             row.changes.contains { $0.importedValue == "Loaded Title" }
         })
+    }
+
+    @MainActor
+    func testBackgroundImportFailuresRemainVisibleInTheirOwnMode() async throws {
+        let fixture = ConverterTestFixture()
+        let store = makeStore(worker: ConverterTestPlannerWorker())
+        present(fixture, in: store)
+        let gate = QuickImportProgressiveGate()
+        defer { Task { await gate.release() } }
+        for (mode, message) in [
+            (MetadataConverterMode.csvToMetadata, "CSV permission denied"),
+            (.textToMetadata, "Text document unreadable")
+        ] {
+            store.selectMode(mode)
+            store.loadExternalTextFile(from: fixture.directory.appendingPathComponent("import"), for: mode) { _ in
+                await gate.enter()
+                throw NSError(domain: "Test", code: 1, userInfo: [NSLocalizedDescriptionKey: message])
+            }
+        }
+        store.selectMode(.metadataToText)
+        try await gate.waitUntilEntered(atLeast: 2)
+        await gate.release()
+        let deadline = ContinuousClock.now + .seconds(2)
+        while !store.loadingExternalFileModes.isEmpty, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        XCTAssertTrue(store.loadingExternalFileModes.isEmpty)
+        XCTAssertNil(store.externalFileError)
+
+        store.selectMode(.csvToMetadata)
+        XCTAssertEqual(store.externalFileError, "CSV permission denied")
+        XCTAssertNil(store.beginDispatch(for: .csvToMetadata))
+        store.setExternalSource("Manual CSV", for: .csvToMetadata)
+        XCTAssertNil(store.externalFileError)
+        store.selectMode(.textToMetadata)
+        XCTAssertEqual(store.externalFileError, "Text document unreadable")
+        XCTAssertNil(store.beginDispatch(for: .textToMetadata))
+    }
+
+    @MainActor
+    func testReplacementExternalDocumentInvalidatesReadyPlanDuringLoadAndOnFailure() async throws {
+        let fixture = ConverterTestFixture()
+        let worker = ConverterTestPlannerWorker()
+        let store = makeStore(worker: worker)
+        present(fixture, in: store)
+        store.selectMode(.csvToMetadata)
+        store.updateTemplate("{{fileName}},{{title}}", for: .csvToMetadata)
+        store.setFirstCSVRowIsHeader(false)
+        store.loadExternalTextFile(
+            from: fixture.directory.appendingPathComponent("first.csv"),
+            for: .csvToMetadata
+        ) { _ in
+            "Original Alpha.mp3,First Document Title"
+        }
+        for _ in 0..<40 where store.isLoadingExternalFile(for: .csvToMetadata) {
+            await Task.yield()
+        }
+        await settle(store)
+        XCTAssertNotNil(store.readyResult(for: .csvToMetadata))
+        XCTAssertTrue(store.displayImportPlan(for: .csvToMetadata).canApply)
+
+        // Start loading a replacement document that stalls and then fails.
+        let gate = ConverterTestLoaderGate()
+        defer { gate.release() }
+        store.loadExternalTextFile(
+            from: fixture.directory.appendingPathComponent("broken.csv"),
+            for: .csvToMetadata
+        ) { _ in
+            await gate.wait()
+            throw NSError(domain: "Test", code: 1, userInfo: [NSLocalizedDescriptionKey: "Corrupt replacement"])
+        }
+        try await gate.waitForEntry()
+
+        // While the replacement load is in flight, the previous ready plan must be invalidated.
+        XCTAssertTrue(store.isLoadingExternalFile(for: .csvToMetadata))
+        XCTAssertNil(store.readyResult(for: .csvToMetadata))
+        XCTAssertNil(store.beginDispatch(for: .csvToMetadata))
+        XCTAssertFalse(store.displayImportPlan(for: .csvToMetadata).canApply)
+
+        gate.release()
+        for _ in 0..<40 where store.isLoadingExternalFile(for: .csvToMetadata) {
+            await Task.yield()
+        }
+        await settle(store)
+
+        // After load failure, the error is surfaced and the previous plan stays un-dispatchable.
+        XCTAssertEqual(store.externalFileError, "Corrupt replacement")
+        XCTAssertNil(store.readyResult(for: .csvToMetadata))
+        XCTAssertNil(store.beginDispatch(for: .csvToMetadata))
+        XCTAssertFalse(store.displayImportPlan(for: .csvToMetadata).canApply)
     }
 
     @MainActor
@@ -799,6 +925,7 @@ nonisolated final class MetadataFilenameConverterPlanTests: XCTestCase {
         present(fixture, in: store)
 
         worker.holdInvocations()
+        defer { worker.releaseAllHeldInvocations() }
         store.updateTemplate("{{title}}", for: .metadataToFilename)
         store.selectMode(.metadataToFilename)
         await worker.waitForInvocationCount(1)
@@ -822,6 +949,7 @@ nonisolated final class MetadataFilenameConverterPlanTests: XCTestCase {
         present(fixture, in: store)
 
         worker.holdInvocations()
+        defer { worker.releaseAllHeldInvocations() }
         store.updateTemplate("{{title}}", for: .metadataToFilename)
         store.selectMode(.metadataToFilename)
         await worker.waitForInvocationCount(1)

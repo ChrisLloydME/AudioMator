@@ -49,6 +49,7 @@ struct SaveIssueLogEntry: Codable, Equatable, Identifiable {
 @MainActor
 final class SaveIssueLogStore: ObservableObject {
     @Published private(set) var entries: [SaveIssueLogEntry] = []
+    @Published private(set) var lastClearErrorMessage: String?
 
     private let fileURL: URL
     private let limit: Int
@@ -124,9 +125,21 @@ final class SaveIssueLogStore: ObservableObject {
         append(entry)
     }
 
-    func clear() {
+    @discardableResult
+    func clear() -> Bool {
+        if isPersistenceEnabled {
+            do {
+                try persistEntries([])
+            } catch {
+                lastClearErrorMessage = String(
+                    localized: "Save logs couldn’t be cleared: \(error.localizedDescription)"
+                )
+                return false
+            }
+        }
         entries = []
-        persist()
+        lastClearErrorMessage = nil
+        return true
     }
 
     private func append(_ entry: SaveIssueLogEntry) {
@@ -136,7 +149,7 @@ final class SaveIssueLogStore: ObservableObject {
             entries.removeLast(entries.count - limit)
         }
 
-        persist()
+        persistBestEffort()
     }
 
     private func load() {
@@ -161,17 +174,21 @@ final class SaveIssueLogStore: ObservableObject {
         }
     }
 
-    private func persist() {
+    private func persistBestEffort() {
         guard isPersistenceEnabled else { return }
         do {
-            let directory = fileURL.deletingLastPathComponent()
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            let data = try encoder.encode(entries)
-            try data.write(to: fileURL, options: .atomic)
+            try persistEntries(entries)
         } catch {
             // Logging is best effort. A disk/permission failure must not trap
             // the app exactly when the user needs the failure summary.
         }
+    }
+
+    private func persistEntries(_ entriesToPersist: [SaveIssueLogEntry]) throws {
+        let directory = fileURL.deletingLastPathComponent()
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let data = try encoder.encode(entriesToPersist)
+        try data.write(to: fileURL, options: .atomic)
     }
 
     private static func defaultFileURL() -> URL {

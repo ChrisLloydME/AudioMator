@@ -20,6 +20,7 @@ There is no server component, account system, or telemetry. External web pages c
 
 - App Sandbox,
 - user-selected file read/write,
+- app-scoped security bookmarks (`com.apple.security.files.bookmarks.app-scope`),
 - outgoing network client,
 - Mach lookup for the two Sparkle installer services named for the app's bundle ID.
 
@@ -27,8 +28,7 @@ The app does not request:
 
 - incoming network connections,
 - camera/microphone/contacts/etc.,
-- Keychain access,
-- app-scoped bookmark entitlement.
+- Keychain access.
 
 Both Debug and Release builds enable App Sandbox and Hardened Runtime. Debug and Release use different bundle identifiers, so their sandbox containers are separate.
 
@@ -36,15 +36,16 @@ The application in the ad-hoc release ZIP uses the Library Validation exception 
 
 ### Security-scoped file access
 
-- Watched folders and authorized save folders are stored as security-scoped bookmark data in `UserDefaults`.
+- Watched folders and authorized save folders are stored as app-scoped security bookmark data (`[.withSecurityScope]`) in `UserDefaults`.
+- Production builds enforce `.securityScopedOnly` in `BookmarkCollectionPersistence`: they do not silently fall back to unscoped bookmarks on creation or resolution failure. Failed bookmark creation rejects adding the folder/grant and surfaces an error; failed resolution retains the stored record and surfaces a warning in Settings → File Access. A successful reauthorization retires records matching the saved local path or an unambiguous legacy name. Users can also forget individual unresolved records. Automated tests running under `AudioMatorTestHost` (or injecting `.allowUnscopedFallbackForTesting`) keep a non-interactive fallback so test suites never block on folder-authorization prompts.
 - The app starts access when a folder is restored or added, and stops it when the folder is removed or the view model is deinitialized.
 - Quick Import keeps security scope for loaded files and their parent directories until the files are removed.
 - A mutation outside authorized roots computes the missing parent directories, asks the user to authorize the exact directory, and persists a grant.
 - `SecurityScopedResourceAccess.withAccess` starts and stops a one-shot scope only if starting succeeded.
 
-### Known entitlement risk
+### Unverified on-device bookmark migration
 
-The app persists `.withSecurityScope` bookmark data but does **not** include `com.apple.security.files.bookmarks.app-scope`. Apple documents that entitlement for app-scoped security bookmarks that must resolve across launches. Whether restoration works without it was not verified on a clean signed sandboxed launch. Treat cross-launch folder restoration as requiring validation.
+Cross-launch restoration with `com.apple.security.files.bookmarks.app-scope` and upgrade migration from builds `3.0.2` / `3610` (which lacked that entitlement and could have stored unscoped bookmarks that now require explicit re-authorization) remain on-device release acceptance checks; see [Release Engineering](../Development/RELEASE.md#staged-update-checks).
 
 ### Corruption handling
 
@@ -79,7 +80,7 @@ The raw metadata dump intentionally contains the full file path and tag values. 
 
 ## Network Activity
 
-All app requests are HTTP GETs. There is no upload path, multipart body, or request authentication. Opening the Online Metadata window or choosing a provider only prepares local query fields; provider clients are invoked only by an explicit provider Search/Return action, LRCLIB Auto Apply, or the explicit Find in MusicBrainz command. No full file path or audio bytes are sent.
+All app requests are HTTP GETs. There is no upload path, multipart body, or request authentication. Opening the Online Metadata window or choosing a provider only prepares local query fields; provider clients are invoked only by an explicit provider Search/Return action or LRCLIB Auto Apply. No full file path or audio bytes are sent.
 
 | Service | Hosts contacted by the app | Data sent |
 | --- | --- | --- |
@@ -133,7 +134,7 @@ The app applies the same termination guard to normal Quit and Sparkle's graceful
 
 Existing protections:
 
-- All writes go through the package's expected-version and atomic-commit path.
+- All writes go through the package's expected-version and atomic-commit path. TagLibAudioMetadata 0.8.7 pins the destination parent directory with an open descriptor, checks that the path still identifies that directory, and rechecks both directory entries immediately before descriptor-relative `renameat`. POSIX provides no atomic compare-and-replace for the destination revision. An uncoordinated external writer can still change an entry between the last check and the rename.
 - Semantic writes preflight exact field capabilities.
 - File identity (path/device/inode) and revision are revalidated inside the mutation reservation.
 - Write authority is a single coherent observation from a validated full read. A rename publishes an authority-free display projection while reserved; only a same-entry bounded full readback restores editing. A failed full readback is fail closed even if stat/version probes succeed, so a changed destination cannot be written from an old preview.
@@ -159,7 +160,7 @@ Recommended user practice: keep backups, test unfamiliar formats on copies, and 
 
 ## Dependency and Supply-Chain Risk
 
-- `TagLibAudioMetadata` (0.8.5) and `Sparkle` (2.10.1) are pinned to exact versions and revisions in `Package.resolved`.
+- `TagLibAudioMetadata` (0.8.7) and `Sparkle` (2.10.1) are pinned to exact versions and revisions in `Package.resolved`.
 - `TagLibAudioMetadata` brings TagLib 2.3.1 (LGPL-2.1/MPL-1.1) and utf8-cpp (Boost 1.0); `Sparkle` brings its MIT license and upstream external notices; see [Third-Party Notices](../THIRD_PARTY_NOTICES.md). The app bundle includes the corresponding license texts.
 - External package sources are not vendored and were not audited for this documentation.
 - No SCA, SBOM, dependency signature verification, or automated vulnerability scanning is configured.
@@ -182,7 +183,7 @@ Recommended user practice: keep backups, test unfamiliar formats on copies, and 
 
 ### Recommended, not implemented
 
-1. Add `com.apple.security.files.bookmarks.app-scope` and verify cross-launch restoration on a signed sandboxed build.
+1. Verify cross-launch app-scoped bookmark restoration and `3.0.2`/`3610` upgrade migration on a signed sandboxed build.
 2. Consider a host policy for artwork downloads and WebKit subresources; page navigation is already restricted.
 3. Keep network disclosures aligned with provider queries, fallback data, and embedded browsing behavior.
 4. Add a privacy manifest if required by distribution policy.
@@ -245,7 +246,7 @@ Issue-log persistence is best effort and never traps on an I/O failure. Each unr
 
 Session recovery decisions are sticky named reasons across automatic reads and are rechecked by the shared executor after reservation acquisition, including writes submitted with stale editor targets. Explicit Reload from Disk is the recovery path after resolving pending drafts: it clears a pending move decision for the same URL and a resolved-path failure only when the full read observed the same device/inode; a successor entry requires explicit acceptance of the reviewed fingerprint and metadata revision. Each folder-authorization prompt for reviewed metadata writes checks that the folder still contains an eligible target. Automatic activation, watched-folder reads, and quick reimport clear nothing, and the F2 journal decision survives normal reload.
 
-Path/device/inode continuity does not establish unchanged audio content. The loader requests the package's optional audio-content identity. When a revision changes, automatic typed/raw conflict resolution and Metadata Editor baseline refresh require matching non-nil audio identities; the final write retains the original audio token and exact current revision. Different PCM at the same inode is rejected under every policy. Formats or layouts without package audio-identity support require explicit reload after a revision change. Unchanged exact revisions remain writable. Tokens are session-only and hashing adds streaming I/O; optimistic checks do not eliminate the filesystem check/rename race.
+Path/device/inode continuity does not establish unchanged audio content. Inspector selection, Metadata Editor and explicit reloads request the package's optional audio-content identity. Browse and import skip that scan. Binding a token to a browsed observation requires the exact loaded version. When a revision changes, automatic typed/raw conflict resolution and Metadata Editor baseline refresh require matching non-nil audio identities; the final write retains the original audio token and exact current revision. Different PCM at the same inode is rejected under every policy. Formats or layouts without package audio-identity support require explicit reload after a revision change. Unchanged exact revisions remain writable. Tokens are session-only and hashing adds streaming I/O; optimistic checks do not eliminate the filesystem check/rename race.
 
 ## Related Documents
 

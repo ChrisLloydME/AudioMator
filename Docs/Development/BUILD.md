@@ -15,10 +15,10 @@ Environment and project values verified on 2026-12-07:
 | --- | --- |
 | Toolchain | Xcode 27.2 (27B52), Apple Swift 6.4.2 |
 | App deployment target | macOS 15.0 |
-| Package pin | Exact published `0.8.5`; [release source](https://github.com/ChrisLloydME/TagLibAudioMetadata/tree/0.8.5), revision `4abb29d4ba73db6abb14079e5a1382b4bdeb9b76` |
+| Package pin | Exact published `0.8.7`; [release source](https://github.com/ChrisLloydME/TagLibAudioMetadata/tree/0.8.7), revision `9742de24c62700ae92de69dbdba7eb06b4cea856` |
 | Package resolution file | `AudioMator.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved` |
 | Update dependency | Exact [Sparkle 2.10.1](https://github.com/sparkle-project/Sparkle/tree/2.10.1), revision `ab7d71291238df6e0492143b120c9b696a35f603` |
-| Marketing version / build | `3.0.3` / `3612` in both app configurations |
+| Marketing version / build | `3.0.3` / `3613` in both app configurations |
 | Bundle identifiers | Debug `com.TheLloydME.AudioMator.Beta`; Release `com.LloydME.AudioMator` |
 | Earlier Debug adoption | [Published 0.8.1 Debug adoption](../Engineering/TAGLIB_081_DEBUG_ADOPTION_2026-11-17.md) |
 
@@ -38,7 +38,7 @@ Select the `AudioMator` scheme and a macOS destination. Xcode resolves the remot
 xcodebuild -resolvePackageDependencies -project AudioMator.xcodeproj
 ```
 
-The committed package requirements are **exact version `0.8.5`** for `TagLibAudioMetadata` and **exact version `2.10.1`** for `Sparkle`. Resolve and validate using `AudioMator.xcodeproj`; no sibling checkout or local override is required. Keep the generated `Package.resolved` versions and revisions aligned with the published tags.
+The committed package requirements are **exact version `0.8.7`** for `TagLibAudioMetadata` and **exact version `2.10.1`** for `Sparkle`. Resolve and validate using `AudioMator.xcodeproj`; no sibling checkout or local override is required. Keep the generated `Package.resolved` versions and revisions aligned with the published tags.
 
 ## Scheme and Configurations
 
@@ -81,7 +81,7 @@ Behavior:
 - On a compile failure, keeps the Xcode exit status (for example 65) and prints no completed marker. The recognized `actool`/`AppIcon.icon` crash markers add diagnostic advice but no longer convert the run to success.
 - A failed log capture returns nonzero even when compilation completed, because an uncaptured log is not valid evidence.
 - Only when both `xcodebuild` and log capture succeed does it print `CODEX_BUILD_COMPLETED` and exit 0.
-- Does not prune. It never removes alternate derived-data directories or app bundles. `scripts/prune-app-bundles.sh` remains available as an explicit, destructive maintainer cleanup and is not invoked by this helper.
+- Does not prune. It never removes alternate derived-data directories or app bundles. `scripts/prune-app-bundles.sh` (supporting `--dry-run`) remains available as an explicit maintainer cleanup restricted to non-canonical `.deriveddata*` roots and disposable build outputs while preserving canonical Debug/Release `AudioMator.app` bundles and `.xcarchive` contents. The cleanup preserves any alternate derived-data root containing an archive and reports the reason in dry-run output.
 - Accepts only `--force`; any other argument prints usage and exits 2. The old undocumented `--full` alias was removed (commit `dcae77f3`).
 
 The script does **not** run tests, archive, sign, notarize, or package.

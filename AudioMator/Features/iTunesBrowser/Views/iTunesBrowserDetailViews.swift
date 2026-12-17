@@ -116,26 +116,10 @@ struct iTunesTrackDetailView: View {
 
             guard !Task.isCancelled else { return }
 
-            let resolvedTrack = detail.tracks.first(where: { $0.trackID == track.trackID }) ?? track
-            let preview = iTunesAlbumMatchPreview(
-                totalSelectedFiles: 1,
-                matchedAssignments: [
-                    iTunesAlbumMatchAssignment(
-                        id: "\(fileInput.id):\(resolvedTrack.trackID)",
-                        file: fileInput,
-                        track: resolvedTrack,
-                        score: 1,
-                        reason: "selected iTunes track"
-                    )
-                ],
-                unmatchedFiles: [],
-                unassignedTracks: detail.tracks.filter { $0.trackID != resolvedTrack.trackID },
-                overallScore: 1
-            )
-
-            workbenchStore = iTunesTaggingWorkbenchStore(
-                detail: detail,
-                preview: preview,
+            workbenchStore = iTunesTaggingWorkbenchStore.makeSingleTrackStore(
+                selectedTrack: track,
+                albumDetail: detail,
+                fileInput: fileInput,
                 loadedFiles: viewModel.files
             )
         }
@@ -293,7 +277,7 @@ struct iTunesAlbumDetailView: View {
                     title: "Review & Apply Tags",
                     subtitle: "Adjust assignments and choose exactly which fields to write",
                     symbolName: "square.and.pencil",
-                    isDisabled: preview.matchedAssignments.isEmpty
+                    isDisabled: !iTunesTaggingWorkbenchStore.canOpenAlbumReviewWorkbench(detail: detail, preview: preview)
                 ) {
                     workbenchStore = iTunesTaggingWorkbenchStore(
                         detail: detail,

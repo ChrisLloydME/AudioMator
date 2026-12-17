@@ -65,7 +65,7 @@ struct iTunesFileSelectionSummaryView: View {
 
     private var selectionDescription: String {
         guard let summary else {
-            return "Select files in AudioMator, then choose Find in iTunes."
+            return String(localized: "Select files in AudioMator, then open Online Metadata.")
         }
 
         if summary.isMultiFile {

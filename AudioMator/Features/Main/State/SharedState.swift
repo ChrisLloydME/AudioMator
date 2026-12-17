@@ -136,6 +136,20 @@ final class SharedState: ObservableObject {
         (selectedSidebarItem ?? .quickImport).sourceMode
     }
 
+    /// Refresh membership only after a completed manual reorder has set an order.
+    func syncCustomOrder(with files: [AudioFile]) {
+        guard !customOrder.isEmpty else { return }
+
+        let ids = files.map(\.id)
+        let idSet = Set(ids)
+        var order = customOrder.filter(idSet.contains)
+        let existing = Set(order)
+        order.append(contentsOf: ids.filter { !existing.contains($0) })
+        if order != customOrder {
+            customOrder = order
+        }
+    }
+
     func orderedMiddleListFiles(from files: [AudioFile]) -> [AudioFile] {
         let manuallyOrderedFiles = manualMiddleListFiles(from: files)
         guard let middleListSort else { return manuallyOrderedFiles }

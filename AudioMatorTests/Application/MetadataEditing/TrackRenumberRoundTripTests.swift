@@ -162,6 +162,69 @@ nonisolated final class TrackRenumberRoundTripTests: XCTestCase {
         )
         XCTAssertEqual(readback.track, 3, "An existing positive tag must remain unchanged.")
     }
+
+    @MainActor
+    func testRenumberRetiresEditedTrackLegacyAliasWhilePreservingUntouchedDiscAlias() async throws {
+        let url = try temporaryAudioCopy("mp3")
+        let pipeline = TagLibAudioMetadataPipeline()
+        _ = try pipeline.eraseAllMetadata(at: url, expectedVersion: nil)
+        _ = try pipeline.writeRawMetadataPatch(
+            RawMetadataPatch(valuesToSet: [
+                "TRACKNUMBER": ["3"],
+                "TRACKTOTAL": ["12"],
+                "DISCNUMBER": ["2"],
+                "DISCTOTAL": ["3"],
+                "TITLE": ["Legacy Alias Track"],
+            ]),
+            to: url,
+            expectedVersion: nil
+        )
+
+        let reviewed = try await pipeline.loadAudioFile(at: url, id: UUID())
+        XCTAssertEqual(reviewed.track, 3)
+        XCTAssertEqual(reviewed.trackTotal, 12)
+        XCTAssertEqual(reviewed.disc, 2)
+        XCTAssertEqual(reviewed.discTotal, 3)
+
+        let beforeRaw = try pipeline.rawMetadataValueMap(for: url)
+        XCTAssertEqual(beforeRaw["TRACKTOTAL"], ["12"])
+        XCTAssertEqual(beforeRaw["DISCTOTAL"], ["3"])
+
+        let wrapper = RoundTripRenumberPipeline()
+        let viewModel = AudioViewModelTestFactory.make(metadataPipeline: wrapper)
+        viewModel.mergeQuickImportFiles([reviewed])
+
+        let plan = viewModel.makeTrackRenumberPlan(
+            orderedFiles: [reviewed],
+            selectedIDs: [],
+            direction: .ascending,
+            startNumberText: "7"
+        )
+        XCTAssertEqual(plan.executableCount, 1)
+
+        let result = await viewModel.renumberTrackNumbers(using: plan)
+        XCTAssertEqual(result.succeeded, 1)
+        XCTAssertEqual(result.failed, 0)
+        XCTAssertEqual(wrapper.reviewedWriteCount, 1)
+
+        let readback = try await pipeline.loadAudioFile(at: url, id: reviewed.id)
+        XCTAssertEqual(readback.track, 7)
+        XCTAssertEqual(readback.trackTotal, 12)
+        XCTAssertEqual(readback.disc, 2)
+        XCTAssertEqual(readback.discTotal, 3)
+        XCTAssertEqual(readback.title, "Legacy Alias Track")
+
+        let afterRaw = try pipeline.rawMetadataValueMap(for: url)
+        XCTAssertFalse(
+            afterRaw.keys.contains { $0.uppercased() == "TRACKTOTAL" },
+            "Editing the track group must retire the recognized legacy track total alias"
+        )
+        XCTAssertEqual(
+            afterRaw["DISCTOTAL"],
+            ["3"],
+            "The untouched disc group and its legacy alias must remain intact"
+        )
+    }
 }
 
 /// Forwards every operation to the real pipeline; only the interactive folder

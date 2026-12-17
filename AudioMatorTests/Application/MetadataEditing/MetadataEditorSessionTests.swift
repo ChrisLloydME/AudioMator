@@ -423,6 +423,95 @@ nonisolated final class MetadataEditorSessionTests: XCTestCase {
         try await waitUntilLoaded(store)
     }
 
+    @MainActor
+    func testClosingMetadataEditorCancelsRemainingBackgroundReads() async throws {
+        let first = AudioFileTestFactory.makeDisplayOnly(url: URL(fileURLWithPath: "/tmp/am025-01.mp3"))
+        let second = AudioFileTestFactory.makeDisplayOnly(url: URL(fileURLWithPath: "/tmp/am025-02.mp3"))
+        let third = AudioFileTestFactory.makeDisplayOnly(url: URL(fileURLWithPath: "/tmp/am025-03.mp3"))
+        let firstGate = SessionLoadGate()
+        let pipeline = SessionMockPipeline(loadGates: [first.url: firstGate])
+        let store = MetadataEditorStore(metadataPipeline: pipeline)
+
+        store.present(targetFiles: [first, second, third])
+        XCTAssertTrue(firstGate.waitUntilStarted())
+
+        store.cancelAndClose()
+        firstGate.open()
+        try await Task.sleep(for: .milliseconds(100))
+
+        XCTAssertEqual(
+            pipeline.recordedReadURLs,
+            [first.url],
+            "Closing the Metadata Editor must cancel remaining background target reads"
+        )
+    }
+
+    func testExternalTextFileLoaderPropagatesParentTaskCancellation() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AudioMatorAM025-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
+
+        let fileURL = directory.appendingPathComponent("large.txt")
+        let payload = String(repeating: "Artist - Title\n", count: 50_000)
+        try Data(payload.utf8).write(to: fileURL)
+
+        let task = Task {
+            try await MetadataExchangeExternalTextFileLoader.load(from: fileURL)
+        }
+        task.cancel()
+
+        do {
+            _ = try await task.value
+            XCTFail("Expected CancellationError when parent task is cancelled")
+        } catch is CancellationError {
+            // Expected: cancellation propagated into detached file loader.
+        }
+    }
+
+    @MainActor
+    func testMultiFileApplyRequestAndSuccessfulTargetCleanupScaleLinearly() async throws {
+        let count = 1_500
+        let files = (0..<count).map { index in
+            AudioFileTestFactory.makeDisplayOnly(url: URL(fileURLWithPath: "/tmp/am026-\(index).mp3"))
+        }
+        let store = MetadataEditorStore(metadataPipeline: SessionMockPipeline())
+        store.present(targetFiles: files)
+        try await waitUntilLoaded(store)
+        store.windowDidAppear()
+        store.upsertField(key: "ALBUM", value: "Shared Album")
+
+        let startRequest = ContinuousClock.now
+        let request = try XCTUnwrap(store.startApply())
+        for target in request.pendingTargets {
+            let changes = request.changes(for: target.id)
+            XCTAssertEqual(changes.count, 1)
+            XCTAssertEqual(changes.first?.key, "ALBUM")
+        }
+        let lookupElapsed = ContinuousClock.now - startRequest
+        XCTAssertLessThan(lookupElapsed, .seconds(2), "Per-target change lookup should be O(1) (took \(lookupElapsed))")
+
+        let failedTarget = files[count / 2]
+        let succeededIDs = Set(files.map(\.id)).subtracting([failedTarget.id])
+        let outcome = MetadataEditorApplyOutcome(
+            presentationID: request.presentationID,
+            applyID: request.applyID,
+            succeededTargetIDs: succeededIDs,
+            failedTargetIDs: [failedTarget.id],
+            didApplyAllChanges: false
+        )
+
+        let startCleanup = ContinuousClock.now
+        let disposition = store.completeApply(outcome)
+        let cleanupElapsed = ContinuousClock.now - startCleanup
+
+        XCTAssertEqual(disposition, .remainReady)
+        XCTAssertEqual(store.targets.map(\.id), [failedTarget.id])
+        XCTAssertEqual(store.draftPropertyMaps[failedTarget.id]?["ALBUM"], ["Shared Album"])
+        XCTAssertEqual(store.draftPropertyMaps.count, 1)
+        XCTAssertLessThan(cleanupElapsed, .seconds(2), "Successful target cleanup should run in one pass (took \(cleanupElapsed))")
+    }
+
     // MARK: - Helpers
 
     @MainActor
@@ -450,9 +539,11 @@ nonisolated final class MetadataEditorSessionTests: XCTestCase {
 
 // MARK: - Fixtures
 
-private final class SessionMockPipeline: AudioMetadataPipeline, @unchecked Sendable {
+private nonisolated final class SessionMockPipeline: AudioMetadataPipeline, @unchecked Sendable {
     private let propertyMapsByURL: [URL: [String: String]]
     private let loadGates: [URL: SessionLoadGate]
+    private let lock = NSLock()
+    private var readURLs: [URL] = []
 
     init(
         propertyMapsByURL: [URL: [String: String]] = [:],
@@ -462,6 +553,10 @@ private final class SessionMockPipeline: AudioMetadataPipeline, @unchecked Senda
         self.loadGates = loadGates
     }
 
+    nonisolated var recordedReadURLs: [URL] {
+        lock.withLock { readURLs }
+    }
+
     nonisolated func loadAudioFile(at url: URL, id: UUID) async throws -> AudioFile {
         await AudioFileTestFactory.make(id: id, url: url, includeDefaultFileFingerprint: false)
     }
@@ -469,6 +564,7 @@ private final class SessionMockPipeline: AudioMetadataPipeline, @unchecked Senda
     nonisolated func rawMetadataDumpText(for url: URL) -> String? { nil }
 
     nonisolated func rawMetadataValueMap(for url: URL) throws -> RawMetadataValueMap {
+        lock.withLock { readURLs.append(url) }
         loadGates[url]?.blockLoadUntilOpened()
         return (propertyMapsByURL[url] ?? [:]).mapValues { [$0] }
     }

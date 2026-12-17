@@ -30,6 +30,8 @@ struct MetadataEditPayload: Sendable {
     var originalTrackTotal: Int?
     var originalDiscNumber: Int?
     var originalDiscTotal: Int?
+    var originalTrackNumberText: String? = nil
+    var originalDiscNumberText: String? = nil
     var trackNumberText: String
     var discNumberText: String
     var albumArtist: String
@@ -62,6 +64,9 @@ struct MetadataEditPayload: Sendable {
     /// Typed MP4-exclusive and role-aware field intents. Values are already
     /// shape-validated by the semantic editor.
     var containerFields: [MetadataFieldKey: MetadataPatchValue]
+    /// Ordered multi-value field intents (such as multi-entry field transfers)
+    /// submitted as `.values([String])` rather than flattened display text.
+    var multiValueFields: [MetadataFieldKey: [String]] = [:]
     var artwork: MetadataArtworkChange
     var changedFields: Set<MetadataFieldKey>
     var contentAdvisoryChanged: Bool
@@ -99,6 +104,99 @@ struct MetadataEditPayload: Sendable {
         return nil
     }
 
+    nonisolated struct NumberTextSpellingIntent: Sendable, Equatable {
+        let fields: Set<MetadataFieldKey>
+        let formattedText: String
+    }
+
+    nonisolated var trackNumberTextSpellingIntent: NumberTextSpellingIntent? {
+        Self.numberTextSpellingIntent(
+            changed: trackNumberTextChanged,
+            currentText: trackNumberText,
+            originalText: originalTrackNumberText,
+            currentNumber: trackNumber,
+            originalNumber: originalTrackNumber,
+            currentTotal: trackTotal,
+            originalTotal: originalTrackTotal,
+            explicitRemovals: explicitComponentRemovals,
+            numberField: .track,
+            totalField: .trackTotal
+        )
+    }
+
+    nonisolated var discNumberTextSpellingIntent: NumberTextSpellingIntent? {
+        Self.numberTextSpellingIntent(
+            changed: discNumberTextChanged,
+            currentText: discNumberText,
+            originalText: originalDiscNumberText,
+            currentNumber: discNumber,
+            originalNumber: originalDiscNumber,
+            currentTotal: discTotal,
+            originalTotal: originalDiscTotal,
+            explicitRemovals: explicitComponentRemovals,
+            numberField: .disc,
+            totalField: .discTotal
+        )
+    }
+
+    nonisolated private static func numberTextSpellingIntent(
+        changed: Bool,
+        currentText: String,
+        originalText: String?,
+        currentNumber: Int,
+        originalNumber: Int?,
+        currentTotal: Int,
+        originalTotal: Int?,
+        explicitRemovals: Set<MetadataFieldKey>,
+        numberField: MetadataFieldKey,
+        totalField: MetadataFieldKey
+    ) -> NumberTextSpellingIntent? {
+        guard changed else { return nil }
+        // Clearing a total must route through explicit component removal rather
+        // than a slash-less numberText patch, because ID3 treats number-only
+        // text patches (such as "03") as preserving the existing total.
+        if currentTotal == 0, ((originalTotal ?? 0) > 0 || explicitRemovals.contains(totalField)) {
+            return nil
+        }
+        let trimmedCurrent = currentText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedCurrent.isEmpty else { return nil }
+        let current = AudioTagNumberText.components(from: trimmedCurrent)
+        let original = originalText.map {
+            AudioTagNumberText.components(from: $0.trimmingCharacters(in: .whitespacesAndNewlines))
+        }
+
+        if !current.number.isEmpty, !AudioTagNumberText.isWritableComponent(current.number) {
+            return nil
+        }
+        if let total = current.total, !AudioTagNumberText.isWritableComponent(total) {
+            return nil
+        }
+
+        var fields: Set<MetadataFieldKey> = []
+
+        if currentNumber > 0, !current.number.isEmpty {
+            let numberTextChanged = original.map { current.number != $0.number } ?? true
+            let numberHasLeadingZero = current.number != String(currentNumber)
+            let pureNumberSpellingChange = originalNumber == currentNumber && numberTextChanged
+            if numberTextChanged && (numberHasLeadingZero || pureNumberSpellingChange) {
+                fields.insert(numberField)
+            }
+        }
+
+        let currentTotalText = current.total ?? ""
+        if currentTotal > 0, !currentTotalText.isEmpty {
+            let totalTextChanged = original.map { currentTotalText != ($0.total ?? "") } ?? true
+            let totalHasLeadingZero = currentTotalText != String(currentTotal)
+            let pureTotalSpellingChange = originalTotal == currentTotal && totalTextChanged
+            if totalTextChanged && (totalHasLeadingZero || pureTotalSpellingChange) {
+                fields.insert(totalField)
+            }
+        }
+
+        guard !fields.isEmpty else { return nil }
+        return NumberTextSpellingIntent(fields: fields, formattedText: trimmedCurrent)
+    }
+
     /// Every semantic field this payload will touch. Used by conflict groups
     /// and the all-or-nothing capability preflight.
     nonisolated var requestedFields: Set<MetadataFieldKey> {
@@ -107,13 +205,20 @@ struct MetadataEditPayload: Sendable {
         if trackNumberTextChanged {
             if originalTrackNumber != trackNumber { fields.insert(.track) }
             if originalTrackTotal != trackTotal { fields.insert(.trackTotal) }
+            if let intent = trackNumberTextSpellingIntent {
+                fields.formUnion(intent.fields)
+            }
         }
         if discNumberTextChanged {
             if originalDiscNumber != discNumber { fields.insert(.disc) }
             if originalDiscTotal != discTotal { fields.insert(.discTotal) }
+            if let intent = discNumberTextSpellingIntent {
+                fields.formUnion(intent.fields)
+            }
         }
         if case .unchanged = artwork {} else { fields.insert(.artwork) }
         fields.formUnion(containerFields.keys)
+        fields.formUnion(multiValueFields.keys)
         fields.formUnion(explicitComponentRemovals)
         return fields
     }
@@ -143,6 +248,7 @@ typealias RawMetadataValueMap = [String: [String]]
 protocol AudioMetadataPipeline: Sendable {
     nonisolated var requiresTransactionalDirectoryAccess: Bool { get }
     nonisolated func loadAudioFile(at url: URL, id: UUID) async throws -> AudioFile
+    nonisolated func browseAudioFile(at url: URL, id: UUID) async throws -> AudioFile
     nonisolated func conflictSnapshot(for url: URL) throws -> MetadataSnapshot
     nonisolated func metadataFileVersion(at url: URL) throws -> MetadataFileVersion
     nonisolated func rawMetadataDumpText(for url: URL) -> String?
@@ -219,6 +325,10 @@ protocol AudioMetadataPipeline: Sendable {
 }
 
 extension AudioMetadataPipeline {
+    nonisolated func browseAudioFile(at url: URL, id: UUID) async throws -> AudioFile {
+        try await loadAudioFile(at: url, id: id)
+    }
+
     nonisolated func writeMP4EditorPatch(
         _ fields: [MetadataFieldKey: MetadataPatchValue],
         raw: RawMetadataPatch,

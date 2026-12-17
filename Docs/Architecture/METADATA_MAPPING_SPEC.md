@@ -1,18 +1,18 @@
 # Metadata Mapping Specification
 
-Contract ID: `AM-TLAM-MAPPING-2.2`. Decision date: 2026-11-09. Status: **accepted and implemented by published TagLibAudioMetadata 0.8.5**. The package provides its native MP4 editor API under the same contract. See [Metadata Pipeline](METADATA_PIPELINE.md) for its use in AudioMator. Current capability restrictions and fixture limits are in [Dependency Limitations](../Reference/DEPENDENCY_LIMITATIONS.md). This specification remains the shared normative contract. It is not a claim that every format, tag version, or layout is writable; unsupported operations must fail safely rather than be inferred from this document. A normal failing legacy test must not be hidden to claim conformance.
+Contract ID: `AM-TLAM-MAPPING-2.2`. Decision date: 2026-11-09. Status: **accepted and implemented by published TagLibAudioMetadata 0.8.7**. The package provides its native MP4 editor API under the same contract. See [Metadata Pipeline](METADATA_PIPELINE.md) for its use in AudioMator. Current capability restrictions and fixture limits are in [Dependency Limitations](../Reference/DEPENDENCY_LIMITATIONS.md). This specification remains the shared normative contract. It is not a claim that every format, tag version, or layout is writable; unsupported operations must fail safely rather than be inferred from this document. A normal failing legacy test must not be hidden to claim conformance.
 
 AudioMator and TagLibAudioMetadata maintain one shared contract, not independently editable policies. Any normative change must update both copies, increment the contract version, and state migration and test implications. The package owns native mapping/verification; AudioMator owns edit intent and presentation. Neither repository may silently override the other layer's semantics.
 
 ## Reading entry point: one cross-layer table
 
-For the current UI name → AudioMator property → package enum case → semantic/engine key → per-format native location, use the **[complete cross-layer mapping table](../Reference/METADATA_FIELD_MAPPING_TABLE.md#complete-cross-layer-table)**. It accounts for all 100 package cases in published 0.8.5, including MP4-exclusive and Matroska registrations, plus app-only display values. It distinguishes default/optional Inspector rows, raw-editor suggestions, registered locations and withheld writes. This specification explains the policy; the reference table makes the current identities directly comparable in one place. Neither document makes the package registry a UI catalog.
+For the current UI name → AudioMator property → package enum case → semantic/engine key → per-format native location, use the **[complete cross-layer mapping table](../Reference/METADATA_FIELD_MAPPING_TABLE.md#complete-cross-layer-table)**. It accounts for all 100 package cases in published 0.8.7, including MP4-exclusive and Matroska registrations, plus app-only display values. It distinguishes default/optional Inspector rows, raw-editor suggestions, registered locations and withheld writes. This specification explains the policy; the reference table makes the current identities directly comparable in one place. Neither document makes the package registry a UI catalog.
 
 ## 1. Sources, scope, and precedence
 
 This document defines the package's metadata interoperability profile. The explicit per-format matrix and divergence decisions are normative. The [TagLib PropertyMap mapping](https://taglib.org/api/p_propertymapping.html), reviewed on 2026-11-09, supplies supplementary engine vocabulary and native mapping context. External application defaults and user-configurable mappings do not override this contract. Cross-tool testing is an interoperability oracle, not a second automatic mapping policy.
 
-The current engine baseline is TagLib 2.3.1, distributed by package 0.8.5 as the checksum-pinned revision 3 asset. The upstream revision hash used for this contract was recorded from the package release, not re-derived in this repository. The online TagLib PropertyMap table can describe newer behavior; it does not upgrade the engine or establish write support. In particular, newer documented mappings must be implemented or capability-gated before advertising them.
+The current engine baseline is TagLib 2.3.1, distributed by package 0.8.7 as the checksum-pinned revision 3 asset. The upstream revision hash used for this contract was recorded from the package release, not re-derived in this repository. The online TagLib PropertyMap table can describe newer behavior; it does not upgrade the engine or establish write support. In particular, newer documented mappings must be implemented or capability-gated before advertising them.
 
 Resolve a mapping in this order:
 
@@ -83,7 +83,9 @@ Aliases are scoped by source dialect and container. The import label `DATE` is *
 
 When a preferred native location is absent, a documented same-meaning alias can supply the projection. When preferred and alias locations agree, present one semantic value but retain source provenance. When they disagree, expose ambiguity and preserve all originals. Do not choose a value by longest string, most complete date, newest-looking year, or arbitrary dictionary order.
 
-An unrelated edit must preserve aliases, multi-values, roles, ordering and exact text, subject only to explicitly reported unavoidable container normalization. Editing an ambiguous semantic field requires an explicit resolution plan naming the locations to replace/remove. A typed clear removes the locations selected by that plan, not every key that resembles the label. Do not create duplicate aliases on save, and do not normalize the whole file just because one field changed.
+An unrelated edit must preserve aliases, multi-values, roles, ordering and exact text, subject only to explicitly reported unavoidable container normalization. Editing a field whose native identity remains ambiguous requires an explicit resolution plan naming the locations to replace or remove. A typed clear removes the locations selected by that plan, not every key that resembles the label. Do not create duplicate aliases on save, and do not normalize the whole file just because one field changed.
+
+For high-level MP4 semantic edits, the selected semantic field defines the cleanup scope. Writing a preferred native atom through the Inspector, such as Title to `©nam`, retires its registered same-meaning legacy freeform aliases, including aliases with a different stored value. Edits to unrelated fields preserve those aliases. The Metadata Editor's exact-storage path preserves untouched freeform atoms and rejects a promoted operation when it would clean up an alias outside the requested edit.
 
 An empty semantic value is not automatically a deletion. The patch model must distinguish unchanged, set, replace-values and remove. Untouched absent/present-empty distinctions survive raw operations. If a semantic API cannot represent an existing shape without loss, it must preserve it when untouched and reject or request explicit replacement when edited.
 
@@ -104,7 +106,7 @@ Total values are first-class semantic components, not private app fields. The na
 | Vorbis Comment | TRACKNUMBER and TRACKTOTAL | DISCNUMBER and DISCTOTAL | Total key without a number key |
 | APEv2 profile | TRACK and TRACKTOTAL | DISC and DISCTOTAL | Total key without a number key |
 | ASF | WM/TrackNumber native text pair | WM/PartOfSet native text pair | Only after the exact /total codec has a passing fixture; otherwise reject |
-| RIFF INFO alone | ITRK number only | No typed disc target | Unsupported; choose an existing supported ID3 surface explicitly or reject |
+| RIFF INFO alone | IPRT number only | No typed disc target | Unsupported; choose an existing supported ID3 surface explicitly or reject |
 
 Read legacy TOTALTRACKS/TOTALDISCS aliases where same-meaning provenance is established. In Vorbis/APE, also inspect combined number/total text when separate totals are absent; contradictory combined and separate totals are ambiguous. An unchanged field preserves all native spellings and arrays. Editing a pair may consolidate recognized redundant aliases only through the explicit per-file plan. Canonicalization is not a side effect of loading or editing Title.
 
@@ -187,7 +189,7 @@ See [Store ID Ranges](../Reference/DEPENDENCY_LIMITATIONS.md#store-id-ranges) fo
 | `standaloneDate (new)` | `DATE`; native-version-specific text | `TDAT (DDMM)` | `TXXX(DATE)` | `EXT(F(DATE))` | `DATE` | `DATE` | `EXT(DATE)` | `—` |
 | `releaseDate` | `RELEASEDATE`; date | `EXTFRAME(TDRL)` | `TDRL` | `EXT(F(RELEASEDATE))` | `RELEASEDATE` | `RELEASEDATE` | `—` | `—` |
 | `originalReleaseDate` | `ORIGINALDATE`; date | `TORY (year only)` | `TDOR` | `EXT(F(ORIGINALDATE))` | `ORIGINALDATE` | `ORIGINALDATE` | `WM/OriginalReleaseYear` | `—` |
-| `track` | `TRACKNUMBER`; integer component | `PAIR(TRCK)` | `PAIR(TRCK)` | `PAIR(trkn)` | `TRACKNUMBER` | `TRACK` | `PAIR(WM/TrackNumber)` | `ITRK` |
+| `track` | `TRACKNUMBER`; integer component | `PAIR(TRCK)` | `PAIR(TRCK)` | `PAIR(trkn)` | `TRACKNUMBER` | `TRACK` | `PAIR(WM/TrackNumber)` | `IPRT` |
 | `trackTotal` | `TRACKTOTAL`; integer component | `PAIR(TRCK)` | `PAIR(TRCK)` | `PAIR(trkn)` | `TRACKTOTAL` | `TRACKTOTAL` | `PAIR(WM/TrackNumber)` | `—` |
 | `disc` | `DISCNUMBER`; integer component | `PAIR(TPOS)` | `PAIR(TPOS)` | `PAIR(disk)` | `DISCNUMBER` | `DISC` | `PAIR(WM/PartOfSet)` | `—` |
 | `discTotal` | `DISCTOTAL`; integer component | `PAIR(TPOS)` | `PAIR(TPOS)` | `PAIR(disk)` | `DISCTOTAL` | `DISCTOTAL` | `PAIR(WM/PartOfSet)` | `—` |
@@ -266,7 +268,7 @@ See [Store ID Ranges](../Reference/DEPENDENCY_LIMITATIONS.md#store-id-ranges) fo
 
 Catalog coverage: 84 rows (79 baseline enum cases plus five contract-2.2 additions). The published package registry has since grown beyond that baseline, so this row count is contract history, not a current enum count; the [cross-layer table](../Reference/METADATA_FIELD_MAPPING_TABLE.md#complete-cross-layer-table) records the current inventory. Every cell has a chosen location or an explicit unsupported result. `EXT(F(K))` explicitly registers a conventional freeform; it does not classify K as a native atom. `EXTFRAME(K)` registers a product-compatible nonstandard/other-version ID3 frame and requires its own capability and tests. The source field definitions come from the local 0.6.0 registry, with the reviewed 2.2 design overrides.
 
-ASF/RIFF unsupported cells deliberately narrow the initial target; no supported current read is removed, and untouched values remain preserved. For example RIFF INFO Track Number uses ITRK in this profile; it has no typed Total Tracks/Total Discs target here. A WAV file with usable ID3 can use TRCK/TPOS through that explicitly selected surface. Never add a private RIFF field to compensate. Tracker Name has no portable target in these seven tag surfaces; module-header codecs retain their separately declared format-specific capabilities, not invented TRACKERNAME text tags. Existing XM/module title/comment/tracker-name operations must preserve their native fixed-width constraints and receive format-specific tests if changed.
+ASF/RIFF unsupported cells deliberately narrow the initial target; no supported current read is removed, and untouched values remain preserved. For example RIFF INFO Track Number uses IPRT in this profile; it has no typed Total Tracks/Total Discs target here. The Inspector writes WAV numbering through ID3 TRCK/TPOS and retains the original RIFF INFO values. Never add a private RIFF field to compensate. Tracker Name has no portable target in these seven tag surfaces; module-header codecs retain their separately declared format-specific capabilities, not invented TRACKERNAME text tags. Existing XM/module title/comment/tracker-name operations must preserve their native fixed-width constraints and receive format-specific tests if changed.
 
 Sections 8.1 and 8.2 additionally enumerate the complete MP4-exclusive and MKV-exclusive lists selected for this contract, including fields with no current Swift case. These are target registrations, not currently implemented APIs. Podcast/URL fields outside the explicit tables remain preserved or explicit custom/structured data pending a reviewed entry. Completeness here means explicit decisions for the declared package/app scope and both exclusive-field lists, not a claim to implement every field supported by another product.
 
@@ -425,7 +427,7 @@ The app never writes containers directly, falls back to an unverified raw write,
 
 ## 11. Adoption obligations
 
-The application pins published `TagLibAudioMetadata` 0.8.5, which implements this contract. Earlier adoption evidence is recorded in [Published 0.8.1 Debug adoption](../Engineering/TAGLIB_081_DEBUG_ADOPTION_2026-11-17.md). These obligations constrain any future contract revision or package adoption:
+The application pins published `TagLibAudioMetadata` 0.8.7, which implements this contract. Earlier adoption evidence is recorded in [Published 0.8.1 Debug adoption](../Engineering/TAGLIB_081_DEBUG_ADOPTION_2026-11-17.md). These obligations constrain any future contract revision or package adoption:
 
 1. Add target conformance tests alongside existing tests with explicit intent; update obsolete assertions only when implementation changes. Inventory standalone total aliases and formatted-pair private atoms; neither may be bulk-deleted or migrated during scanning.
 2. Change the package registry, full-fidelity snapshot and patch planner together. Keep semantic keys separate from the engine PropertyMap dialect. Publish the mapping contract version separately from the package version. Do not silently reinterpret a public enum on a patch release.
@@ -450,7 +452,7 @@ The following are contract requirements. The application-side release gate and c
 
 ## 13. Historical 0.6.0 baseline (context for the contract decisions)
 
-> Historical record, not current behavior: this section describes the package 0.6.0 baseline that motivated contract 2.2, so the divergence decisions above can be read in context. Published 0.8.1 implemented the contract, and the current 0.8.5 pin retains it. Current capability restrictions are in [Dependency Limitations](../Reference/DEPENDENCY_LIMITATIONS.md).
+> Historical record, not current behavior: this section describes the package 0.6.0 baseline that motivated contract 2.2, so the divergence decisions above can be read in context. Published 0.8.1 implemented the contract, and the current 0.8.7 pin retains it. Current capability restrictions are in [Dependency Limitations](../Reference/DEPENDENCY_LIMITATIONS.md).
 
 At the inspected package 0.6.0 revision, `.date` is labeled Recording Date and rejected for typed MP4 writes; `.releaseDate` maps to ©day; Basic year is a four-character projection. At that baseline, AudioMator mapped Year directly to `.date` and could discard the rest of DATE when that field was edited. Its then-current Inspector allowed unsupported MP4 Year intent. These are known differences from the target, not reasons to amend the target back to current behavior.
 

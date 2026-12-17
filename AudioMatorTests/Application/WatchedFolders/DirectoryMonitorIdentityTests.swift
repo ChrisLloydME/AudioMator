@@ -254,6 +254,33 @@ nonisolated final class DirectoryMonitorIdentityTests: XCTestCase {
     // MARK: - Reconciliation identity/status (timing-independent)
 
     @MainActor
+    func testDescriptorPressureRequestsFollowUpAfterRetiringObsoleteBinding() async throws {
+        let fixture = try DirectoryMonitorFixture()
+        defer { fixture.cleanup() }
+        let replacement = fixture.rootURL.appendingPathComponent("replacement", isDirectory: true)
+        try FileManager.default.createDirectory(at: replacement, withIntermediateDirectories: false)
+        let fileSystem = InstrumentedDirectoryMonitorFileSystem(maximumOpenDescriptors: 2)
+        let controller = DirectoryMonitorController(
+            rootURL: fixture.rootURL, limit: 8, fileSystem: fileSystem, onEvent: { _ in }
+        )
+        defer { controller.stop() }
+        XCTAssertEqual(controller.reconcile(directories: [fixture.watchedURL]).activeDirectoryCount, 2)
+
+        let degraded = controller.reconcile(directories: [replacement])
+        XCTAssertEqual(degraded.failedToOpenCount, 1)
+        XCTAssertEqual(degraded.closedDirectoryCount, 1)
+        XCTAssertTrue(degraded.needsFollowUpScan)
+
+        let closed = await waitUntil { fileSystem.closedDescriptors == 1 }
+        XCTAssertTrue(closed, "The obsolete descriptor must actually close")
+        let recovered = controller.reconcile(directories: [replacement])
+        XCTAssertEqual(recovered.failedToOpenCount, 0)
+        XCTAssertEqual(recovered.activeDirectoryCount, 2)
+        XCTAssertNotNil(recovered.binding(forKey: FileSystemPathSemantics.key(for: replacement)))
+        XCTAssertFalse(controller.reconcile(directories: [replacement]).needsFollowUpScan)
+    }
+
+    @MainActor
     func testUnchangedAttachmentsKeepInstanceTokensAndRequestNoFollowUpScan() throws {
         let fixture = try DirectoryMonitorFixture()
         defer { fixture.cleanup() }
@@ -621,6 +648,148 @@ nonisolated final class DirectoryMonitorIdentityTests: XCTestCase {
         return condition()
     }
 
+    // MARK: - Intent generation ordering and lock-free I/O (AM-016, AM-047)
+
+    @MainActor
+    func testSupersededReconciliationCannotOverwriteNewerBindingsOrAdvanceGeneration() async throws {
+        let fixture = try DirectoryMonitorFixture()
+        defer { fixture.cleanup() }
+        let oldURL = fixture.rootURL.appendingPathComponent("OldDir", isDirectory: true)
+        let newURL = fixture.rootURL.appendingPathComponent("NewDir", isDirectory: true)
+        try FileManager.default.createDirectory(at: oldURL, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: newURL, withIntermediateDirectories: true)
+
+        let oldKey = FileSystemPathSemantics.key(for: oldURL.standardizedFileURL)
+        let newKey = FileSystemPathSemantics.key(for: newURL.standardizedFileURL)
+
+        let enteredOldIdentity = DispatchSemaphore(value: 0)
+        let releaseOldIdentity = DispatchSemaphore(value: 0)
+        let gatedFS = GatedDirectoryMonitorFileSystem(
+            gateURLKey: oldKey,
+            onEnter: { enteredOldIdentity.signal() },
+            waitBeforeProceed: { _ = releaseOldIdentity.wait(timeout: .now() + 5) }
+        )
+
+        let controller = DirectoryMonitorController(
+            rootURL: fixture.rootURL,
+            limit: 8,
+            fileSystem: gatedFS,
+            onEvent: { _ in }
+        )
+        defer {
+            releaseOldIdentity.signal()
+            controller.stop()
+        }
+
+        // Pass 1 starts with intentGeneration = 1 and blocks during I/O for OldDir.
+        let staleTask = Task.detached {
+            controller.reconcile(directories: [oldURL], intentGeneration: 1)
+        }
+        XCTAssertEqual(
+            enteredOldIdentity.wait(timeout: .now() + 5),
+            .success,
+            "Stale reconciliation should enter filesystem I/O for OldDir"
+        )
+
+        // Pass 2 runs with intentGeneration = 2 while pass 1 is still in I/O.
+        let newerResult = controller.reconcile(directories: [newURL], intentGeneration: 2)
+        XCTAssertFalse(newerResult.wasSuperseded)
+        XCTAssertNotNil(newerResult.binding(forKey: newKey))
+        XCTAssertNil(newerResult.binding(forKey: oldKey))
+        let newerGeneration = newerResult.reconciliationGeneration
+
+        // Release pass 1; it must recognize supersession, leave NewDir bound,
+        // avoid bumping reconciliationGeneration, and close any opened descriptors.
+        releaseOldIdentity.signal()
+        let staleResult = await staleTask.value
+        XCTAssertTrue(staleResult.wasSuperseded)
+        XCTAssertEqual(staleResult.reconciliationGeneration, newerGeneration)
+        XCTAssertFalse(staleResult.needsFollowUpScan)
+
+        let snapshot = controller.snapshot()
+        XCTAssertEqual(snapshot.reconciliationGeneration, newerGeneration)
+        XCTAssertNotNil(controller.binding(forKey: newKey))
+        XCTAssertNil(controller.binding(forKey: oldKey))
+
+        // An older intent arriving strictly after pass 2 must also be rejected immediately.
+        let lateResult = controller.reconcile(directories: [oldURL], intentGeneration: 1)
+        XCTAssertTrue(lateResult.wasSuperseded)
+        XCTAssertEqual(lateResult.reconciliationGeneration, newerGeneration)
+        XCTAssertNotNil(controller.binding(forKey: newKey))
+        XCTAssertNil(controller.binding(forKey: oldKey))
+
+        controller.stop()
+        let closedAll = await waitUntil { gatedFS.openAttempts == gatedFS.closedDescriptors }
+        XCTAssertTrue(
+            closedAll,
+            "Expected balanced descriptor closes (\(gatedFS.openAttempts) opens vs \(gatedFS.closedDescriptors) closes)"
+        )
+    }
+
+    @MainActor
+    func testSnapshotAndStopDoNotBlockWhileReconcileWaitsOnSlowFilesystemIO() async throws {
+        let fixture = try DirectoryMonitorFixture()
+        defer { fixture.cleanup() }
+        let slowURL = fixture.rootURL.appendingPathComponent("SlowVolumeDir", isDirectory: true)
+        try FileManager.default.createDirectory(at: slowURL, withIntermediateDirectories: true)
+        let slowKey = FileSystemPathSemantics.key(for: slowURL.standardizedFileURL)
+
+        let enteredSlowIO = DispatchSemaphore(value: 0)
+        let releaseSlowIO = DispatchSemaphore(value: 0)
+        let gatedFS = GatedDirectoryMonitorFileSystem(
+            gateURLKey: slowKey,
+            onEnter: { enteredSlowIO.signal() },
+            waitBeforeProceed: { _ = releaseSlowIO.wait(timeout: .now() + 5) }
+        )
+
+        let controller = DirectoryMonitorController(
+            rootURL: fixture.rootURL,
+            limit: 8,
+            fileSystem: gatedFS,
+            onEvent: { _ in }
+        )
+        defer {
+            releaseSlowIO.signal()
+            controller.stop()
+        }
+
+        let slowTask = Task.detached {
+            controller.reconcile(directories: [slowURL], intentGeneration: 1)
+        }
+        XCTAssertEqual(
+            enteredSlowIO.wait(timeout: .now() + 5),
+            .success,
+            "Reconcile should reach gated filesystem I/O"
+        )
+
+        // While slow I/O is blocked, main-actor snapshot() and stop() must return promptly.
+        let start = ContinuousClock.now
+        let snapshot = controller.snapshot()
+        XCTAssertFalse(snapshot.isStopped)
+        controller.stop()
+        let stoppedSnapshot = controller.snapshot()
+        let elapsed = ContinuousClock.now - start
+
+        XCTAssertTrue(stoppedSnapshot.isStopped)
+        XCTAssertTrue(stoppedSnapshot.bindings.isEmpty)
+        XCTAssertLessThan(
+            elapsed,
+            .milliseconds(250),
+            "snapshot() and stop() must not block on slow filesystem I/O (elapsed: \(elapsed))"
+        )
+
+        releaseSlowIO.signal()
+        let slowResult = await slowTask.value
+        XCTAssertEqual(slowResult.activeDirectoryCount, 0)
+        XCTAssertTrue(slowResult.bindings.isEmpty)
+
+        let closedAll = await waitUntil { gatedFS.openAttempts == gatedFS.closedDescriptors }
+        XCTAssertTrue(
+            closedAll,
+            "Expected balanced descriptor closes after stop during slow I/O (\(gatedFS.openAttempts) opens vs \(gatedFS.closedDescriptors) closes)"
+        )
+    }
+
     private func settle(for duration: Duration = .milliseconds(300)) async {
         try? await Task.sleep(for: duration)
     }
@@ -661,14 +830,18 @@ private nonisolated final class InstrumentedDirectoryMonitorFileSystem: Director
     private let base: any DirectoryMonitorFileSystem
     private let descriptorIdentityTransform: (@Sendable (DirectoryMonitorIdentity) -> DirectoryMonitorIdentity)?
     private let lock = NSLock()
+    private let maximumOpenDescriptors: Int
+    private var openDescriptorCount = 0
     private var openAttemptCount = 0
     private var closedDescriptorCount = 0
 
     nonisolated init(
         base: any DirectoryMonitorFileSystem = NativeDirectoryMonitorFileSystem(),
+        maximumOpenDescriptors: Int = .max,
         descriptorIdentityTransform: (@Sendable (DirectoryMonitorIdentity) -> DirectoryMonitorIdentity)? = nil
     ) {
         self.base = base
+        self.maximumOpenDescriptors = maximumOpenDescriptors
         self.descriptorIdentityTransform = descriptorIdentityTransform
     }
 
@@ -681,8 +854,13 @@ private nonisolated final class InstrumentedDirectoryMonitorFileSystem: Director
     }
 
     nonisolated func openDirectoryDescriptor(at url: URL) -> CInt {
-        lock.withLock { openAttemptCount += 1 }
-        return base.openDirectoryDescriptor(at: url)
+        lock.withLock {
+            openAttemptCount += 1
+            guard openDescriptorCount < maximumOpenDescriptors else { return -1 }
+            let descriptor = base.openDirectoryDescriptor(at: url)
+            if descriptor >= 0 { openDescriptorCount += 1 }
+            return descriptor
+        }
     }
 
     nonisolated func identity(ofDescriptor descriptor: CInt) -> DirectoryMonitorIdentity? {
@@ -692,6 +870,71 @@ private nonisolated final class InstrumentedDirectoryMonitorFileSystem: Director
 
     nonisolated func identity(at url: URL) -> DirectoryMonitorIdentity? {
         base.identity(at: url)
+    }
+
+    nonisolated func closeDescriptor(_ descriptor: CInt) {
+        base.closeDescriptor(descriptor)
+        lock.withLock {
+            openDescriptorCount -= 1
+            closedDescriptorCount += 1
+        }
+    }
+}
+
+/// Blocks `identity(at:)` once for a targeted directory key so tests can
+/// deterministically interleave concurrent reconciles, snapshots, and `stop()`.
+private nonisolated final class GatedDirectoryMonitorFileSystem: DirectoryMonitorFileSystem, @unchecked Sendable {
+    private let base = NativeDirectoryMonitorFileSystem()
+    private let gateURLKey: String
+    private let onEnter: @Sendable () -> Void
+    private let waitBeforeProceed: @Sendable () -> Void
+    private let lock = NSLock()
+    private var didGate = false
+    private var openAttemptCount = 0
+    private var closedDescriptorCount = 0
+
+    nonisolated init(
+        gateURLKey: String,
+        onEnter: @escaping @Sendable () -> Void,
+        waitBeforeProceed: @escaping @Sendable () -> Void
+    ) {
+        self.gateURLKey = gateURLKey
+        self.onEnter = onEnter
+        self.waitBeforeProceed = waitBeforeProceed
+    }
+
+    nonisolated var openAttempts: Int {
+        lock.withLock { openAttemptCount }
+    }
+
+    nonisolated var closedDescriptors: Int {
+        lock.withLock { closedDescriptorCount }
+    }
+
+    nonisolated func openDirectoryDescriptor(at url: URL) -> CInt {
+        let fd = base.openDirectoryDescriptor(at: url)
+        if fd >= 0 {
+            lock.withLock { openAttemptCount += 1 }
+        }
+        return fd
+    }
+
+    nonisolated func identity(ofDescriptor descriptor: CInt) -> DirectoryMonitorIdentity? {
+        base.identity(ofDescriptor: descriptor)
+    }
+
+    nonisolated func identity(at url: URL) -> DirectoryMonitorIdentity? {
+        let key = FileSystemPathSemantics.key(for: url.standardizedFileURL)
+        let shouldGate: Bool = lock.withLock {
+            guard key == gateURLKey, !didGate else { return false }
+            didGate = true
+            return true
+        }
+        if shouldGate {
+            onEnter()
+            waitBeforeProceed()
+        }
+        return base.identity(at: url)
     }
 
     nonisolated func closeDescriptor(_ descriptor: CInt) {

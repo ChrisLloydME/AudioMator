@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import XCTest
 import TagLibAudioMetadata
@@ -635,6 +636,16 @@ nonisolated final class LRCLIBLyricsTests: XCTestCase {
             try await waitForSearchToFinish(store)
 
             let beforeMap = try base.rawMetadataValueMap(for: fixtureURL)
+            let beforeAudioHash = try encodedAudioPayloadSHA256(for: fixtureURL, fileExtension: fileExtension)
+            let beforeFLACAudioIdentity: MetadataAudioContentIdentity? = if fileExtension == "flac" {
+                try XCTUnwrap(
+                    try TagLibMetadataManager.readSnapshot(from: fixtureURL, includingAudioContent: true).audioContentIdentity,
+                    "Expected FLAC audio content identity before apply"
+                )
+            } else {
+                nil
+            }
+
             store.startManualApply(writer: viewModel)
             try await LRCLIBLyricsTestSupport.waitForOperationToDrain(store)
 
@@ -643,18 +654,102 @@ nonisolated final class LRCLIBLyricsTests: XCTestCase {
             XCTAssertEqual(store.appliedCandidateID, candidate.id, fileExtension)
 
             let afterMap = try base.rawMetadataValueMap(for: fixtureURL)
-            XCTAssertEqual(afterMap["LYRICS"], [syncedLyrics], fileExtension)
-            XCTAssertEqual(afterMap["TITLE"], beforeMap["TITLE"], fileExtension)
-            XCTAssertEqual(afterMap["ARTIST"], beforeMap["ARTIST"], fileExtension)
-            XCTAssertEqual(afterMap["CUSTOM-KEEP"], ["untouched"], fileExtension)
+            var expectedAfterMap = beforeMap
+            expectedAfterMap["LYRICS"] = [syncedLyrics]
+            XCTAssertEqual(
+                afterMap,
+                expectedAfterMap,
+                "Manual LRCLIB apply must change only LYRICS and preserve all other raw metadata (\(fileExtension))"
+            )
+
+            let afterAudioHash = try encodedAudioPayloadSHA256(for: fixtureURL, fileExtension: fileExtension)
+            XCTAssertEqual(
+                afterAudioHash,
+                beforeAudioHash,
+                "Encoded audio payload bytes must be identical before and after lyrics apply (\(fileExtension))"
+            )
             if fileExtension == "flac" {
-                // The package exposes an audio-content identity for FLAC; M4A does
-                // not through the pinned package, so that check is flac-only and
-                // the tag-map readback above remains the independent disk evidence.
-                let snapshot = try TagLibMetadataManager.readSnapshot(from: fixtureURL, includingAudioContent: true)
-                XCTAssertNotNil(snapshot.audioContentIdentity, fileExtension)
+                let afterFLACAudioIdentity = try XCTUnwrap(
+                    try TagLibMetadataManager.readSnapshot(from: fixtureURL, includingAudioContent: true).audioContentIdentity,
+                    "Expected FLAC audio content identity after apply"
+                )
+                XCTAssertEqual(
+                    afterFLACAudioIdentity,
+                    beforeFLACAudioIdentity,
+                    "FLAC audio content identity must match pre-write identity"
+                )
             }
         }
+    }
+
+    private func encodedAudioPayloadSHA256(for url: URL, fileExtension: String) throws -> Data {
+        let bytes = try Data(contentsOf: url)
+        var hasher = SHA256()
+
+        switch fileExtension.lowercased() {
+        case "flac":
+            // Native FLAC begins with "fLaC" followed by metadata blocks; bit 7 of
+            // the first byte of each block header marks the last metadata block.
+            XCTAssertGreaterThanOrEqual(bytes.count, 4)
+            XCTAssertEqual(Data(bytes.prefix(4)), Data("fLaC".utf8))
+            var offset = 4
+            var foundLastBlock = false
+            while offset + 4 <= bytes.count {
+                let header = bytes[offset]
+                let blockLength = (Int(bytes[offset + 1]) << 16)
+                    | (Int(bytes[offset + 2]) << 8)
+                    | Int(bytes[offset + 3])
+                offset += 4 + blockLength
+                if (header & 0x80) != 0 {
+                    foundLastBlock = true
+                    break
+                }
+            }
+            XCTAssertTrue(foundLastBlock, "Expected valid FLAC metadata block chain")
+            XCTAssertLessThan(offset, bytes.count, "Expected FLAC audio frames after metadata blocks")
+            hasher.update(data: bytes[offset...])
+
+        case "m4a", "mp4", "m4b":
+            // Walk top-level ISO BMFF boxes and hash every `mdat` payload.
+            var offset = 0
+            var foundMdat = false
+            while offset + 8 <= bytes.count {
+                let size32 = (UInt64(bytes[offset]) << 24)
+                    | (UInt64(bytes[offset + 1]) << 16)
+                    | (UInt64(bytes[offset + 2]) << 8)
+                    | UInt64(bytes[offset + 3])
+                let boxType = String(decoding: bytes[(offset + 4)..<(offset + 8)], as: UTF8.self)
+                let headerSize: Int
+                let boxSize: Int
+                if size32 == 1 {
+                    guard offset + 16 <= bytes.count else { break }
+                    var size64: UInt64 = 0
+                    for i in 0..<8 {
+                        size64 = (size64 << 8) | UInt64(bytes[offset + 8 + i])
+                    }
+                    headerSize = 16
+                    boxSize = Int(size64)
+                } else if size32 == 0 {
+                    headerSize = 8
+                    boxSize = bytes.count - offset
+                } else {
+                    headerSize = 8
+                    boxSize = Int(size32)
+                }
+                guard boxSize >= headerSize, offset + boxSize <= bytes.count else { break }
+                if boxType == "mdat" {
+                    foundMdat = true
+                    hasher.update(data: bytes[(offset + headerSize)..<(offset + boxSize)])
+                }
+                offset += boxSize
+            }
+            XCTAssertTrue(foundMdat, "Expected MP4 mdat box carrying encoded audio")
+
+        default:
+            XCTFail("Unsupported fixture extension for encoded audio hash: \(fileExtension)")
+        }
+
+        return Data(hasher.finalize())
     }
 
     // MARK: - Bulk application (AM-05 mixed queue)
@@ -701,6 +796,77 @@ nonisolated final class LRCLIBLyricsTests: XCTestCase {
         XCTAssertEqual(intent.entries.first?.candidateID, exact.id)
         XCTAssertEqual(intent.entries.first?.lyrics, "[00:01.00]Right")
         XCTAssertNotNil(intent.entries.first?.write)
+    }
+
+    @MainActor
+    func testAutoApplySummaryPreservesSearchFailuresUnmatchedAndWrittenFiles() async throws {
+        let directory = try LRCLIBLyricsTestSupport.makeTemporaryDirectory()
+        addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
+
+        let matched = try LRCLIBLyricsTestSupport.makeObservedFile(
+            named: "matched.mp3",
+            directory: directory,
+            title: "Matched Song",
+            artist: "Artist"
+        )
+        let failedSearch = try LRCLIBLyricsTestSupport.makeObservedFile(
+            named: "outage.mp3",
+            directory: directory,
+            title: "Outage Song",
+            artist: "Artist"
+        )
+        let unmatched = try LRCLIBLyricsTestSupport.makeObservedFile(
+            named: "unmatched.mp3",
+            directory: directory,
+            title: "Unmatched Song",
+            artist: "Artist"
+        )
+
+        let matchedCandidate = LRCLIBLyricsTestSupport.makeCandidate(
+            id: 501,
+            track: "Matched Song",
+            artist: "Artist",
+            syncedLyrics: "[00:01.00]Matched"
+        )
+
+        // 1) Pure outage must report failure, not "No Synced Lyrics Available".
+        let outageClient = LRCLIBGatedClient(
+            errorsByTrackName: ["Outage Song": LRCLIBClientError.requestFailed(statusCode: 503)]
+        )
+        let outageVM = AudioViewModelTestFactory.make(metadataPipeline: LRCLIBRecordingPipeline(reloadFile: nil))
+        outageVM.mergeQuickImportFiles([failedSearch])
+        let outageStore = LRCLIBLyricsBrowserStore(client: outageClient)
+        outageStore.seed(from: [failedSearch])
+        XCTAssertTrue(outageStore.startAutoApply(writer: outageVM))
+        try await LRCLIBLyricsTestSupport.waitForOperationToDrain(outageStore)
+        XCTAssertEqual(outageVM.metadataWriteHUD?.style, .failure)
+        XCTAssertNotEqual(outageVM.metadataWriteHUD?.title, "No Synced Lyrics Available")
+
+        // 2) Mixed queue preserves matched write, search failure, and unmatched file in one summary.
+        let mixedClient = LRCLIBGatedClient(
+            candidatesByTrackName: [
+                "Matched Song": [matchedCandidate],
+                "Unmatched Song": []
+            ],
+            errorsByTrackName: [
+                "Outage Song": LRCLIBClientError.requestFailed(statusCode: 503)
+            ]
+        )
+        let pipeline = LRCLIBRecordingPipeline(reloadFile: matched)
+        let mixedVM = AudioViewModelTestFactory.make(metadataPipeline: pipeline)
+        mixedVM.mergeQuickImportFiles([matched, failedSearch, unmatched])
+        let mixedStore = LRCLIBLyricsBrowserStore(client: mixedClient)
+        mixedStore.seed(from: [matched, failedSearch, unmatched])
+        XCTAssertTrue(mixedStore.startAutoApply(writer: mixedVM))
+        try await LRCLIBLyricsTestSupport.waitForOperationToDrain(mixedStore)
+
+        XCTAssertEqual(pipeline.rawWriteCount, 1)
+        XCTAssertEqual(mixedVM.metadataWriteHUD?.style, .warning)
+        XCTAssertEqual(mixedVM.metadataWriteHUD?.title, "Changes Saved to Some Files")
+        let subtitle = try XCTUnwrap(mixedVM.metadataWriteHUD?.subtitle)
+        XCTAssertTrue(subtitle.contains("1 of 3"), "Expected full 3-file queue denominator in \(subtitle)")
+        XCTAssertTrue(subtitle.contains("outage.mp3"), "Expected failed lookup file in \(subtitle)")
+        XCTAssertTrue(subtitle.contains("unmatched.mp3") || subtitle.contains("1 file was skipped"), "Expected unmatched file in \(subtitle)")
     }
 
     @MainActor

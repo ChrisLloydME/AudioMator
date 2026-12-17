@@ -423,10 +423,12 @@ extension AudioViewModel {
             || (renameJournalRecovery.operations.isEmpty && !renameJournalRecovery.issues.isEmpty)
         presentMetadataWriteHUD(
             style: .warning,
-            title: String(localized: "Interrupted Rename Needs Attention"),
+            title: hasPrepared
+                ? String(localized: "Interrupted Rename Needs Attention")
+                : String(localized: "Saved Rename Record Needs Review"),
             subtitle: hasPrepared
                 ? String(localized: "A rename was interrupted before it finished or has a recovery record that needs inspection. No files were changed automatically. Open Settings > Folders, then Rename Recovery to review the recorded locations and restore the original names.")
-                : String(localized: "A finished rename record needs review. Open Settings > Folders, then Rename Recovery to inspect or remove it. No files are moved automatically."),
+                : String(localized: "A completed rename record was kept for review (for example, because the volume didn’t support folder durability sync). No files are moved automatically. Open Settings > Folders, then Rename Recovery to inspect or remove it."),
             summary: String(localized: "Rename Recovery")
         )
     }
@@ -504,21 +506,53 @@ extension AudioViewModel {
             seenDirectories.insert(FileSystemPathSemantics.key(for: $0)).inserted
         }
 
+        let hasUnsupportedDirectoryBarrier = manifest.phase == .committed
+            && manifest.diagnostics.contains(RenameJournalDiagnosticCode.directoryBarrierUnsupported.rawValue)
+
+        let phaseTitle: String
+        if manifest.phase == .prepared {
+            phaseTitle = String(localized: "Interrupted")
+        } else if hasUnsupportedDirectoryBarrier {
+            phaseTitle = String(localized: "Completed (Durability Unverified)")
+        } else {
+            phaseTitle = String(localized: "Completed")
+        }
+
+        let statusTitle: String
+        if hasUnsupportedDirectoryBarrier {
+            switch classification.status {
+            case .committedConfirmed:
+                statusTitle = String(localized: "Completed — folder durability sync wasn’t supported")
+            case .committedUncertain:
+                statusTitle = String(localized: "Completed record couldn’t be verified (durability sync wasn’t supported)")
+            default:
+                statusTitle = renameJournalStatusTitle(classification.status)
+            }
+        } else {
+            statusTitle = renameJournalStatusTitle(classification.status)
+        }
+
+        var detailParts: [String] = []
+        if hasUnsupportedDirectoryBarrier {
+            detailParts.append(
+                String(localized: "The volume did not support folder durability sync. Verify the renamed files and choose Remove Record to clear this entry.")
+            )
+        }
+        if !classification.issueCodes.isEmpty {
+            detailParts.append(classification.issueCodes.map(\.rawValue).joined(separator: ", "))
+        }
+
         return RenameJournalRecoveryOperationPresentation(
             id: manifest.operationID,
-            phaseTitle: manifest.phase == .prepared
-                ? String(localized: "Interrupted")
-                : String(localized: "Completed"),
+            phaseTitle: phaseTitle,
             isPrepared: manifest.phase == .prepared,
-            statusTitle: renameJournalStatusTitle(classification.status),
+            statusTitle: statusTitle,
             entries: entries,
             canRestore: manifest.phase == .prepared && restorableStatuses.contains(classification.status),
             canAuthorizeAndRestore: manifest.phase == .prepared && classification.status == .preparedUnavailable,
             canAcknowledge: acknowledgeableStatuses.contains(classification.status),
             missingDirectoryURLs: uniqueMissingDirectories,
-            detailText: classification.issueCodes.isEmpty
-                ? nil
-                : classification.issueCodes.map(\.rawValue).joined(separator: ", ")
+            detailText: detailParts.isEmpty ? nil : detailParts.joined(separator: " ")
         )
     }
 

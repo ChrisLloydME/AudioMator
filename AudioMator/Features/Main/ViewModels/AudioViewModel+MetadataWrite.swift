@@ -30,7 +30,7 @@ nonisolated func unsupportedMetadataWriteFields(
 /// revision authority.
 private struct InspectorWritePlan: Sendable {
     enum Route: Sendable {
-        case draft(ReviewedMetadataDraft)
+        case draft(ReviewedMetadataDraft, Task<MetadataAudioContentIdentity?, Never>?)
         case strict(ReviewedMetadataWrite)
         case rejected(String)
     }
@@ -227,7 +227,7 @@ extension AudioViewModel {
         var conflictAwareWrites: [ReviewedMetadataWrite] = []
         for plan in plans {
             switch plan.route {
-            case .draft(let draft): conflictAwareWrites.append(draft.write)
+            case .draft(let draft, _): conflictAwareWrites.append(draft.write)
             case .strict(let write): strictWrites.append(write)
             case .rejected: break
             }
@@ -357,7 +357,8 @@ extension AudioViewModel {
         }
         guard let write = ReviewedMetadataWriteFactory.semanticWrite(
             edit: edit,
-            comparedTo: sourceFile
+            comparedTo: sourceFile,
+            projector: metadataPipeline
         ) else {
             return plan(.rejected(Self.inspectorSourceUnavailableMessage))
         }
@@ -371,9 +372,13 @@ extension AudioViewModel {
             break
         }
 
-        // A genuinely unchanged edit produces no write; the executor classifies
-        // the frozen projection as a no-op and reports success without a writer.
+        // If the draft is dirty but projects to no writable metadata operations
+        // (for example a padding-only number text edit), reject instead of
+        // reporting a false save success.
         if write.isNoOp {
+            if edit.hasUnsavedChanges(comparedTo: sourceFile) {
+                return plan(.rejected(Self.inspectorNoOpWriteMessage))
+            }
             return plan(.strict(write))
         }
 
@@ -383,7 +388,7 @@ extension AudioViewModel {
                 write: write,
                 baseline: baseline,
                 policy: policy
-            )))
+            ), inspectorAudioContent[sourceFile.snapshotID]))
         }
         return plan(.strict(write))
     }
@@ -397,8 +402,28 @@ extension AudioViewModel {
             return .failure(message)
         case .strict(let write):
             return await executeReviewedMetadataWrite(write, publication: publication)
-        case .draft(let draft):
-            return await executeReviewedDraftMetadataWrite(draft, publication: publication)
+        case .draft(let draft, let capture):
+            guard let capture, draft.policy != .requireReload else {
+                return await executeReviewedDraftMetadataWrite(draft, publication: publication)
+            }
+
+            let target = draft.write.target
+            let revisionDrifted = await Task.detached { [metadataPipeline] in
+                guard let version = try? metadataPipeline.metadataFileVersion(at: target.url) else {
+                    return false
+                }
+                return version != target.version
+            }.value
+            // This read only decides whether to await the original observation's
+            // capture. The resolver independently validates the revision and
+            // identity in the reservation, including drift after this check.
+            guard revisionDrifted, let identity = await capture.value else {
+                return await executeReviewedDraftMetadataWrite(draft, publication: publication)
+            }
+            let bound = ReviewedMetadataDraft(
+                write: draft.write, baseline: draft.baseline.bindingAudioContent(identity), policy: draft.policy
+            )
+            return await executeReviewedDraftMetadataWrite(bound, publication: publication)
         }
     }
 
@@ -439,6 +464,10 @@ extension AudioViewModel {
 
     private static var inspectorRecoveryRequiredMessage: String {
         String(localized: "The file couldn’t be checked after it moved. Before editing, choose Reload from Disk from the file’s context menu.")
+    }
+
+    private static var inspectorNoOpWriteMessage: String {
+        String(localized: "No writable metadata changes were produced for this file.")
     }
 
     func presentBatchMetadataOperationSummary(_ summary: BatchMetadataOperationSummary) {

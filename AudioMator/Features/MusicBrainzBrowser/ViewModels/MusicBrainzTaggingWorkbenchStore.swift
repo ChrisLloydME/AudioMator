@@ -480,6 +480,7 @@ final class MusicBrainzTaggingWorkbenchStore: ObservableObject, Identifiable {
 
     let id = UUID()
     let release: MusicBrainzReleaseDetail
+    let isRecordingOnly: Bool
 
     @Published private(set) var assignments: [AssignmentDraft]
     @Published private(set) var availableTracks: [MusicBrainzReleaseMatchTrack]
@@ -508,12 +509,16 @@ final class MusicBrainzTaggingWorkbenchStore: ObservableObject, Identifiable {
         preview: MusicBrainzReleaseMatchPreview,
         loadedFiles: [AudioFile],
         browserStore: MusicBrainzBrowserStore,
+        isRecordingOnly: Bool = false,
         performanceProbe: PerformanceProbe? = nil
     ) {
+        let resolvedRecordingOnly = isRecordingOnly
+            || release.id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         self.release = release
+        self.isRecordingOnly = resolvedRecordingOnly
         self.browserStore = browserStore
         self.performanceProbe = performanceProbe
-        let flattenedTracks = Self.flattenedTracks(from: release)
+        let flattenedTracks = Self.flattenedTracks(from: release, isRecordingOnly: resolvedRecordingOnly)
         self.availableTracks = flattenedTracks
         self.tracksByID = Dictionary(uniqueKeysWithValues: flattenedTracks.map { ($0.id, $0) })
         self.loadedFilesByInputID = Dictionary(
@@ -995,13 +1000,13 @@ final class MusicBrainzTaggingWorkbenchStore: ObservableObject, Identifiable {
         case .genre:
             return Self.genreValue(from: release)
         case .trackNumber:
-            return Self.trackNumberText(for: selectedTrack)
+            return isRecordingOnly ? "" : Self.trackNumberText(for: selectedTrack)
         case .trackTotal:
-            return Self.trackTotalText(for: selectedTrack)
+            return isRecordingOnly ? "" : Self.trackTotalText(for: selectedTrack)
         case .discNumber:
-            return Self.discNumberText(for: selectedTrack)
+            return isRecordingOnly ? "" : Self.discNumberText(for: selectedTrack)
         case .discTotal:
-            return Self.discTotalText(totalMediumCount: totalMediumCount)
+            return isRecordingOnly ? "" : Self.discTotalText(totalMediumCount: totalMediumCount)
         case .releaseDate:
             return release.date
         case .publisher:
@@ -1013,7 +1018,7 @@ final class MusicBrainzTaggingWorkbenchStore: ObservableObject, Identifiable {
         case .musicBrainzAlbumID:
             return release.id
         case .musicBrainzTrackID:
-            return selectedTrack.id
+            return selectedTrack.recordingID
         case .musicBrainzReleaseGroupID:
             return release.releaseGroupID
         case .language:
@@ -1143,31 +1148,27 @@ final class MusicBrainzTaggingWorkbenchStore: ObservableObject, Identifiable {
             return .missingRemote
         }
 
-        if normalizedComparisonValue(normalizedLocal) == normalizedComparisonValue(normalizedRemote) {
+        if normalizedLocal == normalizedRemote {
             return .same
         }
 
         return .different
     }
 
-    private static func normalizedComparisonValue(_ value: String) -> String {
-        value
-            .folding(options: [.diacriticInsensitive, .caseInsensitive, .widthInsensitive], locale: .current)
-            .split(whereSeparator: { $0.isWhitespace })
-            .joined(separator: " ")
-    }
-
-    private static func flattenedTracks(from release: MusicBrainzReleaseDetail) -> [MusicBrainzReleaseMatchTrack] {
+    private static func flattenedTracks(
+        from release: MusicBrainzReleaseDetail,
+        isRecordingOnly: Bool
+    ) -> [MusicBrainzReleaseMatchTrack] {
         release.media.enumerated().flatMap { mediumIndex, medium in
             medium.tracks.map { track in
                 MusicBrainzReleaseMatchTrack(
                     id: track.id,
                     mediumTitle: medium.title,
                     mediumFormat: medium.format,
-                    mediumPosition: mediumIndex + 1,
-                    mediumTrackCount: medium.trackCount,
-                    releaseMediumCount: max(release.media.count, 1),
-                    number: track.number,
+                    mediumPosition: isRecordingOnly ? 0 : mediumIndex + 1,
+                    mediumTrackCount: isRecordingOnly ? 0 : medium.trackCount,
+                    releaseMediumCount: isRecordingOnly ? 0 : max(release.media.count, 1),
+                    number: isRecordingOnly ? "" : track.number,
                     title: track.title,
                     artistCredit: track.artistCredit,
                     durationMilliseconds: track.durationMilliseconds,
@@ -1209,5 +1210,113 @@ final class MusicBrainzTaggingWorkbenchStore: ObservableObject, Identifiable {
             ? parts[1].trimmingCharacters(in: .whitespacesAndNewlines)
             : ""
         return (number, total)
+    }
+}
+
+@MainActor
+enum MusicBrainzRecordingWorkbenchPreparation {
+    static func prepare(
+        for recording: MusicBrainzRecordingDetail,
+        selectedFile: MusicBrainzFileSearchInput,
+        loadedFiles: [AudioFile],
+        browserStore: MusicBrainzBrowserStore,
+        fetchReleaseDetail: (MusicBrainzRecordingResult.Release) async throws -> MusicBrainzReleaseDetail
+    ) async throws -> MusicBrainzTaggingWorkbenchStore? {
+        for releaseSummary in recording.releases {
+            try Task.checkCancellation()
+            let release: MusicBrainzReleaseDetail
+            do {
+                release = try await fetchReleaseDetail(releaseSummary)
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                // Scope recoverable per-release lookup failures so later
+                // releases and the recording-only fallback remain available.
+                continue
+            }
+
+            try Task.checkCancellation()
+            guard let preview = MusicBrainzTaggingPreviewBuilder.makeSingleTrackPreview(
+                file: selectedFile,
+                release: release,
+                recordingID: recording.id
+            ) else {
+                continue
+            }
+
+            return MusicBrainzTaggingWorkbenchStore(
+                release: release,
+                preview: preview,
+                loadedFiles: loadedFiles,
+                browserStore: browserStore,
+                isRecordingOnly: false
+            )
+        }
+
+        try Task.checkCancellation()
+        let fallbackRelease = recordingOnlyRelease(for: recording)
+        guard let preview = MusicBrainzTaggingPreviewBuilder.makeSingleTrackPreview(
+            file: selectedFile,
+            release: fallbackRelease,
+            recordingID: recording.id
+        ) else {
+            return nil
+        }
+
+        return MusicBrainzTaggingWorkbenchStore(
+            release: fallbackRelease,
+            preview: preview,
+            loadedFiles: loadedFiles,
+            browserStore: browserStore,
+            isRecordingOnly: true
+        )
+    }
+
+    static func recordingOnlyRelease(
+        for recording: MusicBrainzRecordingDetail
+    ) -> MusicBrainzReleaseDetail {
+        MusicBrainzReleaseDetail(
+            id: "",
+            title: "",
+            artistCredit: recording.artistCredit,
+            date: recording.firstReleaseDate,
+            country: "",
+            status: "",
+            barcode: "",
+            packaging: "",
+            asin: "",
+            quality: "",
+            language: "",
+            script: "",
+            annotation: recording.annotation,
+            genres: recording.genres,
+            tags: recording.tags,
+            releaseGroupTitle: "",
+            releaseGroupID: "",
+            releaseGroupPrimaryType: "",
+            releaseGroupSecondaryTypes: [],
+            labels: [],
+            media: [
+                MusicBrainzReleaseDetail.Medium(
+                    id: "recording-only-medium",
+                    title: "",
+                    format: "",
+                    trackCount: 0,
+                    discIDs: [],
+                    tracks: [
+                        MusicBrainzReleaseDetail.Medium.Track(
+                            id: recording.id,
+                            number: "",
+                            title: recording.title,
+                            artistCredit: recording.artistCredit,
+                            durationMilliseconds: recording.durationMilliseconds,
+                            recordingID: recording.id,
+                            isrcs: recording.isrcs
+                        )
+                    ]
+                )
+            ],
+            selectionMatchPreview: nil
+        )
     }
 }

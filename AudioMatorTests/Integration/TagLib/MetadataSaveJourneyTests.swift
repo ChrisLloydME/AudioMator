@@ -102,12 +102,16 @@ nonisolated final class MetadataSaveJourneyTests: XCTestCase {
         for ext in ["m4a", "flac", "aiff"] {
             for field in expected {
                 let file = try await fixture(ext)
-                let store = musicbrainz(file)
+                let browser = MusicBrainzBrowserStore(client: OfflineJourneyMusicBrainzClient())
+                let store = musicbrainz(file, browser: browser, recordingID: "offline-recording")
                 store.deselectAllFields()
                 store.setFieldSelected(true, for: field)
                 let plan = store.plan
                 let entry = try XCTUnwrap(plan.writeEntries.first, "\(ext) \(field)")
                 XCTAssertEqual(Set(entry.values.keys), [field])
+                if field == .musicBrainzTrackID {
+                    XCTAssertEqual(entry.values[.musicBrainzTrackID], "offline-recording", "\(ext) recording ID")
+                }
                 let vm = viewModel([file])
                 await vm.applyMusicBrainzTaggingPlan(plan.writeEntries)
                 let saved = try await pipeline.loadAudioFile(at: file.url, id: file.id)

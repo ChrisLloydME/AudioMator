@@ -610,7 +610,7 @@ private struct MusicBrainzFileSelectionSummaryView: View {
 
     private var selectionDescription: String {
         guard let summary else {
-            return L10n.string("Select files in AudioMator, then choose Find in MusicBrainz.")
+            return L10n.string("Select files in AudioMator, then open Online Metadata.")
         }
 
         if summary.isMultiFile {

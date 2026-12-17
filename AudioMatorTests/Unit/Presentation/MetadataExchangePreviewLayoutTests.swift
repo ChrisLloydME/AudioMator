@@ -8,19 +8,19 @@ nonisolated final class MetadataExchangePreviewLayoutTests: XCTestCase {
     func testFieldTransferSingleUnchangedRowTopAlignsInsideFullHeightCard() throws {
         let file = AudioFileTestFactory.make(
             url: URL(fileURLWithPath: "/tmp/The Weeknd - Hong Kong (feat. 王菲季候風).flac"),
-            artist: "The Weeknd",
-            albumArtist: "The Weeknd"
+            title: "The Weeknd",
+            comment: "The Weeknd"
         )
         let plan = MetadataFieldTransferPlanner.makePlan(
-            source: .artist,
-            destination: .albumArtist,
+            source: .title,
+            destination: .comment,
             operation: .copy,
             targetFiles: [file]
         )
 
         let store = MetadataFieldTransferStore()
-        store.source = .artist
-        store.destination = .albumArtist
+        store.source = .title
+        store.destination = .comment
         store.operation = .copy
 
         let host = NSHostingView(
@@ -50,11 +50,16 @@ nonisolated final class MetadataExchangePreviewLayoutTests: XCTestCase {
         XCTAssertGreaterThan(container.bounds.width, 700)
         // White inner card preserves the Preview box's minimum height instead of shrinking.
         XCTAssertGreaterThanOrEqual(container.bounds.height, 240)
-        // Arranged content stays compact and pinned to the top of the card (non-flipped AppKit maxY == bounds.height).
-        XCTAssertLessThan(container.stackView.frame.height, 200)
-        XCTAssertEqual(container.stackView.frame.maxY, container.bounds.height, accuracy: 1.0)
+        // Rendered row stays compact and pinned to the top of the card.
+        XCTAssertEqual(container.tableView.numberOfRows, 1)
+        let rowRect = container.tableView.rect(ofRow: 0)
+        XCTAssertLessThan(rowRect.height, 200)
+        XCTAssertEqual(rowRect.minY, 0, accuracy: 1.0)
+        let rowFrameInContainer = container.convert(rowRect, from: container.tableView)
+        XCTAssertEqual(rowFrameInContainer.maxY, container.bounds.height, accuracy: 2.0)
 
-        let group = try XCTUnwrap(container.stackView.arrangedSubviews.first as? NSStackView)
+        let cell = try XCTUnwrap(container.tableView.view(atColumn: 0, row: 0, makeIfNecessary: false))
+        let group = try XCTUnwrap(findSubview(ofType: NSStackView.self, in: cell))
         let heading = try XCTUnwrap(group.arrangedSubviews.first)
         XCTAssertLessThan(heading.frame.height, 80)
     }
@@ -87,10 +92,14 @@ nonisolated final class MetadataExchangePreviewLayoutTests: XCTestCase {
 
         XCTAssertEqual(container.bounds.width, 796, accuracy: 2.0)
         XCTAssertGreaterThanOrEqual(container.bounds.height, 240)
-        XCTAssertLessThan(container.stackView.frame.height, 120)
-        XCTAssertEqual(container.stackView.frame.maxY, container.bounds.height, accuracy: 1.0)
+        XCTAssertEqual(container.tableView.numberOfRows, 1)
+        let rowRect = container.tableView.rect(ofRow: 0)
+        XCTAssertLessThan(rowRect.height, 120)
+        let rowFrameInContainer = container.convert(rowRect, from: container.tableView)
+        XCTAssertEqual(rowFrameInContainer.maxY, container.bounds.height, accuracy: 2.0)
 
-        let group = try XCTUnwrap(container.stackView.arrangedSubviews.first as? NSStackView)
+        let cell = try XCTUnwrap(container.tableView.view(atColumn: 0, row: 0, makeIfNecessary: false))
+        let group = try XCTUnwrap(findSubview(ofType: NSStackView.self, in: cell))
         let heading = try XCTUnwrap(group.arrangedSubviews.first)
         XCTAssertLessThan(heading.frame.height, 80)
     }
@@ -111,7 +120,7 @@ nonisolated final class MetadataExchangePreviewLayoutTests: XCTestCase {
         let manyFiles = (1...5).map { index in
             AudioFileTestFactory.make(
                 url: URL(fileURLWithPath: "/tmp/Track-\(index).flac"),
-                artist: "Artist \(index)",
+                title: "Track \(index)",
                 albumArtist: "Old Album Artist \(index)"
             )
         }
@@ -129,7 +138,7 @@ nonisolated final class MetadataExchangePreviewLayoutTests: XCTestCase {
             targetFiles: [longFile]
         )
         let manyPlan = MetadataFieldTransferPlanner.makePlan(
-            source: .artist,
+            source: .title,
             destination: .albumArtist,
             operation: .copy,
             targetFiles: manyFiles
@@ -165,9 +174,12 @@ nonisolated final class MetadataExchangePreviewLayoutTests: XCTestCase {
         let longContainer = try XCTUnwrap(findSubview(ofType: MetadataExchangePreviewContainerView.self, in: longHost))
         let manyContainer = try XCTUnwrap(findSubview(ofType: MetadataExchangePreviewContainerView.self, in: manyHost))
 
-        XCTAssertGreaterThan(longContainer.stackView.frame.height, shortContainer.stackView.frame.height + 30)
+        let shortHeight = shortContainer.tableView.rect(ofRow: 0).maxY
+        let longHeight = longContainer.tableView.rect(ofRow: 0).maxY
+        XCTAssertGreaterThan(longHeight, shortHeight + 30)
         XCTAssertGreaterThan(manyContainer.bounds.height, 450)
-        XCTAssertEqual(manyContainer.stackView.frame.height, manyContainer.bounds.height, accuracy: 2.0)
+        let manyContentHeight = manyContainer.tableView.rect(ofRow: manyContainer.tableView.numberOfRows - 1).maxY
+        XCTAssertGreaterThanOrEqual(manyContentHeight, manyContainer.bounds.height - 2.0)
     }
 
     @MainActor
@@ -197,12 +209,119 @@ nonisolated final class MetadataExchangePreviewLayoutTests: XCTestCase {
 
         XCTAssertEqual(container.bounds.width, 796, accuracy: 2.0)
         XCTAssertGreaterThanOrEqual(container.bounds.height, 260)
-        XCTAssertLessThan(container.stackView.frame.height, 220)
-        XCTAssertEqual(container.stackView.frame.maxY, container.bounds.height, accuracy: 1.0)
+        XCTAssertEqual(container.tableView.numberOfRows, 1)
+        let rowRect = container.tableView.rect(ofRow: 0)
+        XCTAssertLessThan(rowRect.height, 220)
+        let rowFrameInContainer = container.convert(rowRect, from: container.tableView)
+        XCTAssertEqual(rowFrameInContainer.maxY, container.bounds.height, accuracy: 2.0)
 
-        let group = try XCTUnwrap(container.stackView.arrangedSubviews.first as? NSStackView)
+        let cell = try XCTUnwrap(container.tableView.view(atColumn: 0, row: 0, makeIfNecessary: false))
+        let group = try XCTUnwrap(findSubview(ofType: NSStackView.self, in: cell))
         let heading = try XCTUnwrap(group.arrangedSubviews.first)
         XCTAssertLessThan(heading.frame.height, 80)
+    }
+
+    @MainActor
+    func testLargeConverterPreviewsVirtualizeRowCreationAndCapViewportHeight() throws {
+        let count = 2_000
+        let files = (0..<count).map { index in
+            AudioFileTestFactory.make(
+                url: URL(fileURLWithPath: "/tmp/am048/track-\(index).flac"),
+                title: "Track \(index)",
+                artist: "Artist \(index)",
+                albumArtist: "Old Album Artist \(index)",
+                includeDefaultFileFingerprint: false
+            )
+        }
+
+        // 1. Metadata Exchange / Field Transfer Import preview (2,000 rows)
+        let importPlan = MetadataFieldTransferPlanner.makePlan(
+            source: .artist,
+            destination: .albumArtist,
+            operation: .copy,
+            targetFiles: files
+        )
+        let importHost = NSHostingView(
+            rootView: ScrollView {
+                MetadataExchangeImportPreviewList(plan: importPlan, isFieldTransfer: true)
+                    .frame(maxWidth: .infinity, minHeight: 280, alignment: .topLeading)
+            }
+            .frame(width: 796, height: 640)
+        )
+        let importWindow = makeLayoutWindow(contentView: importHost, size: NSSize(width: 796, height: 640))
+        defer { importWindow.contentView = nil }
+
+        let importContainer = try XCTUnwrap(findSubview(ofType: MetadataExchangePreviewContainerView.self, in: importHost))
+        XCTAssertEqual(importContainer.tableView.numberOfRows, count)
+        XCTAssertTrue(importContainer.scrollView.hasVerticalScroller)
+        XCTAssertEqual(
+            importContainer.intrinsicContentSize.height,
+            ConverterVirtualizedPreviewTableContainerView.maximumViewportHeight,
+            accuracy: 1.0
+        )
+        XCTAssertLessThanOrEqual(
+            importContainer.bounds.height,
+            ConverterVirtualizedPreviewTableContainerView.maximumViewportHeight + 2.0
+        )
+        XCTAssertGreaterThan(importContainer.createdRowViewCount, 0)
+        XCTAssertLessThan(
+            importContainer.createdRowViewCount,
+            100,
+            "Import preview must virtualize rows instead of instantiating all \(count) rows (created \(importContainer.createdRowViewCount))"
+        )
+
+        // 2. Text Export preview (2,000 rows)
+        let exportPlan = MetadataExchangePlanner.makeTextExportPlan(
+            template: "{{artist}} - {{title}}",
+            targetFiles: files
+        )
+        let exportHost = NSHostingView(
+            rootView: ScrollView {
+                MetadataTextExportPreviewList(plan: exportPlan)
+                    .frame(maxWidth: .infinity, minHeight: 280, alignment: .topLeading)
+            }
+            .frame(width: 796, height: 640)
+        )
+        let exportWindow = makeLayoutWindow(contentView: exportHost, size: NSSize(width: 796, height: 640))
+        defer { exportWindow.contentView = nil }
+
+        let exportContainer = try XCTUnwrap(findSubview(ofType: MetadataExchangePreviewContainerView.self, in: exportHost))
+        XCTAssertEqual(exportContainer.tableView.numberOfRows, count)
+        XCTAssertLessThan(
+            exportContainer.createdRowViewCount,
+            100,
+            "Text export preview must virtualize rows (created \(exportContainer.createdRowViewCount))"
+        )
+
+        // 3. Rename preview (2,000 rows)
+        let renameRows = files.enumerated().map { index, file in
+            FileRenamePreviewRow(
+                id: file.id,
+                currentName: file.url.lastPathComponent,
+                previewName: "Renamed-\(index).flac",
+                sourceURL: file.url,
+                destinationURL: file.url.deletingLastPathComponent().appendingPathComponent("Renamed-\(index).flac"),
+                expectedFileFingerprint: nil,
+                status: .ready
+            )
+        }
+        let renameHost = NSHostingView(
+            rootView: ScrollView {
+                MetadataFilenameRenamePreviewList(rows: renameRows)
+                    .frame(maxWidth: .infinity, minHeight: 300, alignment: .topLeading)
+            }
+            .frame(width: 796, height: 640)
+        )
+        let renameWindow = makeLayoutWindow(contentView: renameHost, size: NSSize(width: 796, height: 640))
+        defer { renameWindow.contentView = nil }
+
+        let renameContainer = try XCTUnwrap(findSubview(ofType: MetadataFilenamePreviewContainerView.self, in: renameHost))
+        XCTAssertEqual(renameContainer.tableView.numberOfRows, count)
+        XCTAssertLessThan(
+            renameContainer.createdRowViewCount,
+            100,
+            "Rename preview must virtualize rows (created \(renameContainer.createdRowViewCount))"
+        )
     }
 
     @MainActor

@@ -37,43 +37,7 @@ nonisolated final class OnlineMetadataRoutingTests: XCTestCase {
     }
 
     @MainActor
-    func testExplicitFindSubmitsCapturedQueryExactlyOnceInNewWindow() async throws {
-        let musicBrainzClient = RoutingMusicBrainzClient()
-        let lrclibClient = RoutingLRCLIBClient()
-        let fixture = makeFixture(musicBrainzClient: musicBrainzClient, lrclibClient: lrclibClient)
-        let windowRequests = LockedCounter()
-
-        let opened = fixture.router.findInMusicBrainz(
-            selectedFiles: [fixture.file],
-            openWindow: { windowRequests.increment() }
-        )
-        XCTAssertTrue(opened)
-        XCTAssertEqual(windowRequests.value, 1)
-        XCTAssertEqual(musicBrainzClient.searchCount, 0, "Find must not contact MusicBrainz before the window consumes the intent")
-        XCTAssertNotNil(fixture.activationStore.pendingIntentID)
-
-        let session = fixture.makeSession()
-        session.consumePendingIntent()
-        XCTAssertEqual(session.selectedSource, .musicBrainz)
-        try await waitUntil { musicBrainzClient.searchCount == 1 }
-
-        let submitted = try XCTUnwrap(musicBrainzClient.searches.first)
-        XCTAssertEqual(submitted.title, "Routing Title")
-        XCTAssertEqual(submitted.artist, "Routing Artist")
-        XCTAssertEqual(submitted.fileInputs.map(\.id), [fixture.file.id.uuidString])
-        XCTAssertNil(fixture.activationStore.pendingIntentID)
-
-        // Reappearance/onChange replays cannot resubmit the consumed intent.
-        session.consumePendingIntent()
-        session.consumePendingIntent()
-        for _ in 0..<10 {
-            await Task.yield()
-        }
-        XCTAssertEqual(musicBrainzClient.searchCount, 1)
-    }
-
-    @MainActor
-    func testExplicitFindRetargetsAnAlreadyOpenWindowFromAnotherProviderOnce() async throws {
+    func testGenericOpenRetargetsAnAlreadyOpenWindowBackToPickerWithoutContactingProviders() async throws {
         let musicBrainzClient = RoutingMusicBrainzClient()
         let lrclibClient = RoutingLRCLIBClient()
         let fixture = makeFixture(musicBrainzClient: musicBrainzClient, lrclibClient: lrclibClient)
@@ -82,46 +46,84 @@ nonisolated final class OnlineMetadataRoutingTests: XCTestCase {
         XCTAssertEqual(session.selectedSource, .iTunes)
         XCTAssertEqual(musicBrainzClient.searchCount, 0)
 
+        let secondFile = AudioFileTestFactory.make(
+            id: UUID(),
+            url: URL(fileURLWithPath: "/tmp/02 - Second Title.mp3"),
+            title: "Second Title",
+            artist: "Second Artist",
+            album: "Second Album"
+        )
         let windowRequests = LockedCounter()
-        _ = fixture.router.findInMusicBrainz(
-            selectedFiles: [fixture.file],
+        fixture.router.openGeneric(
+            selectedFiles: [secondFile],
             openWindow: { windowRequests.increment() }
         )
+        XCTAssertNotNil(fixture.activationStore.pendingIntentID)
         session.consumePendingIntent()
 
-        XCTAssertEqual(session.selectedSource, .musicBrainz)
-        try await waitUntil { musicBrainzClient.searchCount == 1 }
+        XCTAssertNil(session.selectedSource)
+        XCTAssertNil(fixture.activationStore.pendingIntentID)
+        XCTAssertEqual(fixture.musicBrainzStore.titleQuery, "Second Title")
+        XCTAssertEqual(fixture.musicBrainzStore.artistQuery, "Second Artist")
         XCTAssertEqual(windowRequests.value, 1)
+
+        // Reappearance/onChange replays cannot alter state or trigger searches.
         session.consumePendingIntent()
-        XCTAssertEqual(musicBrainzClient.searchCount, 1)
+        for _ in 0..<10 {
+            await Task.yield()
+        }
+        XCTAssertEqual(musicBrainzClient.searchCount, 0)
+        XCTAssertEqual(lrclibClient.searchCount, 0)
     }
 
     @MainActor
-    func testGenericOpenAfterFindReturnsToPickerWithoutResending() async throws {
-        let musicBrainzClient = RoutingMusicBrainzClient()
+    func testGenericOpenCancelsInFlightMusicBrainzSearchAndReseedsLocallyWithoutAutoSearching() async throws {
+        let gate = RoutingProviderGate()
+        defer { gate.release() }
+        let musicBrainzClient = RoutingMusicBrainzClient(suspendFirstCallOn: gate)
         let lrclibClient = RoutingLRCLIBClient()
         let fixture = makeFixture(musicBrainzClient: musicBrainzClient, lrclibClient: lrclibClient)
         let session = fixture.makeSession()
         let windowRequests = LockedCounter()
-
-        _ = fixture.router.findInMusicBrainz(
-            selectedFiles: [fixture.file],
-            openWindow: { windowRequests.increment() }
+        let secondFile = AudioFileTestFactory.make(
+            id: UUID(),
+            url: URL(fileURLWithPath: "/tmp/02 - Second Title.mp3"),
+            title: "Second Title",
+            artist: "Second Artist",
+            album: "Second Album"
         )
-        session.consumePendingIntent()
-        try await waitUntil { musicBrainzClient.searchCount == 1 }
 
         fixture.router.openGeneric(
             selectedFiles: [fixture.file],
             openWindow: { windowRequests.increment() }
         )
         session.consumePendingIntent()
+        session.select(.musicBrainz)
+        fixture.musicBrainzStore.search()
+        try await gate.waitUntilStarted()
+        XCTAssertTrue(fixture.musicBrainzStore.isSearching)
+
+        fixture.router.openGeneric(
+            selectedFiles: [secondFile],
+            openWindow: { windowRequests.increment() }
+        )
+        session.consumePendingIntent()
         XCTAssertNil(session.selectedSource)
-        for _ in 0..<10 {
+        XCTAssertFalse(fixture.musicBrainzStore.isSearching)
+        XCTAssertEqual(fixture.musicBrainzStore.titleQuery, "Second Title")
+        XCTAssertEqual(windowRequests.value, 2)
+
+        gate.release()
+        for _ in 0..<20 {
             await Task.yield()
         }
-        XCTAssertEqual(musicBrainzClient.searchCount, 1)
-        XCTAssertEqual(windowRequests.value, 2)
+        XCTAssertEqual(musicBrainzClient.searchCount, 1, "Replacement generic open must not auto-submit a search")
+
+        // An explicit Search inside MusicBrainz submits the newly seeded query once.
+        session.select(.musicBrainz)
+        fixture.musicBrainzStore.search()
+        try await waitUntil { musicBrainzClient.searchCount == 2 }
+        XCTAssertEqual(fixture.musicBrainzStore.lastSubmittedQuery?.title, "Second Title")
     }
 
     @MainActor
@@ -144,82 +146,46 @@ nonisolated final class OnlineMetadataRoutingTests: XCTestCase {
     }
 
     @MainActor
-    func testEmptySelectionFindIsInertAndGenericOpenStillPresentsPicker() async throws {
+    func testGenericOpenWithEmptySelectionPresentsPickerWithoutContactingProviders() async throws {
         let musicBrainzClient = RoutingMusicBrainzClient()
         let lrclibClient = RoutingLRCLIBClient()
         let fixture = makeFixture(musicBrainzClient: musicBrainzClient, lrclibClient: lrclibClient)
         let windowRequests = LockedCounter()
-
-        let opened = fixture.router.findInMusicBrainz(
-            selectedFiles: [],
-            openWindow: { windowRequests.increment() }
-        )
-        XCTAssertFalse(opened)
-        XCTAssertEqual(windowRequests.value, 0)
-        XCTAssertNil(fixture.activationStore.pendingIntentID)
-        XCTAssertEqual(musicBrainzClient.searchCount, 0)
-        XCTAssertEqual(lrclibClient.searchCount, 0)
 
         fixture.router.openGeneric(selectedFiles: [], openWindow: { windowRequests.increment() })
         XCTAssertEqual(windowRequests.value, 1)
         let session = fixture.makeSession()
         session.consumePendingIntent()
         XCTAssertNil(session.selectedSource)
+        XCTAssertNil(fixture.musicBrainzStore.fileSelectionSummary)
+        XCTAssertFalse(fixture.lrclibStore.hasFiles)
         XCTAssertEqual(musicBrainzClient.searchCount, 0)
         XCTAssertEqual(lrclibClient.searchCount, 0)
     }
 
     @MainActor
-    func testConsumedIntentCannotBeReplayedAfterWindowRecreation() async throws {
+    func testConsumedPickerIntentIsClearedAndWindowRecreationStartsClean() async throws {
         let musicBrainzClient = RoutingMusicBrainzClient()
         let lrclibClient = RoutingLRCLIBClient()
         let fixture = makeFixture(musicBrainzClient: musicBrainzClient, lrclibClient: lrclibClient)
         let firstSession = fixture.makeSession()
-        _ = fixture.router.findInMusicBrainz(selectedFiles: [fixture.file], openWindow: {})
+        fixture.router.openGeneric(selectedFiles: [fixture.file], openWindow: {})
         firstSession.consumePendingIntent()
-        try await waitUntil { musicBrainzClient.searchCount == 1 }
+        firstSession.select(.musicBrainz)
         firstSession.closeWindowSession()
 
         let reopenedSession = fixture.makeSession()
         reopenedSession.consumePendingIntent()
         XCTAssertNil(reopenedSession.selectedSource)
-        XCTAssertEqual(musicBrainzClient.searchCount, 1, "A reopened window must not resend a consumed intent")
-    }
-
-    @MainActor
-    func testReplacementFindCancelsPreviousSearchAndSubmitsLatestOnce() async throws {
-        let gate = RoutingProviderGate()
-        let musicBrainzClient = RoutingMusicBrainzClient(suspendFirstCallOn: gate)
-        let lrclibClient = RoutingLRCLIBClient()
-        let fixture = makeFixture(musicBrainzClient: musicBrainzClient, lrclibClient: lrclibClient)
-        let session = fixture.makeSession()
-        let secondFile = AudioFileTestFactory.make(
-            id: UUID(),
-            url: URL(fileURLWithPath: "/tmp/02 - Second Title.mp3"),
-            title: "Second Title",
-            artist: "Second Artist",
-            album: "Second Album"
-        )
-
-        _ = fixture.router.findInMusicBrainz(selectedFiles: [fixture.file], openWindow: {})
-        session.consumePendingIntent()
-        await gate.waitUntilStarted()
-
-        _ = fixture.router.findInMusicBrainz(selectedFiles: [secondFile], openWindow: {})
-        session.consumePendingIntent()
-        try await waitUntil { musicBrainzClient.searchCount == 2 }
-
-        XCTAssertEqual(fixture.musicBrainzStore.lastSubmittedQuery?.title, "Second Title")
-        gate.release()
-        for _ in 0..<20 {
-            await Task.yield()
-        }
-        XCTAssertEqual(musicBrainzClient.searchCount, 2)
+        XCTAssertNil(fixture.activationStore.pendingIntentID)
+        XCTAssertEqual(musicBrainzClient.searchCount, 0, "A reopened window must not start any provider request")
+        XCTAssertEqual(lrclibClient.searchCount, 0)
     }
 
     @MainActor
     func testBackToSourcesCancelsTrackedSearchAndRetainsSeed() async throws {
         let gate = RoutingProviderGate()
+        defer { gate.release() }
         let musicBrainzClient = RoutingMusicBrainzClient(suspendFirstCallOn: gate)
         let lrclibClient = RoutingLRCLIBClient()
         let fixture = makeFixture(musicBrainzClient: musicBrainzClient, lrclibClient: lrclibClient)
@@ -227,7 +193,7 @@ nonisolated final class OnlineMetadataRoutingTests: XCTestCase {
 
         session.select(.musicBrainz)
         fixture.musicBrainzStore.search()
-        await gate.waitUntilStarted()
+        try await gate.waitUntilStarted()
         XCTAssertTrue(fixture.musicBrainzStore.isSearching)
 
         session.backToSources()
@@ -240,6 +206,7 @@ nonisolated final class OnlineMetadataRoutingTests: XCTestCase {
     @MainActor
     func testLRCLIBNavigationCancelsDepartingRowWithoutStartingSearch() async throws {
         let gate = RoutingProviderGate()
+        defer { gate.release() }
         let lrclibClient = RoutingLRCLIBClient(suspendFirstCallOn: gate)
         let fixture = makeFixture(
             musicBrainzClient: RoutingMusicBrainzClient(),
@@ -255,7 +222,7 @@ nonisolated final class OnlineMetadataRoutingTests: XCTestCase {
         fixture.lrclibStore.seed(from: [fixture.file, secondFile])
 
         fixture.lrclibStore.searchCurrentFile()
-        await gate.waitUntilStarted()
+        try await gate.waitUntilStarted()
         XCTAssertEqual(lrclibClient.searchCount, 1)
 
         fixture.lrclibStore.moveNext()
@@ -417,27 +384,51 @@ private nonisolated final class RoutingProviderGate: @unchecked Sendable {
     private var started = false
     private var continuation: CheckedContinuation<Void, Never>?
 
+    private var released = false
+
     var didStart: Bool {
         lock.withLock { started }
     }
 
     func wait() async {
         await withCheckedContinuation { continuation in
-            lock.withLock {
+            let resumeNow: Bool = lock.withLock {
                 started = true
+                if released {
+                    return true
+                }
                 self.continuation = continuation
+                return false
+            }
+            if resumeNow {
+                continuation.resume()
             }
         }
     }
 
-    func waitUntilStarted() async {
-        while !didStart {
-            await Task.yield()
+    func waitUntilStarted(
+        timeout: Duration = .seconds(5),
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) async throws {
+        let deadline = ContinuousClock.now.advanced(by: timeout)
+        while !didStart, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        guard didStart else {
+            let message = "Timed out waiting for routed provider request to start"
+            XCTFail(message, file: file, line: line)
+            throw NSError(
+                domain: "OnlineMetadataRoutingTests",
+                code: 1,
+                userInfo: [NSLocalizedDescriptionKey: message]
+            )
         }
     }
 
     func release() {
         let continuation = lock.withLock { () -> CheckedContinuation<Void, Never>? in
+            released = true
             let continuation = self.continuation
             self.continuation = nil
             return continuation

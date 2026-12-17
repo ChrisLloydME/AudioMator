@@ -257,6 +257,177 @@ nonisolated final class FileAccessGrantStoreTests: XCTestCase {
         )
     }
 
+    @MainActor
+    func testStrictSecurityScopedPolicyRejectsUnscopedFallbackOnCreateAndResolve() throws {
+        let suiteName = "FileAccessGrantStoreStrictScopeTests-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let folderURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AudioMatorStrictGrant-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folderURL, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folderURL) }
+
+        var unscopedCreateCalled = false
+        var unscopedResolveCalled = false
+        let failingScopedCoder = BookmarkCoder(
+            createScopedBookmarkData: { _ in throw CocoaError(.fileWriteNoPermission) },
+            createUnscopedBookmarkData: { url in
+                unscopedCreateCalled = true
+                return try url.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil)
+            },
+            resolveScopedBookmarkData: { _ in throw CocoaError(.fileReadNoPermission) },
+            resolveUnscopedBookmarkData: { data in
+                unscopedResolveCalled = true
+                var isStale = false
+                let url = try URL(
+                    resolvingBookmarkData: data,
+                    options: [.withoutUI],
+                    relativeTo: nil,
+                    bookmarkDataIsStale: &isStale
+                )
+                return (url, isStale)
+            }
+        )
+
+        let strictGrantStore = FileAccessGrantStore(
+            userDefaults: defaults,
+            securityScopePolicy: .securityScopedOnly,
+            bookmarkCoder: failingScopedCoder
+        )
+        XCTAssertThrowsError(try strictGrantStore.makeGrant(from: folderURL))
+        XCTAssertFalse(unscopedCreateCalled)
+
+        let unscopedBookmark = try folderURL.bookmarkData(
+            options: [],
+            includingResourceValuesForKeys: nil,
+            relativeTo: nil
+        )
+        let record = FileAccessGrantRecord(
+            id: UUID(),
+            displayName: "Audio Library",
+            bookmarkData: unscopedBookmark
+        )
+        defaults.set(try JSONEncoder().encode([record]), forKey: "fileAccessGrantRecords")
+
+        let strictWatchStore = WatchedFolderStore(
+            userDefaults: defaults,
+            securityScopePolicy: .securityScopedOnly,
+            bookmarkCoder: failingScopedCoder
+        )
+        let watchedRecord = WatchedFolderRecord(
+            id: UUID(),
+            displayName: "Watched Music",
+            bookmarkData: unscopedBookmark
+        )
+        defaults.set(try JSONEncoder().encode([watchedRecord]), forKey: "watchedFolderRecords")
+
+        let viewModel = AudioViewModel(
+            watchedFolderStore: strictWatchStore,
+            fileAccessGrantStore: strictGrantStore,
+            metadataPipeline: TagLibAudioMetadataPipeline(),
+            saveIssueLogStore: AudioViewModelTestFactory.makeIssueLogStore(),
+            conflictPolicyDefaults: defaults
+        )
+
+        XCTAssertFalse(unscopedResolveCalled)
+        XCTAssertTrue(viewModel.fileAccessGrants.isEmpty)
+        XCTAssertTrue(viewModel.watchedFolders.isEmpty)
+        XCTAssertEqual(strictGrantStore.unresolvedRecordCount, 1)
+        XCTAssertEqual(strictWatchStore.unresolvedRecordCount, 1)
+        XCTAssertEqual(viewModel.bookmarkPersistenceWarnings.count, 2)
+        XCTAssertTrue(viewModel.bookmarkPersistenceWarnings.contains { $0.contains("Watched Music") })
+        XCTAssertTrue(viewModel.bookmarkPersistenceWarnings.contains { $0.contains("Audio Library") })
+
+        // Saving while unresolved records exist retains the original records instead of deleting them.
+        XCTAssertTrue(strictGrantStore.saveGrants([]))
+        let persistedGrantData = try XCTUnwrap(defaults.data(forKey: "fileAccessGrantRecords"))
+        let persistedGrants = try JSONDecoder().decode([FileAccessGrantRecord].self, from: persistedGrantData)
+        XCTAssertEqual(persistedGrants.map(\.id), [record.id])
+    }
+
+    @MainActor
+    func testStrictSecurityScopedPolicyRejectsRealUnscopedBookmarkWithoutFallback() throws {
+        let suiteName = "FileAccessGrantStoreRealUnscopedTests-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let folderURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AudioMatorRealUnscoped-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folderURL, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folderURL) }
+
+        let unscopedBookmark = try folderURL.bookmarkData(
+            options: [],
+            includingResourceValuesForKeys: nil,
+            relativeTo: nil
+        )
+        let record = WatchedFolderRecord(
+            id: UUID(),
+            displayName: "Legacy Unscoped",
+            bookmarkData: unscopedBookmark
+        )
+        defaults.set(try JSONEncoder().encode([record]), forKey: "watchedFolderRecords")
+
+        let strictStore = WatchedFolderStore(
+            userDefaults: defaults,
+            securityScopePolicy: .securityScopedOnly
+        )
+        XCTAssertTrue(strictStore.loadFolders().isEmpty)
+        XCTAssertEqual(strictStore.unresolvedRecordCount, 1)
+        XCTAssertEqual(strictStore.unresolvedDisplayNames, ["Legacy Unscoped"])
+    }
+
+    @MainActor
+    func testReauthorizationAndForgetRetireUnresolvedBookmarksAcrossReloads() throws {
+        let suite = "AudioMatorBookmarkRetirement-\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("Reauthorized")
+        let goodData = Data([1])
+        let badData = Data([0])
+        let coder = BookmarkCoder(
+            createScopedBookmarkData: { _ in goodData },
+            createUnscopedBookmarkData: { _ in throw CocoaError(.fileReadNoPermission) },
+            resolveScopedBookmarkData: { data in
+                guard data == goodData else { throw CocoaError(.fileReadNoPermission) }
+                return (url, false)
+            },
+            resolveUnscopedBookmarkData: { _ in throw CocoaError(.fileReadNoPermission) }
+        )
+        let forgottenID = UUID()
+        defaults.set(try JSONEncoder().encode([
+            WatchedFolderRecord(id: UUID(), displayName: "Previous name", bookmarkData: badData,
+                                lastKnownPath: url.standardizedFileURL.path),
+            WatchedFolderRecord(id: forgottenID, displayName: "Other", bookmarkData: badData)
+        ]), forKey: "watchedFolderRecords")
+        defaults.set(try JSONEncoder().encode([
+            FileAccessGrantRecord(id: UUID(), displayName: FileManager.default.displayName(atPath: url.path),
+                                  bookmarkData: badData)
+        ]), forKey: "fileAccessGrantRecords")
+
+        let watch = WatchedFolderStore(userDefaults: defaults, bookmarkCoder: coder)
+        let access = FileAccessGrantStore(userDefaults: defaults, bookmarkCoder: coder)
+        XCTAssertTrue(watch.loadFolders().isEmpty)
+        XCTAssertTrue(access.loadGrants().isEmpty)
+        let folder = try watch.makeFolder(from: url)
+        let grant = try access.makeGrant(from: url)
+        XCTAssertTrue(watch.saveFolders([folder], reauthorizing: [folder.id]))
+        XCTAssertTrue(access.saveGrants([grant], reauthorizing: [grant.id]))
+        XCTAssertEqual(watch.unresolvedBookmarks.map(\.id), [forgottenID])
+        XCTAssertTrue(access.unresolvedBookmarks.isEmpty)
+
+        let reopenedWatch = WatchedFolderStore(userDefaults: defaults, bookmarkCoder: coder)
+        let reopenedAccess = FileAccessGrantStore(userDefaults: defaults, bookmarkCoder: coder)
+        let folders = reopenedWatch.loadFolders()
+        XCTAssertEqual(folders.map(\.id), [folder.id])
+        XCTAssertEqual(reopenedAccess.loadGrants().map(\.id), [grant.id])
+        XCTAssertTrue(reopenedAccess.unresolvedBookmarks.isEmpty)
+        XCTAssertTrue(reopenedWatch.saveFolders(folders, forgetting: forgottenID))
+        XCTAssertEqual(reopenedWatch.loadFolders().map(\.id), [folder.id])
+        XCTAssertTrue(reopenedWatch.unresolvedBookmarks.isEmpty)
+    }
+
     private func resolveBookmark(_ bookmarkData: Data) throws -> (url: URL, isStale: Bool) {
         var isStale = false
         do {

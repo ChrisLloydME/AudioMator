@@ -120,6 +120,40 @@ nonisolated final class InspectorDraftSessionTests: XCTestCase {
     }
 
     @MainActor
+    func testPendingReviewSummariesCoverEveryDirtyInspectorField() {
+        let track = file()
+        let mutations: [(String, (inout SingleFileEditModel) -> Void)] = [
+            ("Release Date: 2024-05-01", { $0.releaseDate = "2024-05-01" }),
+            ("Original Release Date: 1999", { $0.originalReleaseDate = "1999" }),
+            ("Content Group: Symphonies", { $0.contentGroup = "Symphonies" }),
+            ("Grouping: Live", { $0.grouping = "Live" }),
+            ("Work: Symphony No. 9", { $0.work = "Symphony No. 9" }),
+            ("Publisher: Example Records", { $0.publisher = "Example Records" }),
+            ("Copyright: 2024 Example", { $0.copyright = "2024 Example" }),
+            ("Explicit Advisory: Explicit", { $0.contentAdvisory = .explicit }),
+            ("TV Show: Example Show", { $0.containerValues[.tvShow] = .text("Example Show") })
+        ]
+
+        for (expectedSummary, mutate) in mutations {
+            let vm = makeViewModel()
+            vm.mergeQuickImportFiles([track])
+            vm.setSelectedAudioIDs([track.id])
+            if var draft = vm.edit {
+                mutate(&draft)
+                vm.edit = draft
+            }
+            XCTAssertTrue(vm.hasUnsavedInspectorChanges, "Expected dirty state for \(expectedSummary)")
+            vm.removeQuickImportFile(id: track.id)
+
+            let values = vm.inspectorPendingReviewCapturedSummaries().first?.values ?? []
+            XCTAssertTrue(
+                values.contains(expectedSummary),
+                "Expected pending review summary to contain \(expectedSummary), got \(values)"
+            )
+        }
+    }
+
+    @MainActor
     func testPendingReviewResumesWhenCapturedTargetReturns() {
         let track = file()
         let vm = makeViewModel()

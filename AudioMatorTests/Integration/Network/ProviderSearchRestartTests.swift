@@ -81,8 +81,9 @@ nonisolated final class ProviderSearchRestartTests: XCTestCase {
     }
 
     @MainActor
-    func testiTunesCancelledNonCooperativeSearchReleasesStoreAndLoadingState() async {
+    func testiTunesCancelledNonCooperativeSearchReleasesStoreAndLoadingState() async throws {
         let gate = NonCooperativeProviderSearchGate()
+        defer { Task { await gate.finish() } }
         var store: iTunesBrowserStore? = iTunesBrowserStore(
             client: NonCooperativeiTunesBrowserClient(gate: gate)
         )
@@ -90,7 +91,7 @@ nonisolated final class ProviderSearchRestartTests: XCTestCase {
         store?.titleQuery = "Never Finishes"
 
         store?.search()
-        await gate.waitUntilStarted()
+        try await gate.waitUntilStarted()
         store?.closeWindowSession()
         XCTAssertFalse(store?.isSearching ?? true)
         store = nil
@@ -106,6 +107,7 @@ nonisolated final class ProviderSearchRestartTests: XCTestCase {
     @MainActor
     func testiTunesNonCooperativeSearchReachesTimeoutState() async throws {
         let gate = NonCooperativeProviderSearchGate()
+        defer { Task { await gate.finish() } }
         let store = iTunesBrowserStore(
             client: NonCooperativeiTunesBrowserClient(gate: gate),
             operationTimeout: .milliseconds(30)
@@ -113,7 +115,7 @@ nonisolated final class ProviderSearchRestartTests: XCTestCase {
         store.titleQuery = "Never Finishes"
 
         store.search()
-        await gate.waitUntilStarted()
+        try await gate.waitUntilStarted()
         let didFinish = try await waitUntil { !store.isSearching }
 
         XCTAssertTrue(didFinish)
@@ -122,8 +124,9 @@ nonisolated final class ProviderSearchRestartTests: XCTestCase {
     }
 
     @MainActor
-    func testMusicBrainzCancelledNonCooperativeSearchReleasesStoreAndLoadingState() async {
+    func testMusicBrainzCancelledNonCooperativeSearchReleasesStoreAndLoadingState() async throws {
         let gate = NonCooperativeProviderSearchGate()
+        defer { Task { await gate.finish() } }
         var store: MusicBrainzBrowserStore? = MusicBrainzBrowserStore(
             client: NonCooperativeMusicBrainzBrowserClient(gate: gate)
         )
@@ -131,7 +134,7 @@ nonisolated final class ProviderSearchRestartTests: XCTestCase {
         store?.titleQuery = "Never Finishes"
 
         store?.search()
-        await gate.waitUntilStarted()
+        try await gate.waitUntilStarted()
         store?.closeWindowSession()
         XCTAssertFalse(store?.isSearching ?? true)
         store = nil
@@ -147,6 +150,7 @@ nonisolated final class ProviderSearchRestartTests: XCTestCase {
     @MainActor
     func testMusicBrainzNonCooperativeSearchReachesTimeoutState() async throws {
         let gate = NonCooperativeProviderSearchGate()
+        defer { Task { await gate.finish() } }
         let store = MusicBrainzBrowserStore(
             client: NonCooperativeMusicBrainzBrowserClient(gate: gate),
             operationTimeout: .milliseconds(30)
@@ -154,7 +158,7 @@ nonisolated final class ProviderSearchRestartTests: XCTestCase {
         store.titleQuery = "Never Finishes"
 
         store.search()
-        await gate.waitUntilStarted()
+        try await gate.waitUntilStarted()
         let didFinish = try await waitUntil { !store.isSearching }
 
         XCTAssertTrue(didFinish)
@@ -165,6 +169,7 @@ nonisolated final class ProviderSearchRestartTests: XCTestCase {
     @MainActor
     func testMusicBrainzPreloadReturnsAfterNonCooperativeDetailTimeout() async throws {
         let gate = NonCooperativeProviderSearchGate()
+        defer { Task { await gate.finish() } }
         let store = MusicBrainzBrowserStore(
             client: NonCooperativeMusicBrainzBrowserClient(gate: gate),
             detailTimeout: .milliseconds(30),
@@ -178,7 +183,8 @@ nonisolated final class ProviderSearchRestartTests: XCTestCase {
                 lastProgress = (completed, total)
             }
         }
-        await gate.waitUntilStarted()
+        defer { preloadTask.cancel() }
+        try await gate.waitUntilStarted()
         let didReturn = try await waitUntil { preloadTask.isCancelled || lastProgress.completed == 1 }
 
         XCTAssertTrue(didReturn)
@@ -191,6 +197,7 @@ nonisolated final class ProviderSearchRestartTests: XCTestCase {
     @MainActor
     func testCancelledMusicBrainzPreloadDoesNotPublishProgressAfterCancellation() async throws {
         let gate = NonCooperativeProviderSearchGate()
+        defer { Task { await gate.finish() } }
         let store = MusicBrainzBrowserStore(
             client: NonCooperativeMusicBrainzBrowserClient(gate: gate),
             detailTimeout: .seconds(30),
@@ -204,7 +211,8 @@ nonisolated final class ProviderSearchRestartTests: XCTestCase {
                 progressUpdates.append((completed, total))
             }
         }
-        await gate.waitUntilStarted()
+        defer { preloadTask.cancel() }
+        try await gate.waitUntilStarted()
         preloadTask.cancel()
         await preloadTask.value
 
@@ -217,14 +225,15 @@ nonisolated final class ProviderSearchRestartTests: XCTestCase {
     @MainActor
     func testiTunesRestartedSearchIgnoresCancellationCompletionFromPreviousRequest() async throws {
         let gate = RestartableProviderSearchGate()
+        defer { Task { await gate.releaseSecondCall() } }
         let store = iTunesBrowserStore(client: RestartableiTunesBrowserClient(gate: gate))
         store.titleQuery = "Restarted Search"
 
         store.search()
-        await gate.waitUntilCallCount(1)
+        try await gate.waitUntilCallCount(1)
         store.search()
-        await gate.waitUntilCallCount(2)
-        await gate.waitUntilCancellationCount(1)
+        try await gate.waitUntilCallCount(2)
+        try await gate.waitUntilCancellationCount(1)
         await drainCancelledSearchCompletion()
 
         XCTAssertTrue(
@@ -241,14 +250,15 @@ nonisolated final class ProviderSearchRestartTests: XCTestCase {
     @MainActor
     func testMusicBrainzRestartedSearchIgnoresCancellationCompletionFromPreviousRequest() async throws {
         let gate = RestartableProviderSearchGate()
+        defer { Task { await gate.releaseSecondCall() } }
         let store = MusicBrainzBrowserStore(client: RestartableMusicBrainzBrowserClient(gate: gate))
         store.titleQuery = "Restarted Search"
 
         store.search()
-        await gate.waitUntilCallCount(1)
+        try await gate.waitUntilCallCount(1)
         store.search()
-        await gate.waitUntilCallCount(2)
-        await gate.waitUntilCancellationCount(1)
+        try await gate.waitUntilCallCount(2)
+        try await gate.waitUntilCancellationCount(1)
         await drainCancelledSearchCompletion()
 
         XCTAssertTrue(
@@ -397,22 +407,43 @@ private nonisolated final class WeakReference<Value: AnyObject>: @unchecked Send
 
 private actor NonCooperativeProviderSearchGate {
     private var continuation: CheckedContinuation<Void, Never>?
-    private var startWaiters: [CheckedContinuation<Void, Never>] = []
     private var started = false
+    private var finished = false
 
     func suspendIgnoringCancellation() async {
         started = true
-        startWaiters.forEach { $0.resume() }
-        startWaiters.removeAll()
-        await withCheckedContinuation { continuation = $0 }
+        guard !finished else { return }
+        await withCheckedContinuation { continuation in
+            if finished {
+                continuation.resume()
+            } else {
+                self.continuation = continuation
+            }
+        }
     }
 
-    func waitUntilStarted() async {
-        guard !started else { return }
-        await withCheckedContinuation { startWaiters.append($0) }
+    func waitUntilStarted(
+        timeout: Duration = .seconds(5),
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) async throws {
+        let deadline = ContinuousClock.now.advanced(by: timeout)
+        while !started, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        guard started else {
+            let message = "Timed out waiting for non-cooperative provider search to start"
+            XCTFail(message, file: file, line: line)
+            throw NSError(
+                domain: "ProviderSearchRestartTests",
+                code: 1,
+                userInfo: [NSLocalizedDescriptionKey: message]
+            )
+        }
     }
 
     func finish() {
+        finished = true
         continuation?.resume()
         continuation = nil
     }
@@ -483,17 +514,45 @@ private actor RestartableProviderSearchGate {
         resumeSatisfiedWaiters(currentCount: cancellationCount, waiters: &cancellationWaiters)
     }
 
-    func waitUntilCallCount(_ expectedCount: Int) async {
-        guard callCount < expectedCount else { return }
-        await withCheckedContinuation { continuation in
-            callCountWaiters.append((expectedCount, continuation))
+    func waitUntilCallCount(
+        _ expectedCount: Int,
+        timeout: Duration = .seconds(5),
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) async throws {
+        let deadline = ContinuousClock.now.advanced(by: timeout)
+        while callCount < expectedCount, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        guard callCount >= expectedCount else {
+            let message = "Timed out waiting for provider call count \(expectedCount) (observed \(callCount))"
+            XCTFail(message, file: file, line: line)
+            throw NSError(
+                domain: "ProviderSearchRestartTests",
+                code: 2,
+                userInfo: [NSLocalizedDescriptionKey: message]
+            )
         }
     }
 
-    func waitUntilCancellationCount(_ expectedCount: Int) async {
-        guard cancellationCount < expectedCount else { return }
-        await withCheckedContinuation { continuation in
-            cancellationWaiters.append((expectedCount, continuation))
+    func waitUntilCancellationCount(
+        _ expectedCount: Int,
+        timeout: Duration = .seconds(5),
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) async throws {
+        let deadline = ContinuousClock.now.advanced(by: timeout)
+        while cancellationCount < expectedCount, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        guard cancellationCount >= expectedCount else {
+            let message = "Timed out waiting for provider cancellation count \(expectedCount) (observed \(cancellationCount))"
+            XCTFail(message, file: file, line: line)
+            throw NSError(
+                domain: "ProviderSearchRestartTests",
+                code: 3,
+                userInfo: [NSLocalizedDescriptionKey: message]
+            )
         }
     }
 

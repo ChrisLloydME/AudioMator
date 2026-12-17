@@ -160,6 +160,9 @@ nonisolated struct MetadataExchangeWriteEntry: Identifiable, Sendable {
             case .setText(let field, let text):
                 guard effectiveFields.contains(field.semanticFieldKey ?? .title) else { continue }
                 values[field] = field.canonicalImportedValue(text)
+            case .setValues(let field, let array):
+                guard effectiveFields.contains(field.semanticFieldKey ?? .title) else { continue }
+                values[field] = MetadataExchangeField.formattedTransferPreviewValue(for: array)
             case .removeText(let field):
                 guard effectiveFields.contains(field.semanticFieldKey ?? .title) else { continue }
                 values[field] = ""
@@ -816,6 +819,11 @@ nonisolated enum MetadataExchangePlanner {
             return MetadataExchangeImportPlan(validationMessage: message, rows: [])
 
         case .aligned(let records):
+            var parsedRecordsBySourceIndex: [Int: ParsedExternalRecord] = [:]
+            parsedRecordsBySourceIndex.reserveCapacity(parsedRecords.count)
+            for parsedRecord in parsedRecords where parsedRecordsBySourceIndex[parsedRecord.sourceIndex] == nil {
+                parsedRecordsBySourceIndex[parsedRecord.sourceIndex] = parsedRecord
+            }
             var rows: [MetadataExchangeImportPreviewRow] = []
             rows.reserveCapacity(targetFiles.count)
             for (index, file) in targetFiles.enumerated() {
@@ -824,10 +832,8 @@ nonisolated enum MetadataExchangePlanner {
                 if Task.isCancelled {
                     return MetadataExchangeImportPlan(validationMessage: nil, rows: [])
                 }
-                let record = record(
-                    atSourceIndex: records[index].sourceIndex,
-                    in: parsedRecords
-                ) ?? parsedRecords[index]
+                let record = parsedRecordsBySourceIndex[records[index].sourceIndex]
+                    ?? parsedRecords[index]
                 rows.append(
                     makeImportRow(
                         file: file,
@@ -927,13 +933,6 @@ nonisolated enum MetadataExchangePlanner {
                 blockingMessage: blockingMessage
             )
         }
-    }
-
-    private static func record(
-        atSourceIndex sourceIndex: Int,
-        in records: [ParsedExternalRecord]
-    ) -> ParsedExternalRecord? {
-        records.first { $0.sourceIndex == sourceIndex }
     }
 
     private static func record(
@@ -1066,6 +1065,15 @@ nonisolated enum MetadataExchangePlanner {
                     field: field,
                     currentValue: field.value(from: file, index: 0, relativeBasePath: nil),
                     importedValue: canonical,
+                    willWrite: effectiveFields.contains(field.semanticFieldKey ?? .title)
+                )
+            case .setValues(let field, let array):
+                change = MetadataExchangeFieldChange(
+                    field: field,
+                    currentValue: MetadataExchangeField.formattedTransferPreviewValue(
+                        for: field.orderedTransferValues(from: file)
+                    ),
+                    importedValue: MetadataExchangeField.formattedTransferPreviewValue(for: array),
                     willWrite: effectiveFields.contains(field.semanticFieldKey ?? .title)
                 )
             case .removeText(let field):

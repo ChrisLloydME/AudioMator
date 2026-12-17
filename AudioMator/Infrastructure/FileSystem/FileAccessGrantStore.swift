@@ -7,15 +7,25 @@ final class FileAccessGrantStore {
     private var persistence: BookmarkCollectionPersistence<FileAccessGrantRecord>
 
     var loadState: BookmarkCollectionLoadState { persistence.loadState }
+    var unresolvedRecordCount: Int { persistence.unresolvedRecordCount }
+    var unresolvedBookmarks: [UnresolvedBookmark] { persistence.unresolvedBookmarks }
+    var unresolvedDisplayNames: [String] { unresolvedBookmarks.map(\.displayName) }
 
-    init(userDefaults: UserDefaults = .standard) {
+    init(
+        userDefaults: UserDefaults = .standard,
+        securityScopePolicy: BookmarkSecurityScopePolicy = .runtimeDefault,
+        bookmarkCoder: BookmarkCoder = .live
+    ) {
         persistence = BookmarkCollectionPersistence(
             userDefaults: userDefaults,
             storageKey: "fileAccessGrantRecords",
             corruptBackupKey: "fileAccessGrantRecords.corruptBackup",
+            securityScopePolicy: securityScopePolicy,
+            bookmarkCoder: bookmarkCoder,
             recordDisplayName: { $0.displayName },
             recordBookmarkData: { $0.bookmarkData },
-            makeRecord: { FileAccessGrantRecord(id: $0, displayName: $1, bookmarkData: $2) }
+            recordPath: { $0.lastKnownPath },
+            makeRecord: { FileAccessGrantRecord(id: $0, displayName: $1, bookmarkData: $2, lastKnownPath: $3) }
         )
     }
 
@@ -31,15 +41,22 @@ final class FileAccessGrantStore {
     }
 
     @discardableResult
-    func saveGrants(_ grants: [FileAccessGrant]) -> Bool {
+    func saveGrants(
+        _ grants: [FileAccessGrant],
+        reauthorizing ids: Set<UUID> = [],
+        forgetting forgottenID: UUID? = nil
+    ) -> Bool {
         persistence.save(
             grants.map {
                 FileAccessGrantRecord(
                     id: $0.id,
                     displayName: $0.displayName,
-                    bookmarkData: $0.bookmarkData
+                    bookmarkData: $0.bookmarkData,
+                    lastKnownPath: $0.url.standardizedFileURL.path
                 )
-            }
+            },
+            reauthorizing: ids,
+            forgetting: forgottenID
         )
     }
 

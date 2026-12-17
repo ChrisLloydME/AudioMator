@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import Combine
 import AVFoundation
 import AppKit
 
@@ -30,8 +31,7 @@ struct ContentView: View {
     @State private var pendingQuitAfterWelcomeDismiss: Bool = false
 
     // Full metadata dump (user-facing feature)
-    @State private var isMetadataDumpPresented: Bool = false
-    @State private var metadataDumpText: String = ""
+    @StateObject private var metadataDumpSession = MetadataDumpSession()
 
     // Track renumbering (by middle-list order)
     @State private var isTrackRenumberPresented: Bool = false
@@ -52,10 +52,13 @@ struct ContentView: View {
     var body: some View {
         rootContent
             .frame(minWidth: isInspectorVisible ? 1_240 : 900, minHeight: 600)
-            .sheet(isPresented: $isMetadataDumpPresented) {
+            .sheet(
+                isPresented: $metadataDumpSession.isPresented,
+                onDismiss: { metadataDumpSession.dismiss() }
+            ) {
                 MetadataDumpSheet(
-                    metadataDumpText: metadataDumpText,
-                    onClose: { isMetadataDumpPresented = false }
+                    metadataDumpText: metadataDumpSession.text,
+                    onClose: { metadataDumpSession.dismiss() }
                 )
             }
             .sheet(isPresented: $isTrackRenumberPresented) {
@@ -173,7 +176,6 @@ struct ContentView: View {
             onOpenOnlineMetadataBrowser: openOnlineMetadataBrowser,
             onOpenMetadataFilenameTool: openMetadataFilenameTool,
             onOpenMetadataEditor: openMetadataEditor,
-            onFindSelectedFileInMusicBrainz: findSelectedFileInMusicBrainz,
             onOpenTrackRenumber: openTrackRenumberSheet
         )
     }
@@ -190,15 +192,6 @@ struct ContentView: View {
         // Seeds local provider state and presents the source picker. No provider client is
         // invoked until the user performs an explicit provider action.
         onlineMetadataRouter.openGeneric(
-            selectedFiles: selectedFilesSnapshot(),
-            openWindow: { openWindow(id: OnlineMetadataBrowserView.windowID) }
-        )
-    }
-
-    private func findSelectedFileInMusicBrainz() {
-        // Explicit MusicBrainz activation: the captured query is published as a consume-once
-        // intent and submitted once by the window session.
-        onlineMetadataRouter.findInMusicBrainz(
             selectedFiles: selectedFilesSnapshot(),
             openWindow: { openWindow(id: OnlineMetadataBrowserView.windowID) }
         )
@@ -785,18 +778,49 @@ struct ContentView_Previews: PreviewProvider {
 }
 
 // MARK: - Full metadata dump (user-facing)
+@MainActor
+final class MetadataDumpSession: ObservableObject {
+    @Published var isPresented: Bool = false
+    @Published private(set) var text: String = ""
+    private(set) var activeRequestID: UUID?
+    private var activeTask: Task<Void, Never>?
+
+    func present(
+        files: [AudioFile],
+        loader: @escaping @MainActor ([AudioFile]) async -> String
+    ) {
+        activeTask?.cancel()
+        let requestID = UUID()
+        activeRequestID = requestID
+        text = "Loading metadata…"
+        isPresented = true
+
+        activeTask = Task { @MainActor [weak self] in
+            let loadedText = await loader(files)
+            guard let self,
+                  !Task.isCancelled,
+                  self.isPresented,
+                  self.activeRequestID == requestID else {
+                return
+            }
+            self.text = loadedText
+            self.activeTask = nil
+        }
+    }
+
+    func dismiss() {
+        activeRequestID = nil
+        activeTask?.cancel()
+        activeTask = nil
+        isPresented = false
+    }
+}
+
 extension ContentView {
     private func presentMetadataDump() {
         let selected = viewModel.files.filter { viewModel.selectedAudioIDs.contains($0.id) }
-        metadataDumpText = "Loading metadata…"
-        isMetadataDumpPresented = true
-
-        Task {
-            let text = await buildMetadataDump(for: selected)
-            await MainActor.run {
-                guard isMetadataDumpPresented else { return }
-                metadataDumpText = text
-            }
+        metadataDumpSession.present(files: selected) { files in
+            await buildMetadataDump(for: files)
         }
     }
 
@@ -808,6 +832,7 @@ extension ContentView {
         guard !files.isEmpty else { return "(No selection)" }
 
         if files.count == 1, let file = files.first {
+            guard !Task.isCancelled else { return "" }
             return await buildMetadataDump(for: file.url)
         }
 
@@ -815,6 +840,7 @@ extension ContentView {
         dumps.reserveCapacity(files.count)
 
         for file in files {
+            guard !Task.isCancelled else { return "" }
             dumps.append(await buildMetadataDump(for: file.url))
         }
 
@@ -826,6 +852,7 @@ extension ContentView {
 
         let tagLibText = await rawMetadataDumpTextOffMainActor(for: url)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard !Task.isCancelled else { return "" }
         if !tagLibText.isEmpty {
             sections.append(tagLibText)
         }
@@ -833,6 +860,7 @@ extension ContentView {
         if let avFoundationText = await buildAVFoundationMetadataDump(for: url) {
             sections.append(avFoundationText)
         }
+        guard !Task.isCancelled else { return "" }
 
         if !sections.isEmpty {
             return sections.joined(separator: "\n\n")
@@ -848,10 +876,15 @@ extension ContentView {
 
     private func rawMetadataDumpTextOffMainActor(for url: URL) async -> String? {
         let metadataPipeline = metadataPipeline
-
-        return await Task.detached(priority: .userInitiated) {
-            metadataPipeline.rawMetadataDumpText(for: url)
-        }.value
+        let readTask = Task.detached(priority: .userInitiated) {
+            guard !Task.isCancelled else { return nil as String? }
+            return metadataPipeline.rawMetadataDumpText(for: url)
+        }
+        return await withTaskCancellationHandler {
+            await readTask.value
+        } onCancel: {
+            readTask.cancel()
+        }
     }
 
     private func buildAVFoundationMetadataDump(for url: URL) async -> String? {

@@ -13,12 +13,13 @@ nonisolated final class iTunesStorefrontScopingTests: XCTestCase {
         catalog.setSearchResults(.albums([StorefrontFixture.album(country: "us")]), for: "us")
         catalog.setSearchResults(.albums([StorefrontFixture.album(country: "jp")]), for: "jp")
         let gate = catalog.gateNextSearch(country: "us")
+        defer { Task { await gate.release() } }
         let store = makeStore(catalog: catalog)
 
         store.mode = .album
         store.albumQuery = "Album"
         store.search()
-        await gate.waitUntilStarted()
+        try await gate.waitUntilStarted()
 
         store.selectStorefront(.jp)
         XCTAssertNil(store.publication)
@@ -52,8 +53,9 @@ nonisolated final class iTunesStorefrontScopingTests: XCTestCase {
         store.mode = .album
         store.albumQuery = "Album"
         let gate = catalog.gateNextSearch(country: "hk")
+        defer { Task { await gate.release() } }
         store.search()
-        await gate.waitUntilStarted()
+        try await gate.waitUntilStarted()
 
         let priorNavigation = store.navigationResetToken
         store.selectStorefrontLanguage(.traditionalChineseTaiwan)
@@ -315,6 +317,7 @@ nonisolated final class iTunesStorefrontScopingTests: XCTestCase {
             StorefrontFixture.track(country: "us", index: 1)
         ])
         let gate = catalog.gateNextDetail(country: "us", collectionID: Self.collectionID)
+        defer { Task { await gate.release() } }
         let store = makeStore(catalog: catalog)
         let album = StorefrontFixture.album(country: "us")
         let context = iTunesSearchContext(storefront: .us, generation: UUID(), submittedSelection: nil)
@@ -322,7 +325,8 @@ nonisolated final class iTunesStorefrontScopingTests: XCTestCase {
         let delayed = Task {
             try await store.albumDetail(for: album, context: context)
         }
-        await gate.waitUntilStarted()
+        defer { delayed.cancel() }
+        try await gate.waitUntilStarted()
 
         store.closeWindowSession()
         await gate.release()
@@ -501,21 +505,42 @@ nonisolated final class iTunesStorefrontScopingTests: XCTestCase {
 private actor StorefrontGate {
     private var continuation: CheckedContinuation<Void, Never>?
     private var started = false
+    private var released = false
 
     func wait() async {
         started = true
+        guard !released else { return }
         await withCheckedContinuation { continuation in
-            self.continuation = continuation
+            if released {
+                continuation.resume()
+            } else {
+                self.continuation = continuation
+            }
         }
     }
 
-    func waitUntilStarted() async {
-        while !started {
-            await Task.yield()
+    func waitUntilStarted(
+        timeout: Duration = .seconds(5),
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) async throws {
+        let deadline = ContinuousClock.now.advanced(by: timeout)
+        while !started, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        guard started else {
+            let message = "Timed out waiting for storefront-gated iTunes request to start"
+            XCTFail(message, file: file, line: line)
+            throw NSError(
+                domain: "iTunesStorefrontScopingTests",
+                code: 1,
+                userInfo: [NSLocalizedDescriptionKey: message]
+            )
         }
     }
 
     func release() {
+        released = true
         continuation?.resume()
         continuation = nil
     }

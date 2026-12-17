@@ -59,8 +59,16 @@ struct MetadataFieldSuggestion: Identifiable, Hashable {
     }
 
     nonisolated static func resolvedKey(for input: String, suggestions: [MetadataFieldSuggestion] = allSupported) -> String {
+        if input.hasPrefix("\0") {
+            return input
+        }
+
         let trimmedInput = input.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedInput.isEmpty else { return "" }
+
+        if trimmedInput.hasPrefix("\0") {
+            return trimmedInput
+        }
 
         let normalizedInput = MetadataFieldRegistry.normalizePropertyMapKey(trimmedInput)
         // Uppercase raw input is explicit; do not redirect DATE to YEAR or
@@ -80,7 +88,7 @@ struct MetadataFieldSuggestion: Identifiable, Hashable {
         if suggestions.contains(where: { $0.aliases.contains(normalizedInput) }) {
             return normalizedInput
         }
-        return trimmedInput
+        return normalizedInput.isEmpty ? trimmedInput : normalizedInput
     }
 
     nonisolated private static func uniqueNormalizedKeys(_ keys: [String]) -> [String] {

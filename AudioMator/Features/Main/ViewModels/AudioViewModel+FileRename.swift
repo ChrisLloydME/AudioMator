@@ -189,8 +189,13 @@ extension AudioViewModel {
 
         switch execution.outcome {
         case .committed(_, let moves, let diagnostics):
-            if diagnostics.contains(.journalCleanupDeferred) {
+            if diagnostics.contains(.journalCleanupDeferred) || diagnostics.contains(.directoryBarrierUnsupported) {
                 await refreshRenameJournalRecovery()
+            }
+            if diagnostics.contains(.directoryBarrierUnsupported) {
+                issueWarnings.append(
+                    String(localized: "This volume doesn’t support folder durability sync. The files were renamed, and the recovery record was kept in Settings > Folders > Rename Recovery until you acknowledge and remove it.")
+                )
             }
             let warnings = await readBackMovedFiles(execution.receipts)
             issueWarnings.append(contentsOf: warnings)
@@ -415,8 +420,10 @@ extension AudioViewModel {
         }
     }
 
-    private func renamePreflightRejectionMessage(_ rejection: RenamePreflightRejection) -> String {
+    func renamePreflightRejectionMessage(_ rejection: RenamePreflightRejection) -> String {
         switch rejection {
+        case .invalidPlan(.tooManyEntries):
+            return String(localized: "AudioMator can rename up to \(RenameJournalFormat.maximumEntryCount) files in one batch. Split the batch into smaller groups.")
         case .invalidPlan:
             return String(localized: "The rename plan is no longer valid. Close and reopen this tool to review it again.")
         case .sourceChanged(let index):

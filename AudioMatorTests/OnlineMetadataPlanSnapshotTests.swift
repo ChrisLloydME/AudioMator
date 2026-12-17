@@ -258,12 +258,12 @@ nonisolated final class OnlineMetadataPlanSnapshotTests: XCTestCase {
             fileFingerprint: fingerprint
         )
         let input = makeMusicBrainzInput(id: fileID.uuidString)
-        let release = makeMusicBrainzRelease()
+        let release = makeMusicBrainzRelease(trackID: "release-track-id", recordingID: "recording-id")
         let preview = try XCTUnwrap(
             MusicBrainzTaggingPreviewBuilder.makeSingleTrackPreview(
                 file: input,
                 release: release,
-                recordingID: "track-id"
+                recordingID: "recording-id"
             )
         )
         let store = MusicBrainzTaggingWorkbenchStore(
@@ -278,8 +278,96 @@ nonisolated final class OnlineMetadataPlanSnapshotTests: XCTestCase {
         XCTAssertEqual(entry.fileID, fileID)
         XCTAssertEqual(entry.values[.title], "Remote")
         XCTAssertEqual(entry.values[.trackNumber], "1")
-        XCTAssertEqual(entry.values[.musicBrainzTrackID], "track-id")
+        XCTAssertEqual(entry.values[.musicBrainzTrackID], "recording-id")
         XCTAssertEqual(entry.expectedFileFingerprint, fingerprint)
+    }
+
+    @MainActor
+    func testMusicBrainzWorkbenchWritesRecordingUUIDToNativeTagsAcrossFLACM4AAndMP3() async throws {
+        let recordingUUID = "22222222-2222-4222-8222-222222222222"
+        let releaseTrackUUID = "33333333-3333-4333-8333-333333333333"
+        let releaseUUID = "11111111-1111-4111-8111-111111111111"
+        let bundle = Bundle(for: Self.self)
+        let pipeline = TagLibAudioMetadataPipeline()
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AudioMatorMBTrackID-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
+
+        for ext in ["flac", "m4a", "mp3"] {
+            let source = try XCTUnwrap(
+                bundle.url(forResource: "testAudioFile", withExtension: ext, subdirectory: "Fixtures/Audio")
+                    ?? bundle.url(forResource: "testAudioFile", withExtension: ext)
+            )
+            let url = directory.appendingPathComponent("sample.\(ext)")
+            try FileManager.default.copyItem(at: source, to: url)
+
+            let file = try await pipeline.loadAudioFile(at: url, id: UUID())
+            let input = makeMusicBrainzInput(id: file.id.uuidString)
+            let release = makeMusicBrainzRelease(
+                id: releaseUUID,
+                trackID: releaseTrackUUID,
+                trackNumber: "1",
+                recordingID: recordingUUID
+            )
+            let preview = try XCTUnwrap(
+                MusicBrainzTaggingPreviewBuilder.makeSingleTrackPreview(
+                    file: input,
+                    release: release,
+                    recordingID: recordingUUID
+                )
+            )
+            let store = MusicBrainzTaggingWorkbenchStore(
+                release: release,
+                preview: preview,
+                loadedFiles: [file],
+                browserStore: MusicBrainzBrowserStore()
+            )
+
+            let entry = try XCTUnwrap(store.plan.writeEntries.first)
+            XCTAssertEqual(entry.values[.musicBrainzTrackID], recordingUUID, "Expected recording UUID for .\(ext)")
+
+            let write = try XCTUnwrap(entry.reviewedWrite)
+            guard case .semantic(let payload) = write.intent else {
+                return XCTFail("Expected semantic write payload for .\(ext)")
+            }
+            _ = try pipeline.writeMetadata(payload, to: url, expectedVersion: file.metadataFileVersion)
+
+            let reloaded = try await pipeline.loadAudioFile(at: url, id: file.id)
+            XCTAssertEqual(reloaded.musicBrainzTrackID, recordingUUID, "Reloaded recording UUID mismatch for .\(ext)")
+
+            let rawFileData = try Data(contentsOf: url)
+            XCTAssertFalse(
+                rawFileData.range(of: Data(releaseTrackUUID.utf8)) != nil,
+                "Release track UUID must not appear in written .\(ext) bytes"
+            )
+
+            let snapshot = try TagLibMetadataManager.readSnapshot(from: url, includingAudioContent: false)
+            switch ext {
+            case "flac":
+                let prop = snapshot.raw.properties.first { $0.key.uppercased() == "MUSICBRAINZ_TRACKID" }
+                XCTAssertEqual(prop?.values.isEmpty == false ? prop?.values : prop.map { [$0.value] }, [recordingUUID])
+                XCTAssertTrue(rawFileData.range(of: Data("MUSICBRAINZ_TRACKID=\(recordingUUID)".utf8)) != nil)
+            case "m4a":
+                let atom = snapshot.structured.mp4Atoms.first {
+                    $0.key.caseInsensitiveCompare("----:com.apple.iTunes:MusicBrainz Track Id") == .orderedSame
+                }
+                XCTAssertEqual(atom?.values, [recordingUUID])
+                XCTAssertTrue(rawFileData.range(of: Data(recordingUUID.utf8)) != nil)
+            case "mp3":
+                let ufid = snapshot.structured.id3v2Frames.first {
+                    $0.frameID == "UFID" && $0.owner == "http://musicbrainz.org"
+                }
+                XCTAssertNotNil(ufid)
+                let expectedUFIDPayload = Data("http://musicbrainz.org".utf8) + Data([0]) + Data(recordingUUID.utf8)
+                XCTAssertTrue(
+                    rawFileData.range(of: expectedUFIDPayload) != nil,
+                    "Expected ID3v2 UFID payload for http://musicbrainz.org with recording UUID"
+                )
+            default:
+                break
+            }
+        }
     }
 
     @MainActor
@@ -338,6 +426,419 @@ nonisolated final class OnlineMetadataPlanSnapshotTests: XCTestCase {
         XCTAssertEqual(entry.values[.releaseDate], "2006-10-26")
         XCTAssertEqual(entry.values[.musicBrainzTrackID], "recording-id")
         XCTAssertNil(entry.values[.trackNumber])
+        XCTAssertNil(entry.values[.trackTotal])
+        XCTAssertNil(entry.values[.discNumber])
+        XCTAssertNil(entry.values[.discTotal])
+    }
+
+    @MainActor
+    func testMusicBrainzRecordingOnlyWorkbenchNeverFabricatesDiscOrTrackTotalsAndSurvivesPerReleaseFailure() async throws {
+        let fileID = UUID()
+        let fingerprint = syntheticFingerprint(path: "/tmp/disc2-recording.flac")
+        let file = AudioFileTestFactory.make(
+            id: fileID,
+            url: URL(fileURLWithPath: fingerprint.normalizedPath),
+            title: "Wrong Local Title",
+            track: 3,
+            trackTotal: 10,
+            disc: 2,
+            discTotal: 2,
+            fileFingerprint: fingerprint
+        )
+        let input = makeMusicBrainzInput(id: fileID.uuidString)
+        let failingRelease = MusicBrainzRecordingResult.Release(
+            id: "broken-release",
+            title: "Broken Release",
+            date: "2020",
+            country: "US",
+            status: "Official"
+        )
+        let healthyRelease = MusicBrainzRecordingResult.Release(
+            id: "healthy-release",
+            title: "Healthy Release",
+            date: "2021",
+            country: "US",
+            status: "Official"
+        )
+        let recording = MusicBrainzRecordingDetail(
+            id: "recording-uuid",
+            title: "Remote Recording",
+            artistCredit: "Artist",
+            disambiguation: "",
+            firstReleaseDate: "2020-05-01",
+            durationMilliseconds: 200_000,
+            annotation: "",
+            isrcs: [],
+            genres: [],
+            tags: [],
+            rating: nil,
+            releases: [failingRelease, healthyRelease],
+            relationshipGroups: []
+        )
+
+        // 1) Failure on the first release falls through to the second release.
+        let recoveredStoreRaw = try await MusicBrainzRecordingWorkbenchPreparation.prepare(
+            for: recording,
+            selectedFile: input,
+            loadedFiles: [file],
+            browserStore: MusicBrainzBrowserStore()
+        ) { summary in
+            if summary.id == "broken-release" {
+                throw MusicBrainzClientError.requestFailed(statusCode: 503)
+            }
+            return makeMusicBrainzRelease(
+                id: "healthy-release",
+                title: "Healthy Release",
+                trackID: "release-track-uuid",
+                trackNumber: "4",
+                recordingID: "recording-uuid"
+            )
+        }
+        let recoveredStore = try XCTUnwrap(recoveredStoreRaw)
+        XCTAssertFalse(recoveredStore.isRecordingOnly)
+        XCTAssertEqual(recoveredStore.release.id, "healthy-release")
+        XCTAssertEqual(recoveredStore.plan.writeEntries.first?.values[.trackNumber], "4")
+
+        // 2) Failure on all releases falls back to recording-only without inventing Disc 1 or Total Tracks 1.
+        let fallbackStoreRaw = try await MusicBrainzRecordingWorkbenchPreparation.prepare(
+            for: recording,
+            selectedFile: input,
+            loadedFiles: [file],
+            browserStore: MusicBrainzBrowserStore()
+        ) { _ in
+            throw MusicBrainzClientError.requestFailed(statusCode: 404)
+        }
+        let fallbackStore = try XCTUnwrap(fallbackStoreRaw)
+        XCTAssertTrue(fallbackStore.isRecordingOnly)
+        fallbackStore.setFieldSelected(true, for: .trackTotal)
+        fallbackStore.setFieldSelected(true, for: .discNumber)
+        fallbackStore.setFieldSelected(true, for: .discTotal)
+        let entry = try XCTUnwrap(fallbackStore.plan.writeEntries.first)
+        XCTAssertEqual(entry.values[.title], "Remote Recording")
+        XCTAssertEqual(entry.values[.musicBrainzTrackID], "recording-uuid")
+        XCTAssertNil(entry.values[.trackNumber])
+        XCTAssertNil(entry.values[.trackTotal])
+        XCTAssertNil(entry.values[.discNumber])
+        XCTAssertNil(entry.values[.discTotal])
+
+        // 3) Cancellation still propagates immediately instead of falling back.
+        do {
+            _ = try await MusicBrainzRecordingWorkbenchPreparation.prepare(
+                for: recording,
+                selectedFile: input,
+                loadedFiles: [file],
+                browserStore: MusicBrainzBrowserStore()
+            ) { _ in
+                throw CancellationError()
+            }
+            XCTFail("Expected CancellationError to propagate")
+        } catch is CancellationError {
+            // Expected
+        }
+    }
+
+    @MainActor
+    func testProviderWorkbenchesWriteCaseDiacriticAndSpacingCorrections() throws {
+        let fileID = UUID()
+        let fingerprint = syntheticFingerprint(path: "/tmp/diacritic.flac")
+        let file = AudioFileTestFactory.make(
+            id: fileID,
+            url: URL(fileURLWithPath: fingerprint.normalizedPath),
+            title: "cafe   song",
+            artist: "Beyonce",
+            album: "Album",
+            fileFingerprint: fingerprint
+        )
+
+        // 1) MusicBrainz workbench
+        let mbInput = makeMusicBrainzInput(id: fileID.uuidString)
+        let mbRelease = MusicBrainzReleaseDetail(
+            id: "rel-1",
+            title: "Album",
+            artistCredit: "Beyoncé",
+            date: "2024",
+            country: "US",
+            status: "Official",
+            barcode: "",
+            packaging: "",
+            asin: "",
+            quality: "",
+            language: "",
+            script: "",
+            annotation: "",
+            genres: [],
+            tags: [],
+            releaseGroupTitle: "Album",
+            releaseGroupID: "rg-1",
+            releaseGroupPrimaryType: "Album",
+            releaseGroupSecondaryTypes: [],
+            labels: [],
+            media: [
+                MusicBrainzReleaseDetail.Medium(
+                    id: "m-1",
+                    title: "",
+                    format: "Digital Media",
+                    trackCount: 1,
+                    discIDs: [],
+                    tracks: [
+                        MusicBrainzReleaseDetail.Medium.Track(
+                            id: "t-1",
+                            number: "1",
+                            title: "Café Song",
+                            artistCredit: "Beyoncé",
+                            durationMilliseconds: nil,
+                            recordingID: "rec-1",
+                            isrcs: []
+                        )
+                    ]
+                )
+            ],
+            selectionMatchPreview: nil
+        )
+        let mbPreview = try XCTUnwrap(
+            MusicBrainzTaggingPreviewBuilder.makeSingleTrackPreview(
+                file: mbInput,
+                release: mbRelease,
+                recordingID: "rec-1"
+            )
+        )
+        let mbStore = MusicBrainzTaggingWorkbenchStore(
+            release: mbRelease,
+            preview: mbPreview,
+            loadedFiles: [file],
+            browserStore: MusicBrainzBrowserStore()
+        )
+        let mbRow = try XCTUnwrap(mbStore.plan.rows.first)
+        let mbArtistChange = try XCTUnwrap(mbRow.changes.first { $0.field == .artist })
+        let mbTitleChange = try XCTUnwrap(mbRow.changes.first { $0.field == .title })
+        XCTAssertEqual(mbArtistChange.status, .different)
+        XCTAssertTrue(mbArtistChange.willWrite)
+        XCTAssertEqual(mbTitleChange.status, .different)
+        XCTAssertTrue(mbTitleChange.willWrite)
+        XCTAssertEqual(mbStore.plan.writeEntries.first?.values[.artist], "Beyoncé")
+        XCTAssertEqual(mbStore.plan.writeEntries.first?.values[.title], "Café Song")
+
+        // 2) iTunes workbench
+        let itunesInput = makeiTunesInput(id: fileID.uuidString)
+        let itunesTrack = iTunesTrackResult(
+            trackID: 1001,
+            collectionID: 2002,
+            artistID: 3003,
+            collectionArtistID: 3003,
+            trackName: "Café Song",
+            artistName: "Beyoncé",
+            collectionArtistName: "Beyoncé",
+            collectionName: "Album",
+            trackNumber: 1,
+            trackCount: 1,
+            discNumber: 1,
+            discCount: 1,
+            durationMilliseconds: 180_000,
+            releaseDate: "2024-01-01",
+            primaryGenreName: "Pop",
+            country: "USA",
+            copyright: "",
+            contentAdvisoryRating: "",
+            kind: "song",
+            wrapperType: "track",
+            trackExplicitness: "",
+            collectionExplicitness: "",
+            trackViewURL: nil,
+            collectionViewURL: nil,
+            artistViewURL: nil
+        )
+        let itunesDetail = iTunesAlbumDetail(
+            album: iTunesAlbumResult(
+                collectionID: 2002,
+                artistID: 3003,
+                collectionArtistID: 3003,
+                collectionName: "Album",
+                artistName: "Beyoncé",
+                collectionArtistName: "Beyoncé",
+                trackCount: 1,
+                releaseDate: "2024-01-01",
+                primaryGenreName: "Pop",
+                country: "USA",
+                copyright: "",
+                contentAdvisoryRating: "",
+                collectionExplicitness: "",
+                collectionViewURL: nil,
+                artistViewURL: nil,
+                selectionMatchPreview: nil,
+                selectionMatchScore: nil
+            ),
+            tracks: [itunesTrack],
+            selectionMatchPreview: nil
+        )
+        let itunesPreview = iTunesAlbumMatchPreview(
+            totalSelectedFiles: 1,
+            matchedAssignments: [
+                iTunesAlbumMatchAssignment(
+                    id: "\(itunesInput.id):\(itunesTrack.trackID)",
+                    file: itunesInput,
+                    track: itunesTrack,
+                    score: 1,
+                    reason: "matched"
+                )
+            ],
+            unmatchedFiles: [],
+            unassignedTracks: [],
+            overallScore: 1
+        )
+        let itunesStore = iTunesTaggingWorkbenchStore(
+            detail: itunesDetail,
+            preview: itunesPreview,
+            loadedFiles: [file]
+        )
+        let itunesRow = try XCTUnwrap(itunesStore.plan.rows.first)
+        let itunesArtistChange = try XCTUnwrap(itunesRow.changes.first { $0.field == .artist })
+        let itunesTitleChange = try XCTUnwrap(itunesRow.changes.first { $0.field == .title })
+        XCTAssertEqual(itunesArtistChange.status, .different)
+        XCTAssertTrue(itunesArtistChange.willWrite)
+        XCTAssertEqual(itunesTitleChange.status, .different)
+        XCTAssertTrue(itunesTitleChange.willWrite)
+        XCTAssertEqual(itunesStore.plan.writeEntries.first?.values[.artist], "Beyoncé")
+        XCTAssertEqual(itunesStore.plan.writeEntries.first?.values[.title], "Café Song")
+    }
+
+    @MainActor
+    func testITunesSingleTrackHandoffPreservesOmittedTrackAndAlbumReviewAllowsManualAssignment() throws {
+        let fileID = UUID()
+        let fingerprint = syntheticFingerprint(path: "/tmp/late-track.flac")
+        let file = AudioFileTestFactory.make(
+            id: fileID,
+            url: URL(fileURLWithPath: fingerprint.normalizedPath),
+            title: "Local Title",
+            artist: "Local Artist",
+            fileFingerprint: fingerprint
+        )
+        let fileInput = makeiTunesInput(id: fileID.uuidString)
+
+        let siblingTrack = iTunesTrackResult(
+            trackID: 1001,
+            collectionID: 2002,
+            artistID: 3003,
+            collectionArtistID: 3003,
+            trackName: "Sibling Track",
+            artistName: "Artist",
+            collectionArtistName: "Artist",
+            collectionName: "Big Box Set",
+            trackNumber: 1,
+            trackCount: 250,
+            discNumber: 1,
+            discCount: 10,
+            durationMilliseconds: 180_000,
+            releaseDate: "2024-01-01",
+            primaryGenreName: "Pop",
+            country: "USA",
+            copyright: "",
+            contentAdvisoryRating: "",
+            kind: "song",
+            wrapperType: "track",
+            trackExplicitness: "",
+            collectionExplicitness: "",
+            trackViewURL: nil,
+            collectionViewURL: nil,
+            artistViewURL: nil
+        )
+        let omittedTargetTrack = iTunesTrackResult(
+            trackID: 1544494392,
+            collectionID: 2002,
+            artistID: 3003,
+            collectionArtistID: 3003,
+            trackName: "Track 220",
+            artistName: "Artist",
+            collectionArtistName: "Artist",
+            collectionName: "Big Box Set",
+            trackNumber: 220,
+            trackCount: 250,
+            discNumber: 9,
+            discCount: 10,
+            durationMilliseconds: 200_000,
+            releaseDate: "2024-01-01",
+            primaryGenreName: "Pop",
+            country: "USA",
+            copyright: "",
+            contentAdvisoryRating: "",
+            kind: "song",
+            wrapperType: "track",
+            trackExplicitness: "",
+            collectionExplicitness: "",
+            trackViewURL: nil,
+            collectionViewURL: nil,
+            artistViewURL: nil
+        )
+        let partialAlbumDetail = iTunesAlbumDetail(
+            album: iTunesAlbumResult(
+                collectionID: 2002,
+                artistID: 3003,
+                collectionArtistID: 3003,
+                collectionName: "Big Box Set",
+                artistName: "Artist",
+                collectionArtistName: "Artist",
+                trackCount: 250,
+                releaseDate: "2024-01-01",
+                primaryGenreName: "Pop",
+                country: "USA",
+                copyright: "",
+                contentAdvisoryRating: "",
+                collectionExplicitness: "",
+                collectionViewURL: nil,
+                artistViewURL: nil,
+                selectionMatchPreview: nil,
+                selectionMatchScore: nil
+            ),
+            tracks: [siblingTrack],
+            selectionMatchPreview: nil
+        )
+
+        // AM-053: Single-track handoff must merge the verified track into detail.tracks.
+        let singleStore = iTunesTaggingWorkbenchStore.makeSingleTrackStore(
+            selectedTrack: omittedTargetTrack,
+            albumDetail: partialAlbumDetail,
+            fileInput: fileInput,
+            loadedFiles: [file]
+        )
+        XCTAssertTrue(singleStore.availableTracks.contains(where: { $0.trackID == omittedTargetTrack.trackID }))
+        XCTAssertEqual(singleStore.assignments.first?.selectedTrackID, omittedTargetTrack.trackID)
+        XCTAssertEqual(singleStore.plan.writeEntries.first?.values[.title], "Track 220")
+        XCTAssertEqual(singleStore.plan.writeEntries.first?.values[.itunesCatalogID], "1544494392")
+
+        // AM-054: Album review button is enabled when tracks exist even with zero auto matches.
+        let zeroMatchPreview = iTunesAlbumMatchPreview(
+            totalSelectedFiles: 1,
+            matchedAssignments: [],
+            unmatchedFiles: [fileInput],
+            unassignedTracks: partialAlbumDetail.tracks,
+            overallScore: 0
+        )
+        XCTAssertTrue(
+            iTunesTaggingWorkbenchStore.canOpenAlbumReviewWorkbench(
+                detail: partialAlbumDetail,
+                preview: zeroMatchPreview
+            )
+        )
+        let emptyTracksDetail = iTunesAlbumDetail(
+            album: partialAlbumDetail.album,
+            tracks: [],
+            selectionMatchPreview: nil
+        )
+        XCTAssertFalse(
+            iTunesTaggingWorkbenchStore.canOpenAlbumReviewWorkbench(
+                detail: emptyTracksDetail,
+                preview: zeroMatchPreview
+            )
+        )
+
+        let manualStore = iTunesTaggingWorkbenchStore(
+            detail: partialAlbumDetail,
+            preview: zeroMatchPreview,
+            loadedFiles: [file]
+        )
+        XCTAssertEqual(manualStore.assignments.count, 1)
+        XCTAssertNil(manualStore.assignments.first?.selectedTrackID)
+        manualStore.updateSelectedTrack(siblingTrack.trackID, for: fileInput.id)
+        XCTAssertEqual(manualStore.plan.writeEntries.first?.values[.title], "Sibling Track")
     }
 
     @MainActor

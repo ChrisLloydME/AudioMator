@@ -941,7 +941,16 @@ nonisolated final class MetadataEditorRawValueArrayPersistenceTests: XCTestCase 
     }
 
     @MainActor
-    func testDuplicateAndBlankArrayEditRoundTripsOrFailsAtomically() async throws {
+    func testFLACDuplicateArrayPersistsAndBlankElementFailsVerification() async throws {
+        try await verifyDuplicateArrayEdit(["A", "A", "B"], expectsBlankElementRejection: false)
+        try await verifyDuplicateArrayEdit(["A", "A", ""], expectsBlankElementRejection: true)
+    }
+
+    @MainActor
+    private func verifyDuplicateArrayEdit(
+        _ editedValues: [String],
+        expectsBlankElementRejection: Bool
+    ) async throws {
         let url = try MetadataTestTokens.makeFixtureCopy(fileExtension: "flac")
         addTeardownBlock { MetadataTestTokens.removeFixtureCopy(at: url) }
 
@@ -954,7 +963,6 @@ nonisolated final class MetadataEditorRawValueArrayPersistenceTests: XCTestCase 
         store.present(targetFiles: [file])
         try await waitUntilLoaded(store)
 
-        let editedValues = ["A", "A", ""]
         store.setFieldValues(editedValues, forKey: "X-E2-ARRAY")
         let request = try XCTUnwrap(store.startApply())
         let beforeBytes = try Data(contentsOf: url)
@@ -970,38 +978,21 @@ nonisolated final class MetadataEditorRawValueArrayPersistenceTests: XCTestCase 
             "Apply must reach the package raw writer rather than failing early on permission or admission"
         )
 
-        if outcome.didApplyAllChanges {
-            XCTAssertEqual(store.completeApply(outcome), .dismiss)
-            let saved = try mediaPipeline.rawMetadataValueMap(for: url)
-            XCTAssertEqual(
-                saved["X-E2-ARRAY"],
-                editedValues,
-                "Duplicate and explicit blank elements must round-trip exactly where the container accepts them"
-            )
-        } else {
+        if expectsBlankElementRejection {
             XCTAssertEqual(outcome.failedTargetIDs, [file.id])
-            let writeError = try XCTUnwrap(
-                mediaPipeline.lastRawWriteError,
-                "A rejected blank-element write must originate from the package writer"
-            )
-            XCTAssertFalse(
-                writeError is CocoaError,
-                "A filesystem or permission error must not pass as an expected container rejection: \(writeError)"
-            )
-            if case .fileChanged = writeError as? TagLibManagerError {
-                XCTFail("A revision mismatch must not pass as a blank-element container rejection")
+            let error = try XCTUnwrap(mediaPipeline.lastRawWriteError)
+            guard case TagLibManagerError.verificationFailed(let issues) = error else {
+                return XCTFail("Expected staged PropertyMap verification failure, got \(error)")
             }
-            let issue = try XCTUnwrap(
-                viewModel.saveIssueLogStore.entries.first?.issues.first,
-                "A rejected write must record a save issue"
-            )
-            XCTAssertEqual(issue.fileName, request.pendingTargets.first?.fileName)
-            XCTAssertFalse(issue.messages.isEmpty)
-            XCTAssertEqual(
-                try Data(contentsOf: url),
-                beforeBytes,
-                "A container that rejects a blank array element must fail atomically"
-            )
+            XCTAssertEqual(issues, ["PropertyMap field X-E2-ARRAY differs from the requested delta."])
+            XCTAssertEqual(store.completeApply(outcome), .remainReady)
+            XCTAssertEqual(try Data(contentsOf: url), beforeBytes)
+            XCTAssertEqual(try mediaPipeline.rawMetadataValueMap(for: url), seededMap)
+        } else {
+            XCTAssertTrue(outcome.didApplyAllChanges)
+            XCTAssertNil(mediaPipeline.lastRawWriteError)
+            XCTAssertEqual(store.completeApply(outcome), .dismiss)
+            XCTAssertEqual(try mediaPipeline.rawMetadataValueMap(for: url)["X-E2-ARRAY"], editedValues)
         }
     }
 

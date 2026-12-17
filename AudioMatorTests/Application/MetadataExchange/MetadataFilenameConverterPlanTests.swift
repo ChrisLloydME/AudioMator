@@ -203,41 +203,40 @@ private nonisolated final class ConverterTestClock: MetadataFilenameDebounceCloc
 private nonisolated final class ConverterTestLoaderGate: @unchecked Sendable {
     private let lock = NSLock()
     private var entered = false
-    private var entryWaiters: [CheckedContinuation<Void, Never>] = []
+    private var released = false
     private var releaseContinuations: [CheckedContinuation<Void, Never>] = []
 
     func wait() async {
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            lock.lock()
-            entered = true
-            let waiters = entryWaiters
-            entryWaiters.removeAll()
-            releaseContinuations.append(continuation)
-            lock.unlock()
-            for waiter in waiters {
-                waiter.resume()
+            let shouldResume = lock.withLock {
+                entered = true
+                if released { return true }
+                releaseContinuations.append(continuation)
+                return false
             }
+            if shouldResume { continuation.resume() }
         }
     }
 
-    func waitForEntry() async {
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            lock.lock()
-            if entered {
-                lock.unlock()
-                continuation.resume()
-            } else {
-                entryWaiters.append(continuation)
-                lock.unlock()
-            }
+    func waitForEntry(timeout: Duration = .seconds(2)) async throws {
+        let clock = ContinuousClock()
+        let deadline = clock.now + timeout
+        while !lock.withLock({ entered }), clock.now < deadline {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        guard lock.withLock({ entered }) else {
+            XCTFail("External document loader did not enter within \(timeout)")
+            throw CocoaError(.fileReadUnknown)
         }
     }
 
     func release() {
-        lock.lock()
-        let continuations = releaseContinuations
-        releaseContinuations.removeAll()
-        lock.unlock()
+        let continuations = lock.withLock {
+            released = true
+            let pending = releaseContinuations
+            releaseContinuations.removeAll()
+            return pending
+        }
         for continuation in continuations {
             continuation.resume()
         }
@@ -531,7 +530,7 @@ nonisolated final class MetadataFilenameConverterPlanTests: XCTestCase {
     }
 
     @MainActor
-    func testLoaderCompletionAfterManualTypingCannotReplaceTheText() async {
+    func testLoaderCompletionAfterManualTypingCannotReplaceTheText() async throws {
         let fixture = ConverterTestFixture()
         let worker = ConverterTestPlannerWorker()
         let store = makeStore(worker: worker)
@@ -542,6 +541,7 @@ nonisolated final class MetadataFilenameConverterPlanTests: XCTestCase {
         await settle(store)
 
         let gate = ConverterTestLoaderGate()
+        defer { gate.release() }
         store.loadExternalTextFile(
             from: fixture.directory.appendingPathComponent("import.csv"),
             for: .csvToMetadata
@@ -549,7 +549,7 @@ nonisolated final class MetadataFilenameConverterPlanTests: XCTestCase {
             await gate.wait()
             return "Original Alpha.mp3,Loaded Title"
         }
-        await gate.waitForEntry()
+        try await gate.waitForEntry()
         store.setExternalSource("Original Alpha.mp3,Manual Title", for: .csvToMetadata)
         await settle(store)
         gate.release()
@@ -608,7 +608,7 @@ nonisolated final class MetadataFilenameConverterPlanTests: XCTestCase {
     }
 
     @MainActor
-    func testReplacementExternalDocumentInvalidatesReadyPlanDuringLoadAndOnFailure() async {
+    func testReplacementExternalDocumentInvalidatesReadyPlanDuringLoadAndOnFailure() async throws {
         let fixture = ConverterTestFixture()
         let worker = ConverterTestPlannerWorker()
         let store = makeStore(worker: worker)
@@ -631,6 +631,7 @@ nonisolated final class MetadataFilenameConverterPlanTests: XCTestCase {
 
         // Start loading a replacement document that stalls and then fails.
         let gate = ConverterTestLoaderGate()
+        defer { gate.release() }
         store.loadExternalTextFile(
             from: fixture.directory.appendingPathComponent("broken.csv"),
             for: .csvToMetadata
@@ -638,7 +639,7 @@ nonisolated final class MetadataFilenameConverterPlanTests: XCTestCase {
             await gate.wait()
             throw NSError(domain: "Test", code: 1, userInfo: [NSLocalizedDescriptionKey: "Corrupt replacement"])
         }
-        await gate.waitForEntry()
+        try await gate.waitForEntry()
 
         // While the replacement load is in flight, the previous ready plan must be invalidated.
         XCTAssertTrue(store.isLoadingExternalFile(for: .csvToMetadata))

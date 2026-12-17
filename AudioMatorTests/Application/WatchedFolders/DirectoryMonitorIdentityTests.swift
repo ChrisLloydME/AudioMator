@@ -254,6 +254,33 @@ nonisolated final class DirectoryMonitorIdentityTests: XCTestCase {
     // MARK: - Reconciliation identity/status (timing-independent)
 
     @MainActor
+    func testDescriptorPressureRequestsFollowUpAfterRetiringObsoleteBinding() async throws {
+        let fixture = try DirectoryMonitorFixture()
+        defer { fixture.cleanup() }
+        let replacement = fixture.rootURL.appendingPathComponent("replacement", isDirectory: true)
+        try FileManager.default.createDirectory(at: replacement, withIntermediateDirectories: false)
+        let fileSystem = InstrumentedDirectoryMonitorFileSystem(maximumOpenDescriptors: 2)
+        let controller = DirectoryMonitorController(
+            rootURL: fixture.rootURL, limit: 8, fileSystem: fileSystem, onEvent: { _ in }
+        )
+        defer { controller.stop() }
+        XCTAssertEqual(controller.reconcile(directories: [fixture.watchedURL]).activeDirectoryCount, 2)
+
+        let degraded = controller.reconcile(directories: [replacement])
+        XCTAssertEqual(degraded.failedToOpenCount, 1)
+        XCTAssertEqual(degraded.closedDirectoryCount, 1)
+        XCTAssertTrue(degraded.needsFollowUpScan)
+
+        let closed = await waitUntil { fileSystem.closedDescriptors == 1 }
+        XCTAssertTrue(closed, "The obsolete descriptor must actually close")
+        let recovered = controller.reconcile(directories: [replacement])
+        XCTAssertEqual(recovered.failedToOpenCount, 0)
+        XCTAssertEqual(recovered.activeDirectoryCount, 2)
+        XCTAssertNotNil(recovered.binding(forKey: FileSystemPathSemantics.key(for: replacement)))
+        XCTAssertFalse(controller.reconcile(directories: [replacement]).needsFollowUpScan)
+    }
+
+    @MainActor
     func testUnchangedAttachmentsKeepInstanceTokensAndRequestNoFollowUpScan() throws {
         let fixture = try DirectoryMonitorFixture()
         defer { fixture.cleanup() }
@@ -803,14 +830,18 @@ private nonisolated final class InstrumentedDirectoryMonitorFileSystem: Director
     private let base: any DirectoryMonitorFileSystem
     private let descriptorIdentityTransform: (@Sendable (DirectoryMonitorIdentity) -> DirectoryMonitorIdentity)?
     private let lock = NSLock()
+    private let maximumOpenDescriptors: Int
+    private var openDescriptorCount = 0
     private var openAttemptCount = 0
     private var closedDescriptorCount = 0
 
     nonisolated init(
         base: any DirectoryMonitorFileSystem = NativeDirectoryMonitorFileSystem(),
+        maximumOpenDescriptors: Int = .max,
         descriptorIdentityTransform: (@Sendable (DirectoryMonitorIdentity) -> DirectoryMonitorIdentity)? = nil
     ) {
         self.base = base
+        self.maximumOpenDescriptors = maximumOpenDescriptors
         self.descriptorIdentityTransform = descriptorIdentityTransform
     }
 
@@ -823,8 +854,13 @@ private nonisolated final class InstrumentedDirectoryMonitorFileSystem: Director
     }
 
     nonisolated func openDirectoryDescriptor(at url: URL) -> CInt {
-        lock.withLock { openAttemptCount += 1 }
-        return base.openDirectoryDescriptor(at: url)
+        lock.withLock {
+            openAttemptCount += 1
+            guard openDescriptorCount < maximumOpenDescriptors else { return -1 }
+            let descriptor = base.openDirectoryDescriptor(at: url)
+            if descriptor >= 0 { openDescriptorCount += 1 }
+            return descriptor
+        }
     }
 
     nonisolated func identity(ofDescriptor descriptor: CInt) -> DirectoryMonitorIdentity? {
@@ -837,8 +873,11 @@ private nonisolated final class InstrumentedDirectoryMonitorFileSystem: Director
     }
 
     nonisolated func closeDescriptor(_ descriptor: CInt) {
-        lock.withLock { closedDescriptorCount += 1 }
         base.closeDescriptor(descriptor)
+        lock.withLock {
+            openDescriptorCount -= 1
+            closedDescriptorCount += 1
+        }
     }
 }
 

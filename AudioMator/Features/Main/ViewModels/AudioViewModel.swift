@@ -2407,6 +2407,8 @@ final class AudioViewModel: ObservableObject, LRCLIBLyricsWriting {
             directoryMonitoringStatuses[folderID] = status
         }
 
+        // Use the same debounced follow-up after attaching a monitor or
+        // retiring a descriptor that may have prevented a replacement open.
         if allowsFollowUpScan, result.needsFollowUpScan {
             scheduleDirectoryMonitorFollowUpScan(for: folderID)
         }

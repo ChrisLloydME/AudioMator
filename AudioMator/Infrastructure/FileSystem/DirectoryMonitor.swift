@@ -907,6 +907,13 @@ nonisolated final class DirectoryMonitorController: @unchecked Sendable {
             }
         }
 
+        // Replacement opens can fail while obsolete descriptors still occupy
+        // the available slots. A later pass can use the slots we are releasing.
+        // If it still cannot open the path and retires nothing, it stops here.
+        if failedToOpenCount > 0, !monitorsToStop.isEmpty {
+            needsFollowUpScan = true
+        }
+
         let bindings = Self.bindings(from: monitors)
         result = DirectoryMonitorReconciliation(
             totalDirectoryCount: plan.totalDirectoryCount,

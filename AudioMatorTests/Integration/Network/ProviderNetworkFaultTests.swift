@@ -452,6 +452,75 @@ nonisolated final class ProviderNetworkFaultTests: XCTestCase {
     }
 
     @MainActor
+    func testITunesFileSearchSpendsSharedBudgetOnHintsBeforeDiscovery() async throws {
+        let files = ["first", "second"].map { id in
+            iTunesFileSearchInput(id: id, displayTitle: id, title: id, artist: "Artist",
+                albumArtist: "Artist", album: "Album", trackNumber: "", discNumber: "", trackTotal: 2,
+                durationMilliseconds: nil, releaseDate: "", barcode: "012345678905",
+                itunesAlbumID: "123", itunesArtistID: "", itunesCatalogID: "")
+        }
+        for (requestLimit, delay) in [(1, false), (2, false), (12, true)] {
+            let recorder = ProviderRequestRecorder()
+            ProviderFaultURLProtocol.requestHandler = { request in
+                recorder.record(request)
+                if delay { Thread.sleep(forTimeInterval: 0.7) }
+                let response = try XCTUnwrap(HTTPURLResponse(
+                    url: try XCTUnwrap(request.url), statusCode: 404, httpVersion: nil, headerFields: nil
+                ))
+                return (response, Data())
+            }
+            let budget = iTunesMultiFileSearchBudget(
+                maxTotalRequests: requestLimit, maxEagerDetailLookups: 6,
+                maxRepresentativeTrackQueries: 3, maxFallbackRepresentativeTrackQueries: 5,
+                softTimeout: delay ? .milliseconds(140) : .seconds(3)
+            )
+            let client = iTunesClient(session: makeSession(), multiFileSearchBudget: budget)
+            let started = ContinuousClock.now
+            let result = try await client.search(
+                matching: iTunesSearchQuery(mode: .file, country: "us", fileInputs: files)
+            )
+            guard case .albums(let albums) = result else { return XCTFail("Expected album results") }
+            XCTAssertTrue(albums.isEmpty)
+            XCTAssertEqual(recorder.paths, Array(repeating: "/lookup", count: delay ? 1 : requestLimit))
+            if delay { XCTAssertLessThan(ContinuousClock.now - started, .milliseconds(600)) }
+        }
+    }
+
+    @MainActor
+    func testITunesSessionResetRejectsOldInFlightClientCacheWrite() async throws {
+        let recorder = ProviderRequestRecorder()
+        let gate = ProviderResponseGate()
+        defer { gate.release() }
+        ProviderFaultURLProtocol.requestHandler = { request in
+            recorder.record(request)
+            let old = recorder.requestCount == 1
+            if old { gate.blockUntilReleased() }
+            let response = try XCTUnwrap(HTTPURLResponse(
+                url: try XCTUnwrap(request.url), statusCode: 200, httpVersion: nil, headerFields: nil
+            ))
+            let body = ["results": [["wrapperType": "collection", "collectionId": 123,
+                                     "collectionName": old ? "Retired" : "Current"]]]
+            return (response, try JSONSerialization.data(withJSONObject: body))
+        }
+        let client = iTunesClient(session: makeSession())
+        let old = Task { try await client.albumDetail(collectionID: 123, country: "us", language: nil) }
+        defer { old.cancel() }
+        let deadline = ContinuousClock.now + .seconds(2)
+        while !gate.didStart, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        XCTAssertTrue(gate.didStart)
+
+        client.clearSessionDetailCache()
+        gate.release()
+        let oldDetail = try await old.value
+        XCTAssertEqual(oldDetail.album.collectionName, "Retired")
+        let current = try await client.albumDetail(collectionID: 123, country: "us", language: nil)
+        XCTAssertEqual(current.album.collectionName, "Current")
+        XCTAssertEqual(recorder.requestCount, 2)
+    }
+
+    @MainActor
     func testITunesMultiFileSearchPrioritizesCandidatesBoundsBudgetAndPreservesAllResults() async throws {
         let requests = ProviderRequestRecorder()
         // 15 discovered albums: IDs 101..106 match album/artist evidence closely (2 tracks),

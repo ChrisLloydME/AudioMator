@@ -108,7 +108,7 @@ Search parameters: `term`, `country`, `media=music`, `entity`, `limit` (clamped 
 
 No custom `User-Agent` is set. Request timeout: 15 seconds. There is no retry, rate limiter, or HTTP response cache; both `iTunesClient` and `iTunesBrowserStore` maintain a session-scoped in-memory album-detail cache keyed by storefront, language, and collection ID (cleared on session replacement or window close) so prefetched album details are reused on click and across repeat searches without extra network calls.
 
-A multi-file album search keeps the complete discovered candidate album list visible while bounding network traffic to a total budget of 12 requests (primary/secondary album search, up to 3 representative track queries—or up to 5 when album search returns no candidates—and eager album-detail enrichment for at most the top 6 evidence-prioritized candidates). Remaining candidates stay in the result list and lazily fetch album details on demand when selected. A 20-second soft timeout (earlier than the store's 30-second outer timeout) stops additional enrichment or secondary queries and returns the usable partial results collected so far instead of discarding discovered candidates. Cancellation is checked between requests.
+A multi-file album search keeps the complete discovered candidate album list visible while bounding network traffic to a total budget of 12 requests (stored-ID and UPC hints, primary/secondary album search, up to 3 representative track queries—or up to 5 when album search returns no candidates—and eager album-detail enrichment for at most the top 6 evidence-prioritized candidates). Remaining candidates stay in the result list and lazily fetch album details on demand when selected. A 20-second soft timeout (earlier than the store's 30-second outer timeout) covers hints, discovery, and enrichment within one deadline and returns any usable results collected so far. Cancellation is checked between requests.
 
 ### Data sent
 
@@ -120,7 +120,7 @@ Queries can be derived from tags **or from filename/parent-directory fallback** 
 
 A completed search publishes the results, submitted query, storefront, local selection, and request generation together. Changing the storefront or language cancels pending search work, clears the publication and submitted query, and resets result navigation. Completions must match the current storefront, language, search operation and session. Album and track result destinations carry the submitted region and language into detail lookups, including lookups opened from other details. The raw iTunes `country` field on an album or track is display data.
 
-Remote album detail is cached by `(storefront, language, collectionID)` and stores only the raw album and tracks. Selection-match previews are resolved per read from the captured submitted selection. Result fallback previews also require a match on storefront, language, album and local selection lineage. A session generation prevents a detail completing after close/reopen from repopulating the closed session's cache.
+Remote album detail is cached by `(storefront, language, collectionID)` and stores only the raw album and tracks. Selection-match previews are resolved per read from the captured submitted selection. Result fallback previews also require a match on storefront, language, album and local selection lineage. Both the browser and client check the session generation before accepting a detail into their caches after close or reopen.
 
 ### Provider tag application
 

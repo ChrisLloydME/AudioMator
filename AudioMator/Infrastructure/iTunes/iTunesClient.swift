@@ -730,6 +730,9 @@ nonisolated final class iTunesAlbumDetailCache: @unchecked Sendable {
 
     private let lock = NSLock()
     private var entries: [Key: iTunesAlbumDetail] = [:]
+    private var generation: UInt64 = 0
+
+    var epoch: UInt64 { lock.withLock { generation } }
 
     func detail(
         for collectionID: Int,
@@ -744,14 +747,21 @@ nonisolated final class iTunesAlbumDetailCache: @unchecked Sendable {
         _ detail: iTunesAlbumDetail,
         for collectionID: Int,
         country: String,
-        language: iTunesCatalogLanguage?
+        language: iTunesCatalogLanguage?,
+        epoch: UInt64
     ) {
         let key = Key(country: country.lowercased(), language: language, collectionID: collectionID)
-        lock.withLock { entries[key] = detail }
+        lock.withLock {
+            guard epoch == generation else { return }
+            entries[key] = detail
+        }
     }
 
     func clear() {
-        lock.withLock { entries.removeAll() }
+        lock.withLock {
+            generation += 1
+            entries.removeAll()
+        }
     }
 }
 
@@ -789,12 +799,18 @@ struct iTunesClient: iTunesBrowserClient, Sendable {
         case .link:
             return try await searchByLink(query)
         case .upc:
-            let detail = try await lookupUPC(query.upc, query: query)
+            let detail = try await lookupUPC(query.upc, query: query, epoch: detailCache.epoch)
             return .albums(detail.map { [$0.album] } ?? [])
         }
     }
 
     func albumDetail(collectionID: Int, country: String, language: iTunesCatalogLanguage?) async throws -> iTunesAlbumDetail {
+        try await albumDetail(collectionID: collectionID, country: country, language: language, epoch: detailCache.epoch)
+    }
+
+    private func albumDetail(
+        collectionID: Int, country: String, language: iTunesCatalogLanguage?, epoch: UInt64
+    ) async throws -> iTunesAlbumDetail {
         let normalized = try normalizedCountry(country)
         if let cached = detailCache.detail(for: collectionID, country: normalized, language: language) {
             return cached
@@ -817,7 +833,8 @@ struct iTunesClient: iTunesBrowserClient, Sendable {
 
         guard let album else { throw iTunesClientError.invalidResponseBody }
         let detail = iTunesAlbumDetail(album: album, tracks: tracks, selectionMatchPreview: nil)
-        detailCache.store(detail, for: collectionID, country: normalized, language: language)
+        try Task.checkCancellation()
+        detailCache.store(detail, for: collectionID, country: normalized, language: language, epoch: epoch)
         return detail
     }
 
@@ -825,56 +842,47 @@ struct iTunesClient: iTunesBrowserClient, Sendable {
         guard let summary = query.fileSelectionSummary else { throw iTunesClientError.emptyQuery }
 
         let budget = multiFileSearchBudget
-        let softDeadline = ContinuousClock.now.advanced(by: budget.softTimeout)
-        var requestsUsed = 0
+        var requests = SearchRequestBudget(
+            deadline: ContinuousClock.now + budget.softTimeout,
+            remaining: budget.maxTotalRequests
+        )
+        let epoch = detailCache.epoch
         let normalizedStorefrontCountry = try normalizedCountry(query.country)
 
-        func remainingSoftDuration() -> Duration? {
-            let now = ContinuousClock.now
-            guard now < softDeadline else { return nil }
-            return softDeadline - now
-        }
-
-        func canSpendRequest() -> Bool {
-            requestsUsed < budget.maxTotalRequests && remainingSoftDuration() != nil
-        }
-
         if let collectionID = Int(summary.itunesAlbumIDCandidate) {
-            let isCached = detailCache.detail(
-                for: collectionID,
-                country: normalizedStorefrontCountry,
-                language: query.language
-            ) != nil
-            if isCached || canSpendRequest() {
-                if !isCached { requestsUsed += 1 }
-                do {
-                    var detail = try await albumDetail(
-                        collectionID: collectionID,
-                        country: normalizedStorefrontCountry,
-                        language: query.language
-                    )
-                    detail.selectionMatchPreview = iTunesAlbumMatcher.match(selection: summary, detail: detail)
-                    return .albums([detail.album.withPreview(detail.selectionMatchPreview)])
-                } catch is CancellationError {
-                    throw CancellationError()
-                } catch {
-                    // A stale or region-incompatible stored album ID is a hint,
-                    // not a terminal search failure. Fall through to text search.
-                }
-            }
-        }
-
-        if !summary.barcodeCandidate.isEmpty, canSpendRequest() {
-            requestsUsed += 1
             do {
-                if let detail = try await lookupUPC(summary.barcodeCandidate, query: query) {
-                    var resolved = detail
+                let cached = detailCache.detail(
+                    for: collectionID, country: normalizedStorefrontCountry, language: query.language
+                )
+                var detail = cached
+                if detail == nil {
+                    detail = try await requests.run {
+                        try await self.albumDetail(
+                            collectionID: collectionID, country: normalizedStorefrontCountry,
+                            language: query.language, epoch: epoch
+                        )
+                    }
+                }
+                if var resolved = detail {
                     resolved.selectionMatchPreview = iTunesAlbumMatcher.match(selection: summary, detail: resolved)
                     return .albums([resolved.album.withPreview(resolved.selectionMatchPreview)])
                 }
-            } catch is CancellationError {
-                throw CancellationError()
             } catch {
+                try Task.checkCancellation()
+                // A stale or region-incompatible stored album ID is only a hint.
+            }
+        }
+
+        if !summary.barcodeCandidate.isEmpty {
+            do {
+                if let fetched = try await requests.run(operation: {
+                    try await self.lookupUPC(summary.barcodeCandidate, query: query, epoch: epoch)
+                }), var resolved = fetched {
+                    resolved.selectionMatchPreview = iTunesAlbumMatcher.match(selection: summary, detail: resolved)
+                    return .albums([resolved.album.withPreview(resolved.selectionMatchPreview)])
+                }
+            } catch {
+                try Task.checkCancellation()
                 // An unresolved UPC is also only a hint.
             }
         }
@@ -884,9 +892,7 @@ struct iTunesClient: iTunesBrowserClient, Sendable {
                 for: summary,
                 query: query,
                 limit: max(limit, 25),
-                requestsUsed: &requestsUsed,
-                maxTotalRequests: budget.maxTotalRequests,
-                softDeadline: softDeadline
+                requests: &requests
             )
             let prioritizedAlbums = Self.prioritizeAlbumCandidates(
                 discovery.albums,
@@ -912,16 +918,13 @@ struct iTunesClient: iTunesBrowserClient, Sendable {
                     continue
                 }
 
-                guard let remaining = remainingSoftDuration(), requestsUsed < budget.maxTotalRequests else {
-                    break
-                }
-                requestsUsed += 1
                 do {
-                    let fetched = try await Self.withSoftTimeout(remaining) {
+                    let fetched = try await requests.run {
                         try await self.albumDetail(
                             collectionID: album.collectionID,
                             country: normalizedStorefrontCountry,
-                            language: query.language
+                            language: query.language,
+                            epoch: epoch
                         )
                     }
                     guard let detail = fetched else {
@@ -958,7 +961,9 @@ struct iTunesClient: iTunesBrowserClient, Sendable {
             return .albums(sortedAlbums)
         }
 
-        let tracks = try await searchTracks(term: query.searchTerm, query: query, limit: max(limit, 50))
+        let tracks = try await requests.run {
+            try await self.searchTracks(term: query.searchTerm, query: query, limit: max(limit, 50))
+        } ?? []
         guard let file = summary.files.first else { return .tracks(tracks) }
         return .tracks(iTunesAlbumMatcher.rerankTracks(tracks, file: file))
     }
@@ -972,9 +977,7 @@ struct iTunesClient: iTunesBrowserClient, Sendable {
         for summary: iTunesFileSelectionSummary,
         query: iTunesSearchQuery,
         limit: Int,
-        requestsUsed: inout Int,
-        maxTotalRequests: Int,
-        softDeadline: ContinuousClock.Instant
+        requests: inout SearchRequestBudget
     ) async throws -> AlbumCandidateDiscovery {
         var albumsByID: [Int: iTunesAlbumResult] = [:]
         var hitsByID: [Int: Int] = [:]
@@ -991,36 +994,26 @@ struct iTunesClient: iTunesBrowserClient, Sendable {
             }
         }
 
-        func remainingSoftDuration() -> Duration? {
-            let now = ContinuousClock.now
-            guard now < softDeadline else { return nil }
-            return softDeadline - now
+        guard let primary = try await requests.run(operation: {
+            try await self.searchAlbums(term: query.searchTerm, query: query, limit: limit)
+        }) else {
+            return AlbumCandidateDiscovery(albums: [], hitsByID: [:])
         }
-
-        requestsUsed += 1
-        append(try await searchAlbums(term: query.searchTerm, query: query, limit: limit))
+        append(primary)
 
         let albumArtistTerm = [summary.albumCandidate, summary.albumArtistCandidate]
             .filter { !$0.isEmpty }
             .joined(separator: " ")
-        if !albumArtistTerm.isEmpty,
-           albumArtistTerm != query.searchTerm,
-           requestsUsed < maxTotalRequests,
-           let remaining = remainingSoftDuration() {
-            requestsUsed += 1
+        if !albumArtistTerm.isEmpty, albumArtistTerm != query.searchTerm {
             do {
-                if albumsByID.isEmpty {
-                    append(try await searchAlbums(term: albumArtistTerm, query: query, limit: min(limit, 25)))
-                } else if let secondary = try await Self.withSoftTimeout(remaining, operation: {
+                if let secondary = try await requests.run(operation: {
                     try await self.searchAlbums(term: albumArtistTerm, query: query, limit: min(limit, 25))
                 }) {
                     append(secondary)
                 }
-            } catch is CancellationError {
-                throw CancellationError()
             } catch {
                 try Task.checkCancellation()
-                // Keep the primary album search usable if a secondary recall query fails.
+                // Keep the primary album search usable if a secondary query fails.
             }
         }
 
@@ -1030,29 +1023,17 @@ struct iTunesClient: iTunesBrowserClient, Sendable {
         let representativeFiles = representativeFilesForAlbumDiscovery(summary.files, maxCount: representativeLimit)
         for file in representativeFiles {
             try Task.checkCancellation()
-            guard requestsUsed < maxTotalRequests, let remaining = remainingSoftDuration() else {
-                break
-            }
             let term = [file.title, file.artist, file.album]
                 .filter { !$0.isEmpty }
                 .joined(separator: " ")
             guard !term.isEmpty else { continue }
 
-            requestsUsed += 1
             let tracks: [iTunesTrackResult]
             do {
-                if albumsByID.isEmpty {
-                    tracks = try await searchTracks(term: term, query: query, limit: 12)
-                } else {
-                    guard let partialTracks = try await Self.withSoftTimeout(remaining, operation: {
-                        try await self.searchTracks(term: term, query: query, limit: 12)
-                    }) else {
-                        break
-                    }
-                    tracks = partialTracks
-                }
-            } catch is CancellationError {
-                throw CancellationError()
+                guard let fetched = try await requests.run(operation: {
+                    try await self.searchTracks(term: term, query: query, limit: 12)
+                }) else { break }
+                tracks = fetched
             } catch {
                 try Task.checkCancellation()
                 continue
@@ -1142,32 +1123,28 @@ struct iTunesClient: iTunesBrowserClient, Sendable {
         }.map(\.0)
     }
 
-    private enum SoftTimeoutOutcome<Value: Sendable>: Sendable {
-        case completed(Value)
-        case timedOut
-    }
+    private struct SearchRequestBudget {
+        let deadline: ContinuousClock.Instant
+        var remaining: Int
 
-    private nonisolated static func withSoftTimeout<Value: Sendable>(
-        _ duration: Duration,
-        operation: @escaping @Sendable () async throws -> Value
-    ) async throws -> Value? {
-        guard duration > .zero else { return nil }
-        return try await withThrowingTaskGroup(of: SoftTimeoutOutcome<Value>.self) { group in
-            group.addTask {
-                .completed(try await operation())
-            }
-            group.addTask {
-                try await Task.sleep(for: duration)
-                return .timedOut
-            }
-            defer { group.cancelAll() }
-            guard let first = try await group.next() else {
-                return nil
-            }
-            switch first {
-            case .completed(let value):
-                return value
-            case .timedOut:
+        mutating func run<Value: Sendable>(
+            operation: @escaping @Sendable () async throws -> Value
+        ) async throws -> Value? {
+            try Task.checkCancellation()
+            let duration = deadline - ContinuousClock.now
+            guard remaining > 0, duration > .zero else { return nil }
+            remaining -= 1
+            let deadline = deadline
+            let operationName = String(localized: "Searching the iTunes catalog")
+            do {
+                return try await withAsyncTimeout(duration, operationName: operationName) {
+                    try Task.checkCancellation()
+                    guard ContinuousClock.now < deadline else {
+                        throw AsyncOperationTimedOutError(operationName: operationName)
+                    }
+                    return try await operation()
+                }
+            } catch is AsyncOperationTimedOutError {
                 return nil
             }
         }
@@ -1211,7 +1188,7 @@ struct iTunesClient: iTunesBrowserClient, Sendable {
         }
     }
 
-    private func lookupUPC(_ upc: String, query: iTunesSearchQuery) async throws -> iTunesAlbumDetail? {
+    private func lookupUPC(_ upc: String, query: iTunesSearchQuery, epoch: UInt64) async throws -> iTunesAlbumDetail? {
         let normalized = try normalizedCountry(query.country)
         let queryItems = try lookupItems(idName: "upc", idValue: upc.trimmedForiTunes, country: normalized, includeSongs: true)
         let results = try await request(
@@ -1223,7 +1200,8 @@ struct iTunesClient: iTunesBrowserClient, Sendable {
         let tracks = results.compactMap(Self.trackResult(from:)).sorted(by: Self.trackSort)
         guard let album else { return nil }
         let detail = iTunesAlbumDetail(album: album, tracks: tracks, selectionMatchPreview: nil)
-        detailCache.store(detail, for: album.collectionID, country: normalized, language: query.language)
+        try Task.checkCancellation()
+        detailCache.store(detail, for: album.collectionID, country: normalized, language: query.language, epoch: epoch)
         return detail
     }
 

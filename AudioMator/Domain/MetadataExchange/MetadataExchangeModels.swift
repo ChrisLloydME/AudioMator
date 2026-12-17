@@ -677,25 +677,31 @@ nonisolated enum MetadataExchangeField: CaseIterable, Hashable, Identifiable, Se
         return kinds.contains(.values)
     }
 
-    /// Exact ordered non-empty trimmed values for this field from the reviewed
-    /// metadata baseline when present; falls back to the single scalar value
-    /// when baseline property arrays are unavailable.
+    /// Ordered values from the reviewed property arrays. A nonempty display
+    /// value alone cannot establish the native array's cardinality.
+    func exactTransferValues(from file: AudioFile) -> [String]? {
+        guard let key = semanticFieldKey,
+              let baseline = file.metadataConflictBaseline,
+              let schema = MetadataFieldRegistry.schema(for: key),
+              !isNumberField, !isIndependentDateField, self != .contentAdvisory else {
+            return nil
+        }
+        for propertyKey in schema.propertyMapKeys {
+            if let values = baseline.values[propertyKey.uppercased()] {
+                return values
+            }
+        }
+        return value(from: file, index: 0, relativeBasePath: nil).isEmpty ? [] : nil
+    }
+
+    /// Nonempty trimmed source values, retaining the existing scalar fallback.
     func orderedTransferValues(from file: AudioFile) -> [String] {
-        if let key = semanticFieldKey,
-           let baseline = file.metadataConflictBaseline,
-           let schema = MetadataFieldRegistry.schema(for: key),
-           !isNumberField,
-           !isIndependentDateField,
-           self != .contentAdvisory {
-            for propertyKey in schema.propertyMapKeys {
-                if let rawValues = baseline.values[propertyKey.uppercased()] {
-                    let trimmed = rawValues
-                        .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-                        .filter { !$0.isEmpty }
-                    if !trimmed.isEmpty {
-                        return trimmed
-                    }
-                }
+        if let values = exactTransferValues(from: file) {
+            let trimmed = values
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty }
+            if !trimmed.isEmpty {
+                return trimmed
             }
         }
         let scalar = value(from: file, index: 0, relativeBasePath: nil)

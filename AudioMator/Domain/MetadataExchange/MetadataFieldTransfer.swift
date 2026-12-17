@@ -166,7 +166,7 @@ nonisolated enum MetadataFieldTransferPlanner {
                 destinationDisplayValue = text
                 operations.append(.setNumber(destination, value: value, literalText: text))
             }
-        } else if isMultiValueSource && destination.supportsMultiValueArray {
+        } else if destination.supportsMultiValueArray {
             for entry in sourceValues {
                 if let validationMessage = destination.importedValueValidationMessage(entry) {
                     return row(status: .parseError, message: validationMessage)

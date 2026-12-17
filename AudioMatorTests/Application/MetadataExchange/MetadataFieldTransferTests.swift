@@ -20,19 +20,19 @@ nonisolated final class MetadataFieldTransferTests: XCTestCase {
     }
 
     @MainActor
-    func testCutStillClearsSourceWhenDestinationAlreadyMatches() {
+    func testCutWritesDestinationWhenOnlyDisplayValueMatches() {
         let file = AudioFileTestFactory.make(title: "Same", artist: "Same")
         let plan = MetadataFieldTransferPlanner.makePlan(
             source: .title, destination: .artist, operation: .cut, targetFiles: [file]
         )
 
         XCTAssertTrue(plan.canApply)
-        XCTAssertEqual(plan.writeEntries.first?.previewValues, [.title: ""])
-        XCTAssertEqual(plan.rows.first?.changes.map(\.willWrite), [false, true])
+        XCTAssertEqual(plan.writeEntries.first?.previewValues, [.artist: "Same", .title: ""])
+        XCTAssertEqual(plan.rows.first?.changes.map(\.willWrite), [true, true])
     }
 
     @MainActor
-    func testEmptySourcesAreSkippedAndEqualCopiesAreUnchanged() {
+    func testEmptySourcesAreSkippedAndDisplayEqualityDoesNotSkipCopy() {
         let equal = AudioFileTestFactory.make(title: "Same", artist: "Same")
         for (sourceValue, operation) in ["", " \n "].flatMap({ value in
             MetadataFieldTransferOperation.allCases.map { (value, $0) }
@@ -49,8 +49,8 @@ nonisolated final class MetadataFieldTransferTests: XCTestCase {
         let plan = MetadataFieldTransferPlanner.makePlan(
             source: .title, destination: .artist, operation: .copy, targetFiles: [equal]
         )
-        XCTAssertEqual(plan.rows.first?.status, .unchanged)
-        XCTAssertFalse(plan.canApply)
+        XCTAssertEqual(plan.rows.first?.status, .ready)
+        XCTAssertEqual(plan.writeEntries.first?.frozenPayload?.multiValueFields[.artist], ["Same"])
     }
 
     @MainActor

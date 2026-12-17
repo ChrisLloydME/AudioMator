@@ -447,9 +447,11 @@ nonisolated enum ExchangeWriteTranslator {
         var edit = SingleFileEditModel(from: reviewedFile)
         var multiValueFields: [MetadataFieldKey: [String]] = [:]
         for operation in intent.operations {
-            if case .setValues(let field, let values) = operation,
-               let key = field.semanticFieldKey {
-                if field.orderedTransferValues(from: reviewedFile) != values {
+            if case .setValues(let field, let values) = operation {
+                guard let key = field.semanticFieldKey else {
+                    return .rejected(String(localized: "The destination does not support ordered values."))
+                }
+                if field.exactTransferValues(from: reviewedFile) != values {
                     multiValueFields[key] = values
                 }
                 continue
@@ -521,6 +523,9 @@ nonisolated enum ExchangeWriteTranslator {
             }
             switch projection.validation {
             case .executable:
+                guard Set(payload.multiValueFields.keys).isSubset(of: projection.effectiveFields) else {
+                    return .rejected(String(localized: "The exact destination values could not be prepared for writing."))
+                }
                 // The adapter projection's no-op decision is authoritative.
                 if projection.isNoOp { return .unchanged }
                 return .executable(

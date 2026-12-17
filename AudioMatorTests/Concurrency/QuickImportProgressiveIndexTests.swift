@@ -977,7 +977,8 @@ nonisolated final class QuickImportProgressiveIndexTests: XCTestCase {
 
     @MainActor
     func testSlowHeadOfLineDoesNotBlockProgressivePublicationAndPreservesFinalOrder() async throws {
-        let urls = syntheticURLs(count: 60)
+        let root = syntheticURLs(count: 1)[0].deletingLastPathComponent()
+        let urls = (0..<64).map { root.appendingPathComponent(String(format: "%03d.flac", $0)) }
         let headGate = QuickImportProgressiveGate()
         defer { Task { await headGate.release() } }
         let provider = SyntheticQuickImportIdentityProvider()
@@ -1000,19 +1001,35 @@ nonisolated final class QuickImportProgressiveIndexTests: XCTestCase {
         )
         defer { harness.tearDown() }
 
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: UUID().uuidString))
+        let state = SharedState(userDefaults: defaults)
+        var revisions = 0
+        let visiblePublications = harness.viewModel.$files.dropFirst().sink { files in
+            state.syncCustomOrder(with: files)
+            _ = state.middleListPresentation(from: files, revision: UUID())
+            revisions += 1
+        }
+        defer { visiblePublications.cancel() }
+
         harness.viewModel.importQuickFiles(from: urls)
 
         try await headGate.waitUntilEntered(atLeast: 1)
 
         try await waitUntil({
-            harness.viewModel.files.count == 59
+            harness.viewModel.files.count == 63
         }, timeout: 3)
         XCTAssertFalse(harness.viewModel.files.contains { $0.url == urls[0] })
         XCTAssertTrue(harness.viewModel.quickImportDiagnostics().consistencyIssues.isEmpty)
 
         await headGate.release()
-        try await waitForImport(harness.viewModel, expectedCount: 60, timeout: 3)
+        try await waitForImport(harness.viewModel, expectedCount: 64, timeout: 3)
         assertPublishedOrderAndUniqueness(harness.viewModel, expectedURLs: urls)
+        let visible = state.middleListPresentation(
+            from: harness.viewModel.files, revision: harness.viewModel.filesRevision
+        )
+        XCTAssertGreaterThan(revisions, 1)
+        XCTAssertTrue(state.customOrder.isEmpty)
+        XCTAssertEqual(visible.files.first?.url.lastPathComponent, "000.flac")
         XCTAssertTrue(harness.viewModel.quickImportDiagnostics().consistencyIssues.isEmpty)
     }
 

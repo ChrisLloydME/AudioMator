@@ -188,10 +188,6 @@ extension MiddleListTable {
             willBeginAt screenPoint: NSPoint,
             forRowIndexes rowIndexes: IndexSet
         ) {
-            if parent.middleListSort == nil, parent.customOrder.isEmpty {
-                parent.customOrder = parent.files.map(\.id)
-            }
-
             draggedIDs = rowIndexes.compactMap { index in
                 guard index >= 0, index < parent.files.count else { return nil }
                 return parent.files[index].id

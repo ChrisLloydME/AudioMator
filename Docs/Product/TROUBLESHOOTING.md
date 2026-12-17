@@ -26,7 +26,7 @@ The project resolves `TagLibAudioMetadata` and `Sparkle` from GitHub. Check netw
 xcodebuild -resolvePackageDependencies -project AudioMator.xcodeproj
 ```
 
-Then verify that the resolved versions match `AudioMator.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved` (currently exact `TagLibAudioMetadata` `0.8.6`, revision `3bda42a922d01c9493b4a870cc88f8168d7e5a9f`, and exact `Sparkle` `2.10.1`, revision `ab7d71291238df6e0492143b120c9b696a35f603`).
+Then verify that the resolved versions match `AudioMator.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved` (currently exact `TagLibAudioMetadata` `0.8.7`, revision `9742de24c62700ae92de69dbdba7eb06b4cea856`, and exact `Sparkle` `2.10.1`, revision `ab7d71291238df6e0492143b120c9b696a35f603`).
 
 ### `xcodebuild` cannot write caches
 

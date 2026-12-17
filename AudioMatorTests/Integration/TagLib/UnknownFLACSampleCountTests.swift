@@ -15,12 +15,58 @@ nonisolated final class UnknownFLACSampleCountTests: XCTestCase {
     }
 
     @MainActor
-    private func verifyRoundTrip(fileExtension: String) async throws {
+    func testOneSecondNativeAndOggFLACRecoverDurationAndPreserveEncodedAudio() async throws {
+        for fileExtension in ["flac", "oga"] {
+            try await verifyRoundTrip(
+                fileExtension: fileExtension, fixtureName: "unknownSampleCountOneSecond", duration: 1
+            )
+        }
+    }
+
+    @MainActor
+    func testTruncatedFirstFrameWithUnknownSampleCountCannotBeImportedOrWritten() async throws {
+        let source = try Data(contentsOf: fixtureURL(named: "unknownSampleCountOneSecond", extension: "flac"))
+        try Self.verifyUnknownCount(in: source, streamInfoOffset: 8)
+        let frameOffset = try Self.nativeFrameOffset(in: source)
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        // The encoded fixture's first frame is 382 bytes, including its CRC.
+        for partialFrameLength in [19, 100, 165] {
+            let url = directory.appendingPathComponent("partial-\(partialFrameLength).flac")
+            let truncated = Data(source.prefix(frameOffset + partialFrameLength))
+            try truncated.write(to: url)
+            do {
+                _ = try await AudioFile(url: url)
+                XCTFail("Imported a FLAC with only \(partialFrameLength) bytes of its first frame")
+            } catch {
+                // Expected: no complete verified FLAC frame.
+            }
+            let version = try TagLibMetadataManager.fileVersion(at: url)
+            XCTAssertThrowsError(try TagLibMetadataManager.applyMetadataPatch(
+                MetadataPatch(fields: [.title: .text("Must not be written")]),
+                to: url, expectedVersion: version
+            ))
+            XCTAssertEqual(try Data(contentsOf: url), truncated)
+        }
+    }
+
+    private func fixtureURL(named name: String, extension fileExtension: String) throws -> URL {
         let bundle = Bundle(for: Self.self)
-        let fixture = try XCTUnwrap(
-            bundle.url(forResource: "unknownSampleCount", withExtension: fileExtension, subdirectory: "Fixtures/Audio")
-                ?? bundle.url(forResource: "unknownSampleCount", withExtension: fileExtension)
+        return try XCTUnwrap(
+            bundle.url(forResource: name, withExtension: fileExtension, subdirectory: "Fixtures/Audio")
+                ?? bundle.url(forResource: name, withExtension: fileExtension)
         )
+    }
+
+    @MainActor
+    private func verifyRoundTrip(
+        fileExtension: String,
+        fixtureName: String = "unknownSampleCount",
+        duration: Double = 0.25
+    ) async throws {
+        let fixture = try fixtureURL(named: fixtureName, extension: fileExtension)
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -28,9 +74,9 @@ nonisolated final class UnknownFLACSampleCountTests: XCTestCase {
         try FileManager.default.copyItem(at: fixture, to: url)
 
         let before = try Self.flacAudio(at: url)
-        XCTAssertEqual(try TagLibMetadataManager.readSnapshot(from: url).basic.duration, 0)
+        XCTAssertEqual(try TagLibMetadataManager.readSnapshot(from: url).basic.duration, duration, accuracy: 0.002)
         let file = try await AudioFile(url: url)
-        XCTAssertEqual(file.duration, 0.25, accuracy: 0.01)
+        XCTAssertEqual(file.duration, duration, accuracy: 0.002)
         let version = try XCTUnwrap(file.metadataFileVersion)
 
         let pipeline = TagLibAudioMetadataPipeline()
@@ -47,7 +93,7 @@ nonisolated final class UnknownFLACSampleCountTests: XCTestCase {
         XCTAssertFalse(viewModel.hasUnsavedInspectorChanges)
         let saved = try await AudioFile(url: url, id: file.id)
         XCTAssertEqual(saved.title, "Unknown sample count")
-        XCTAssertEqual(saved.duration, 0.25, accuracy: 0.01)
+        XCTAssertEqual(saved.duration, duration, accuracy: 0.002)
         XCTAssertNotEqual(saved.metadataFileVersion, version)
         XCTAssertEqual(try Self.flacAudio(at: url), before)
 
@@ -66,17 +112,9 @@ nonisolated final class UnknownFLACSampleCountTests: XCTestCase {
     private static func flacAudio(at url: URL) throws -> [Data] {
         let bytes = try Data(contentsOf: url)
         if url.pathExtension == "flac" {
-            XCTAssertEqual(bytes.prefix(4), Data("fLaC".utf8))
             try verifyUnknownCount(in: bytes, streamInfoOffset: 8)
-            var offset = 4
-            while bytes.count - offset >= 4 {
-                let last = bytes[offset] & 0x80 != 0
-                let blockSize = bytes[(offset + 1)..<(offset + 4)].reduce(0) { ($0 << 8) | Int($1) }
-                offset += 4 + blockSize
-                if last, offset < bytes.count {
-                    return [bytes.subdata(in: offset..<bytes.count)]
-                }
-            }
+            let offset = try nativeFrameOffset(in: bytes)
+            return [bytes.subdata(in: offset..<bytes.count)]
         } else {
             let packets = try oggPackets(in: bytes)
             let mapping = try XCTUnwrap(packets.first)
@@ -85,6 +123,18 @@ nonisolated final class UnknownFLACSampleCountTests: XCTestCase {
             let headerCount = Int(mapping[7]) << 8 | Int(mapping[8])
             let frames = Array(packets.dropFirst(1 + headerCount))
             if !frames.isEmpty { return frames }
+        }
+        throw CocoaError(.fileReadCorruptFile)
+    }
+
+    private static func nativeFrameOffset(in bytes: Data) throws -> Int {
+        guard bytes.starts(with: "fLaC".utf8) else { throw CocoaError(.fileReadCorruptFile) }
+        var offset = 4
+        while bytes.count - offset >= 4 {
+            let last = bytes[offset] & 0x80 != 0
+            let blockSize = bytes[(offset + 1)..<(offset + 4)].reduce(0) { ($0 << 8) | Int($1) }
+            offset += 4 + blockSize
+            if last, offset < bytes.count { return offset }
         }
         throw CocoaError(.fileReadCorruptFile)
     }

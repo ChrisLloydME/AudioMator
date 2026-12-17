@@ -102,7 +102,7 @@ A file in this target must stay Foundation-only and deterministic. It may use a 
 
 Notable coverage:
 
-- `UnknownFLACSampleCountTests` imports and saves generated native FLAC and Ogg FLAC with zero STREAMINFO sample counts. It checks the AVFoundation duration fallback, verifies exact encoded audio bytes independently of TagLib, and asserts a stale expected version leaves the saved file unchanged. Both fixtures encode the same 0.25-second 997 Hz, 44.1 kHz mono tone; FFmpeg's nonseekable FLAC and Ogg outputs leave the sample count at zero.
+- `UnknownFLACSampleCountTests` verifies recovered duration from the package and app for native and Ogg FLAC with zero STREAMINFO counts. It saves 0.25-second and one-second fixtures through Inspector, independently compares encoded frames, rejects outdated revisions, and rejects native FLAC truncated 19, 100, or 165 bytes into its first frame at both import and package write.
 
 - The 0.8.5 adoption cases cover a version-guarded save and reload of a long valid filename, rejection of a final symlink during fingerprint capture, and the signed MP4 Store ID boundary in editor planning and on-disk saves.
 

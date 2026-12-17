@@ -2,7 +2,7 @@
 
 For user-facing input requirements by tag format, see the [Metadata Field Guide](../Product/METADATA_FIELD_GUIDE.md#what-you-can-save).
 
-This is the single end-to-end lookup table for AudioMator's current metadata identities. Baseline: published [TagLibAudioMetadata 0.8.6](https://github.com/ChrisLloydME/TagLibAudioMetadata/tree/0.8.6), revision `3bda42a922d01c9493b4a870cc88f8168d7e5a9f`; contract `AM-TLAM-MAPPING-2.2`. This is a documentation view of the existing implementation, not a new mapping policy or an expansion of Inspector fields. Field meanings as shown in the app are described in the [Metadata Field Guide](../Product/METADATA_FIELD_GUIDE.md).
+This is the single end-to-end lookup table for AudioMator's current metadata identities. Baseline: published [TagLibAudioMetadata 0.8.7](https://github.com/ChrisLloydME/TagLibAudioMetadata/tree/0.8.7), revision `9742de24c62700ae92de69dbdba7eb06b4cea856`; contract `AM-TLAM-MAPPING-2.2`. This is a documentation view of the existing implementation, not a new mapping policy or an expansion of Inspector fields. Field meanings as shown in the app are described in the [Metadata Field Guide](../Product/METADATA_FIELD_GUIDE.md).
 
 ## How to read the table
 
@@ -160,7 +160,7 @@ Sources reviewed on 2026-11-17 and re-checked against `MetadataFieldGuide` and t
 
 ## Sources and maintenance
 
-The published package sources used for the table are [MetadataFieldSchema.swift](https://github.com/ChrisLloydME/TagLibAudioMetadata/blob/3bda42a922d01c9493b4a870cc88f8168d7e5a9f/Sources/TagLibAudioMetadata/MetadataFieldSchema.swift), [MetadataMappingCatalog.swift](https://github.com/ChrisLloydME/TagLibAudioMetadata/blob/3bda42a922d01c9493b4a870cc88f8168d7e5a9f/Sources/TagLibAudioMetadata/MetadataMappingCatalog.swift) and [MetadataMapping.swift](https://github.com/ChrisLloydME/TagLibAudioMetadata/blob/3bda42a922d01c9493b4a870cc88f8168d7e5a9f/Sources/TagLibAudioMetadata/MetadataMapping.swift). These are immutable release sources, not the moving upstream engine table.
+The published package sources used for the table are [MetadataFieldSchema.swift](https://github.com/ChrisLloydME/TagLibAudioMetadata/blob/9742de24c62700ae92de69dbdba7eb06b4cea856/Sources/TagLibAudioMetadata/MetadataFieldSchema.swift), [MetadataMappingCatalog.swift](https://github.com/ChrisLloydME/TagLibAudioMetadata/blob/9742de24c62700ae92de69dbdba7eb06b4cea856/Sources/TagLibAudioMetadata/MetadataMappingCatalog.swift) and [MetadataMapping.swift](https://github.com/ChrisLloydME/TagLibAudioMetadata/blob/9742de24c62700ae92de69dbdba7eb06b4cea856/Sources/TagLibAudioMetadata/MetadataMapping.swift). These are immutable release sources, not the moving upstream engine table.
 
 The application sources are [InspectorMetadataField](../../AudioMator/Features/Main/State/InspectorMetadataField.swift), [AudioFile](../../AudioMator/Domain/AudioFiles/AudioFile.swift), [SingleFileEditModel](../../AudioMator/Domain/AudioFiles/SingleFileEditModel.swift), [typed adapter](../../AudioMator/Infrastructure/TagLib/TagLibAudioMetadataPipeline.swift), [container model](../../AudioMator/Domain/AudioFiles/ContainerMetadataField.swift) and [Metadata Editor suggestions](../../AudioMator/Features/MetadataEditor/MetadataFieldSuggestion.swift). The [mapping specification](../Architecture/METADATA_MAPPING_SPEC.md) supplies preservation, migration and validation policy; its older design-stage case names must not be mistaken for the current package API. [Dependency Limitations](DEPENDENCY_LIMITATIONS.md) describes the current pin and tested scope.
 

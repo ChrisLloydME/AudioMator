@@ -2,7 +2,7 @@
 
 This document describes how AudioMator reads metadata into application state, turns edits into writes, and interprets the result. It is the reference for changes to `Domain/MetadataEditing`, `Infrastructure/TagLib`, and the write extensions under `Features/Main/ViewModels`.
 
-AudioMator pins published `TagLibAudioMetadata` **0.8.6** (revision `3bda42a922d01c9493b4a870cc88f8168d7e5a9f`) through the normal Xcode project and committed `Package.resolved`; there is no local override in normal builds. The shared contract is **`AM-TLAM-MAPPING-2.2`** (see [Metadata Mapping Specification](METADATA_MAPPING_SPEC.md)); current restrictions are in [Dependency Limitations](../Reference/DEPENDENCY_LIMITATIONS.md).
+AudioMator pins published `TagLibAudioMetadata` **0.8.7** (revision `9742de24c62700ae92de69dbdba7eb06b4cea856`) through the normal Xcode project and committed `Package.resolved`; there is no local override in normal builds. The shared contract is **`AM-TLAM-MAPPING-2.2`** (see [Metadata Mapping Specification](METADATA_MAPPING_SPEC.md)); current restrictions are in [Dependency Limitations](../Reference/DEPENDENCY_LIMITATIONS.md).
 
 ## Boundary Summary
 
@@ -60,7 +60,7 @@ Key rules:
 - The TagLib snapshot is the **editable-tag authority**. AVFoundation supplies display-only credits and technical fallbacks.
 - Credits (`TEXT`) are read through AVFoundation only when the snapshot does not establish presence/absence: MP3/MP2/WAV/AIFF/AIF/TTA when an ID3 `TEXT` frame exists, and other formats whose ID3 frames are not exposed. MP4 and Ogg-family containers skip the credits read; unknown extensions fall back to the AVFoundation read.
 - Technical values fall back to AVFoundation only when the TagLib value is non-positive or missing.
-- For valid FLAC with an unknown sample count, the loader tries the AVFoundation asset duration, then uses AVAudioFile to count FLAC PCM frames if duration is still unknown. The fallback keeps a bounded decode buffer and uses the same revision validation before publishing.
+- TagLibAudioMetadata validates the stream and recovers duration for valid native and Ogg FLAC with an unknown sample count. If the package reports zero for a loadable FLAC, the loader tries AVFoundation asset duration and can use AVAudioFile to count FLAC PCM frames. The fallback keeps a bounded decode buffer and uses the same revision validation before publishing.
 - The loader retains the editable cover's byte count and SHA-256 digest. Multi-selection compares these summaries without rereading covers.
 - The loader captures a fingerprint before the read and revalidates the fingerprint and the package file version after all awaits. A mismatch throws `fileChanged`; the adapter retries a **read** once, never a write.
 - On success the loader is the only production route that constructs the write-authorizing observation (`AudioFile.Observation`): requested ID, lexical URL, nonoptional package version, conflict baseline, and the verified fingerprint, all from that one read. A display or rename/recovery projection carries no observation; metadata writes require a coherent observation plus a clear recovery decision.
@@ -297,7 +297,7 @@ The app does not maintain a per-format write table. It consumes the package's ca
 | Error | Meaning | App behavior |
 | --- | --- | --- |
 | `TagLibManagerError.fileChanged` | Source read revision mismatch or expected-version mismatch | Fail closed before replacing the file; report reload/conflict; never retry a commit with a cleared version |
-| Pre-commit staged package verification error | Staged write or readback verification failed before atomic file replacement (for ordinary semantic and raw writes in `TagLibAudioMetadata` 0.8.6) | Fail closed before replacing the original file; report failure with original file bytes unchanged |
+| Pre-commit staged package verification error | Staged write or readback verification failed before atomic file replacement (for ordinary semantic and raw writes in `TagLibAudioMetadata` 0.8.7) | Fail closed before replacing the original file; report failure with original file bytes unchanged |
 | Post-commit reload failure | Atomic file replacement committed on disk, but the subsequent app-side metadata reload failed | Report committed write with reload warning/recovery guidance; never claim nothing was written or encourage retrying the write |
 | `TagLibManagerError.committedButDurabilityUncertain` | Atomic file replacement committed on disk, but directory durability sync was not confirmed | Report success with warning; do not encourage retry |
 | Cocoa file errors | Permission, missing file, access denied | Failure; ask for folder access when applicable |

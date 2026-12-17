@@ -98,7 +98,7 @@ Validation has read-only repository permissions, pinned action commits without p
 
 - Deployment target: macOS 15.0. The validation script enforces that the bundle's `LSMinimumSystemVersion` equals 15.0 and that no Mach-O in the bundle declares a higher minimum.
 - Architecture: the validator requires `arm64` and `x86_64` in the app, TagLib, Sparkle, Installer XPC, Autoupdate and Updater.app. Every embedded Mach-O must target macOS, and every Mach-O slice under `Contents` must be free of LLVM coverage/profile instrumentation sections (`__llvm_cov*`, `__llvm_prf_*`).
-- Package: exact `TagLibAudioMetadata` 0.8.6 pin (revision `3bda42a922d01c9493b4a870cc88f8168d7e5a9f`) and `Sparkle` 2.10.1 pin (revision `ab7d71291238df6e0492143b120c9b696a35f603`). A dependency update requires a full test pass, format smoke tests, and privacy/notice review.
+- Package: exact `TagLibAudioMetadata` 0.8.7 pin (revision `9742de24c62700ae92de69dbdba7eb06b4cea856`) and `Sparkle` 2.10.1 pin (revision `ab7d71291238df6e0492143b120c9b696a35f603`). A dependency update requires a full test pass, format smoke tests, and privacy/notice review.
 - Swift: Xcode 27.2 stable toolchain; Swift 5 language mode with complete strict concurrency.
 
 There is no automated compatibility matrix for older macOS versions or prerelease toolchains.

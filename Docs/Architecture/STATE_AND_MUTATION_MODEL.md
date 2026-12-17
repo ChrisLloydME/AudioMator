@@ -56,6 +56,8 @@ Status separates cap omissions, open failures (missing, inaccessible or revoked 
 
 ### Quick Import indexing and scope leases
 
+The lease registry updates its owner-to-key index in place when a progressive publication releases an individual key.
+
 Quick Import keeps the published `quickImportFiles` array plus a parallel ordered `QuickImportPathIndex`, both in Foundation-only `Core/FileSystem`. The index is the bookkeeping source of truth: row order (`orderedIDs`), stable row IDs per canonical file key, per-URL replacement tokens, admission sequences, and file/parent reference counts. Replacing a row keeps its original position and stable ID; removing one compacts the order. The published array is updated by applying one index delta per accepted batch, never by re-scanning the whole collection.
 
 An `importQuickFiles(from:)` request:

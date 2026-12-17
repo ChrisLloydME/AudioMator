@@ -528,6 +528,38 @@ final class QuickImportScopeLeasesTests: XCTestCase {
         XCTAssertEqual(access.stopCount(for: destinationURL), 0)
     }
 
+    func testIndividualReleasesScaleForOneLargeImportOwner() {
+        func measureReleases(count: Int) -> Duration {
+            let access = ScriptedQuickImportScopeAccess()
+            let leases = QuickImportScopeLeases(access: access)
+            let url = URL(fileURLWithPath: "/tmp/bulk-import")
+            let job = QuickImportScopeOwner.job(UUID())
+            let retained = QuickImportScopeOwner.membership(UUID())
+            let keys = (0..<count).map { "file:\($0)" }
+            access.setGranted(true, for: url)
+            for key in keys {
+                leases.acquire(url: url, key: key, owner: job)
+            }
+            leases.acquire(url: url, key: keys[0], owner: retained)
+
+            let start = ContinuousClock.now
+            for key in keys { leases.release(key: key, owner: job) }
+            let elapsed = ContinuousClock.now - start
+
+            XCTAssertTrue(leases.keys(forOwner: job).isEmpty)
+            XCTAssertEqual(leases.keys(forOwner: retained), [keys[0]])
+            XCTAssertEqual(leases.metricsSnapshot().liveLeaseCount, 1)
+            XCTAssertEqual(leases.metricsSnapshot().stopCount, count - 1)
+            leases.release(owner: retained)
+            XCTAssertEqual(leases.metricsSnapshot().stopCount, count)
+            return elapsed
+        }
+
+        let small = (0..<3).map { _ in measureReleases(count: 2_000) }.sorted()[1]
+        let large = (0..<3).map { _ in measureReleases(count: 8_000) }.sorted()[1]
+        XCTAssertLessThan(large, small * 8 + .milliseconds(5), "Release cost grew faster than the owner index")
+    }
+
     func testIncrementalLiveLeaseCountAndOwnerIndexScaleLinearly() {
         let access = ScriptedQuickImportScopeAccess()
         let leases = QuickImportScopeLeases(access: access)

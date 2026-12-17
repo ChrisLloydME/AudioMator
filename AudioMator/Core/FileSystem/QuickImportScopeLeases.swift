@@ -502,13 +502,9 @@ nonisolated final class QuickImportScopeLeases: @unchecked Sendable {
         from entry: inout Entry
     ) -> Bool {
         guard entry.owners.remove(owner) != nil else { return false }
-        if var ownedKeys = keysByOwner[owner] {
-            ownedKeys.remove(key)
-            if ownedKeys.isEmpty {
-                keysByOwner.removeValue(forKey: owner)
-            } else {
-                keysByOwner[owner] = ownedKeys
-            }
+        keysByOwner[owner]?.remove(key)
+        if keysByOwner[owner]?.isEmpty == true {
+            keysByOwner.removeValue(forKey: owner)
         }
         return true
     }

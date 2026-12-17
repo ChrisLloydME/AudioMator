@@ -173,7 +173,7 @@ final class AudioViewModel: ObservableObject, LRCLIBLyricsWriting {
     /// Live draft identity/generations/baselines. Metadata only; payload remains
     /// `edit`/`multiEdit` so existing views and tests keep their bindings.
     private(set) var inspectorDraft: InspectorDraftSession?
-    private(set) var inspectorAudioContent: Task<[UUID: MetadataAudioContentIdentity], Never>?
+    private(set) var inspectorAudioContent: [UUID: Task<MetadataAudioContentIdentity?, Never>] = [:]
     private var isPublishingInspectorDraft = false
     let inspectorArtworkPreview = InspectorArtworkPreview()
     @Published var metadataWriteHUD: MetadataWriteHUD?
@@ -545,21 +545,21 @@ final class AudioViewModel: ObservableObject, LRCLIBLyricsWriting {
 
         completedInspectorEditsByID = [:]
         if baselines.map(\.snapshotID) != inspectorDraft?.targetIDs.compactMap({ inspectorDraft?.baselinesByID[$0]?.snapshotID }) {
-            inspectorAudioContent?.cancel()
-            let observations = baselines.compactMap { file -> (UUID, AudioFile.Observation)? in
+            let previousCaptures = inspectorAudioContent
+            inspectorAudioContent = [:]
+            for file in baselines {
                 guard let observation = file.observation,
-                      observation.conflictBaseline.audioContentIdentity == nil else { return nil }
-                return (file.snapshotID, observation)
+                      observation.conflictBaseline.audioContentIdentity == nil else { continue }
+                inspectorAudioContent[file.snapshotID] = previousCaptures[file.snapshotID]
+                    ?? Task.detached(priority: .userInitiated) { [metadataPipeline] in
+                        guard !Task.isCancelled else { return nil }
+                        return try? MetadataConflictResolver.captureAudioContent(
+                            for: observation, pipeline: metadataPipeline
+                        )
+                    }
             }
-            inspectorAudioContent = observations.isEmpty ? nil : Task.detached(priority: .userInitiated) { [metadataPipeline] in
-                var identities: [UUID: MetadataAudioContentIdentity] = [:]
-                for (id, observation) in observations {
-                    guard !Task.isCancelled else { break }
-                    identities[id] = try? MetadataConflictResolver.captureAudioContent(
-                        for: observation, pipeline: metadataPipeline
-                    )
-                }
-                return identities
+            for (id, capture) in previousCaptures where inspectorAudioContent[id] == nil {
+                capture.cancel()
             }
         }
         if baselines.isEmpty {
@@ -717,8 +717,10 @@ final class AudioViewModel: ObservableObject, LRCLIBLyricsWriting {
 
     private func discardInspectorDraft(reason: InspectorDraftDiscardReason) {
         artworkImportTask?.cancel()
-        inspectorAudioContent?.cancel()
-        inspectorAudioContent = nil
+        for capture in inspectorAudioContent.values {
+            capture.cancel()
+        }
+        inspectorAudioContent.removeAll()
         isPublishingInspectorDraft = true
         defer { isPublishingInspectorDraft = false }
         edit = nil

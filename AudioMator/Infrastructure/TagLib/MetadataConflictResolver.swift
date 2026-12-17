@@ -115,8 +115,8 @@ enum MetadataConflictResolver {
             }
             return try pipeline.writeMetadata(edit, to: url, expectedVersion: originalVersion)
         }
-        let snapshot = try currentSnapshot(pipeline: pipeline, url: url, originalFingerprint: originalFingerprint, originalVersion: originalVersion, original: original)
         guard policy != .requireReload else { throw TagLibManagerError.fileChanged }
+        let snapshot = try currentSnapshot(pipeline: pipeline, url: url, originalFingerprint: originalFingerprint, originalVersion: originalVersion, original: original)
         let audioIdentity = try verifiedAudioIdentity(original: original, snapshot: snapshot)
         let current = MetadataConflictBaseline(snapshot)
         let patch = try TagLibAudioMetadataPipeline.metadataPatchForWrite(from: edit)

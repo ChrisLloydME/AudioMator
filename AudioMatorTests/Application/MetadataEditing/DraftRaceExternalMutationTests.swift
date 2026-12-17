@@ -21,6 +21,40 @@ nonisolated final class DraftRaceExternalMutationTests: XCTestCase {
         try super.tearDownWithError()
     }
 
+    @MainActor
+    func testInspectorSavesExactRevisionsWhileAnotherContinuityCaptureIsBlocked() async throws {
+        for policy in [MetadataConflictPolicy.mergeNonConflicting, .requireReload] {
+            let firstURL = try makeTemporaryCopy(of: "testAudioFile.flac")
+            let secondURL = try makeTemporaryCopy(of: "testAudioFile.flac")
+            let realPipeline = TagLibAudioMetadataPipeline()
+            let first = try await realPipeline.browseAudioFile(at: firstURL, id: UUID())
+            let second = try await realPipeline.browseAudioFile(at: secondURL, id: UUID())
+            XCTAssertNil(second.metadataConflictBaseline?.audioContentIdentity)
+            let gate = OperationGate(operation: .conflictSnapshot(secondURL))
+            defer { gate.open() }
+            let viewModel = try makeAuthorizedViewModel(
+                pipeline: GatedPipeline(inner: realPipeline, gate: gate),
+                conflictPolicy: policy
+            )
+            viewModel.mergeQuickImportFiles([first, second])
+            viewModel.setSelectedAudioIDs([first.id, second.id])
+            let reachedGate = await gate.waitUntilBlocked(timeout: 2)
+            XCTAssertTrue(reachedGate)
+
+            viewModel.multiEdit?.setText("Saved during continuity capture", for: .album)
+            viewModel.saveMultiFileEdits()
+            let clock = ContinuousClock()
+            let deadline = clock.now + .seconds(2)
+            while viewModel.metadataSaveProgress != nil, clock.now < deadline {
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            XCTAssertNil(viewModel.metadataSaveProgress, policy.rawValue)
+            let after = try await realPipeline.loadAudioFile(at: firstURL, id: first.id)
+            XCTAssertEqual(after.album, "Saved during continuity capture", policy.rawValue)
+            gate.open()
+        }
+    }
+
     // MARK: - Raw Metadata Editor commit
 
     @MainActor
@@ -293,11 +327,13 @@ nonisolated final class DraftRaceExternalMutationTests: XCTestCase {
 
     @MainActor
     private func makeAuthorizedViewModel(
-        pipeline: any AudioMetadataPipeline
+        pipeline: any AudioMetadataPipeline,
+        conflictPolicy: MetadataConflictPolicy = .mergeNonConflicting
     ) throws -> AudioViewModel {
         let root = try authorizedRootDirectory()
         let suiteName = "AudioMatorDraftRace.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defaults.set(conflictPolicy.rawValue, forKey: MetadataConflictPolicy.defaultsKey)
         let folderStore = WatchedFolderStore(userDefaults: defaults)
         let authorizedFolder = try folderStore.makeFolder(from: root)
         XCTAssertTrue(folderStore.saveFolders([authorizedFolder]))
@@ -387,6 +423,7 @@ private nonisolated enum GatedPipelineOperation: Sendable, Equatable {
     case load
     case metadataWrite
     case rawPatchWrite
+    case conflictSnapshot(URL)
 }
 
 private nonisolated final class GatedPipeline: AudioMetadataPipeline, @unchecked Sendable {
@@ -412,7 +449,8 @@ private nonisolated final class GatedPipeline: AudioMetadataPipeline, @unchecked
     }
 
     nonisolated func conflictSnapshot(for url: URL) throws -> MetadataSnapshot {
-        try inner.conflictSnapshot(for: url)
+        gate?.blockSynchronouslyIfMatching(.conflictSnapshot(url))
+        return try inner.conflictSnapshot(for: url)
     }
 
     nonisolated func metadataFileVersion(at url: URL) throws -> MetadataFileVersion {

@@ -30,7 +30,7 @@ nonisolated func unsupportedMetadataWriteFields(
 /// revision authority.
 private struct InspectorWritePlan: Sendable {
     enum Route: Sendable {
-        case draft(ReviewedMetadataDraft, Task<[UUID: MetadataAudioContentIdentity], Never>?)
+        case draft(ReviewedMetadataDraft, Task<MetadataAudioContentIdentity?, Never>?)
         case strict(ReviewedMetadataWrite)
         case rejected(String)
     }
@@ -388,7 +388,7 @@ extension AudioViewModel {
                 write: write,
                 baseline: baseline,
                 policy: policy
-            ), inspectorAudioContent))
+            ), inspectorAudioContent[sourceFile.snapshotID]))
         }
         return plan(.strict(write))
     }
@@ -403,14 +403,27 @@ extension AudioViewModel {
         case .strict(let write):
             return await executeReviewedMetadataWrite(write, publication: publication)
         case .draft(let draft, let capture):
-            if let capture, let snapshotID = plan.sourceSnapshotID,
-               let identity = await capture.value[snapshotID] {
-                let bound = ReviewedMetadataDraft(
-                    write: draft.write, baseline: draft.baseline.bindingAudioContent(identity), policy: draft.policy
-                )
-                return await executeReviewedDraftMetadataWrite(bound, publication: publication)
+            guard let capture, draft.policy != .requireReload else {
+                return await executeReviewedDraftMetadataWrite(draft, publication: publication)
             }
-            return await executeReviewedDraftMetadataWrite(draft, publication: publication)
+
+            let target = draft.write.target
+            let revisionDrifted = await Task.detached { [metadataPipeline] in
+                guard let version = try? metadataPipeline.metadataFileVersion(at: target.url) else {
+                    return false
+                }
+                return version != target.version
+            }.value
+            // This read only decides whether to await the original observation's
+            // capture. The resolver independently validates the revision and
+            // identity in the reservation, including drift after this check.
+            guard revisionDrifted, let identity = await capture.value else {
+                return await executeReviewedDraftMetadataWrite(draft, publication: publication)
+            }
+            let bound = ReviewedMetadataDraft(
+                write: draft.write, baseline: draft.baseline.bindingAudioContent(identity), policy: draft.policy
+            )
+            return await executeReviewedDraftMetadataWrite(bound, publication: publication)
         }
     }
 

@@ -219,7 +219,8 @@ nonisolated enum iTunesProviderLinkParser {
         }
 
         let pathParts = components.path.split(separator: "/").map(String.init)
-        let isSongPath = pathParts.contains { $0.caseInsensitiveCompare("song") == .orderedSame }
+        let resourceType = pathParts.first?.count == 2 ? pathParts.dropFirst().first : pathParts.first
+        let isSongPath = resourceType?.caseInsensitiveCompare("song") == .orderedSame
 
         let queryItems = components.queryItems ?? []
         if let trackID = queryItems.first(where: { $0.name == "i" })?.value.flatMap(Int.init) {

@@ -97,6 +97,8 @@ The client limits release-detail fan-out to the first three candidates and bound
 
 ## iTunes Search API and Artwork
 
+Apple Music links use the resource route after the storefront to distinguish albums from songs. An explicit `i` query parameter selects the track, including on album links.
+
 ### Endpoints
 
 - `https://itunes.apple.com/search`

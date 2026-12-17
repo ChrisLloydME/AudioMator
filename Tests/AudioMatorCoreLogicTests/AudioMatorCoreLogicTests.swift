@@ -1040,6 +1040,8 @@ final class AudioMatorCoreLogicTests: XCTestCase {
         XCTAssertEqual(try iTunesProviderLinkParser.parse("https://music.apple.com/us/album/demo/id1440857781?i=1440857783"), .track(1_440_857_783))
         XCTAssertEqual(try iTunesProviderLinkParser.parse("https://music.apple.com/us/album/demo/id1440857781"), .album(1_440_857_781))
         XCTAssertEqual(try iTunesProviderLinkParser.parse("https://music.apple.com/us/album/demo/1440833098"), .album(1_440_833_098))
+        XCTAssertEqual(try iTunesProviderLinkParser.parse("https://music.apple.com/us/album/song/1544491232"), .album(1_544_491_232))
+        XCTAssertEqual(try iTunesProviderLinkParser.parse("https://music.apple.com/us/album/song/1544491232?i=1544494392"), .track(1_544_494_392))
         XCTAssertEqual(try iTunesProviderLinkParser.parse("https://music.apple.com/us/song/1544494392"), .track(1_544_494_392))
         XCTAssertEqual(try iTunesProviderLinkParser.parse("https://music.apple.com/us/song/track-slug/1544494392"), .track(1_544_494_392))
         XCTAssertEqual(try iTunesProviderLinkParser.parse("https://music.apple.com/us/song/track-slug/id1544494392"), .track(1_544_494_392))

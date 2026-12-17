@@ -93,3 +93,30 @@ The final adoption round uses the published TagLibAudioMetadata 0.8.6 lock at `3
 | `AM-075` | Completed | `89a091aa` | Fail LRCLIB test helpers on drain timeouts. |
 | `AM-076` | Completed | `89a091aa` | Assert LRCLIB audio preservation and exact tag deltas. |
 | `AM-077` | Completed | `cd29f49c` | Measure uncached online workbench plan generation. |
+
+## December 17 re-audit follow-up
+
+The [December 16 re-audit](../Audit-2026-12-16/REPORT.md) reopened specific residual behavior and identified the additional items below. The rows above record the original remediation round. This follow-up uses the published TagLibAudioMetadata [0.8.7 tag](https://github.com/ChrisLloydME/TagLibAudioMetadata/releases/tag/0.8.7), revision `9742de24c62700ae92de69dbdba7eb06b4cea856`, with TagLib 2.3.1 revision 3. GitHub marks the release as a prerelease.
+
+| Finding | Landing commit | Disposition |
+| --- | --- | --- |
+| `AM-001` | `625d8e25` | Align Settings with the final revision check and the remaining POSIX check-to-replacement window. |
+| `AM-011` | `625d8e25` | Credit the app pipeline for the MP4 number-text normalization warning. |
+| `AM-017` | `93067b3a` | Enforce one request budget and deadline across hints, discovery and enrichment. |
+| `AM-024` | `86589dc9` | Mutate individual owner-key memberships in place and measure release scaling. |
+| `AM-060` | `d08d4e82` | Preserve alternate derived-data roots containing an archive. |
+| `AM-061` | `09cf7c17` | Assert the exact FLAC staged verification error for a blank array entry, with a successful nonblank control. |
+| `AM-070` | `6bd1710f` | Verify one-second native and Ogg FLAC duration and encoded-audio preservation after Inspector save. |
+| `AM-078` | `8369fbfe` | Await continuity for the drifting Inspector target only when the conflict policy allows rebasing. |
+| `AM-079` | `44aff9e8` | Retire matching unresolved bookmarks on reauthorization and offer Forget for individual unresolved records. |
+| `AM-080` | `625d8e25` | Use the release gate's source-derived test inventory in place of hand-maintained totals. |
+| `AM-081` | `6167a81c` | Declare pure provider selection values and test helper isolation explicitly. |
+| `AM-082` | `68d8afc5` | Determine Apple Music resource type from the route and preserve the explicit track-ID override. |
+| `AM-083` | `09cf7c17` | Bound converter loader gate entry waits and release on test exit. |
+| `AM-084` | `7b1f90c6`, `f8c0316e` | Compare exact ordered values, including literal singletons, and reject a transfer that would flatten or normalize a source array. |
+| `AM-085` | `5e3e5951` | Preserve each Converter import mode's file-load error. |
+| `AM-086` | `96193ce5` | Keep timed-out reads inside the active read budget until they exit and discard late outcomes. |
+| `AM-087` | `93067b3a` | Reject client cache writes from retired iTunes sessions. |
+| `AM-088` | `6bd1710f` | Reject imports and writes for zero-count native FLAC files with only a partial first frame. |
+| `AM-089` | `a62197c8` | Keep progressive default presentation in model order until a completed manual reorder. |
+| `AM-090` | `d64a7c2c` | Schedule a bounded watcher follow-up when an open fails while a descriptor is being retired. |

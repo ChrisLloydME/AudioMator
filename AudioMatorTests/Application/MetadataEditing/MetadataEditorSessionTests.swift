@@ -539,7 +539,7 @@ nonisolated final class MetadataEditorSessionTests: XCTestCase {
 
 // MARK: - Fixtures
 
-private final class SessionMockPipeline: AudioMetadataPipeline, @unchecked Sendable {
+private nonisolated final class SessionMockPipeline: AudioMetadataPipeline, @unchecked Sendable {
     private let propertyMapsByURL: [URL: [String: String]]
     private let loadGates: [URL: SessionLoadGate]
     private let lock = NSLock()

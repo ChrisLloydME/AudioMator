@@ -93,15 +93,10 @@ nonisolated final class MetadataRawValuePresentationTests: XCTestCase {
         var firstSawCancellation = false
 
         session.present(files: [firstFile]) { _ in
-            let text = await withTaskCancellationHandler {
-                await withCheckedContinuation { continuation in
-                    firstContinuation = continuation
-                }
-            } onCancel: {
-                Task { @MainActor in
-                    firstSawCancellation = true
-                }
+            let text = await withCheckedContinuation { continuation in
+                firstContinuation = continuation
             }
+            firstSawCancellation = Task.isCancelled
             return text
         }
         XCTAssertTrue(session.isPresented)

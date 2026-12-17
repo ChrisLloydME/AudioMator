@@ -1034,6 +1034,41 @@ nonisolated final class QuickImportProgressiveIndexTests: XCTestCase {
     }
 
     @MainActor
+    func testTimedOutQuickImportReadsKeepSlotsUntilExitAndNeverPublish() async throws {
+        let urls = syntheticURLs(count: 36)
+        let gate = QuickImportProgressiveGate()
+        defer { Task { await gate.release() } }
+        let pipeline = ProgressiveQuickImportMetadataPipeline(gate: gate)
+        let harness = try makeHarness(
+            pipeline: pipeline,
+            provider: SyntheticQuickImportIdentityProvider(),
+            access: CountingQuickImportScopeAccess(),
+            policy: QuickImportLoadPolicy(
+                partialBatchSize: 4,
+                forceFlushBatchSize: 4,
+                minimumFlushInterval: 0.05,
+                perFileTimeout: .milliseconds(130)
+            )
+        )
+        defer { harness.tearDown() }
+
+        harness.viewModel.importQuickFiles(from: urls)
+        try await gate.waitUntilEntered(atLeast: AudioFileLoadSlots.capacity)
+        try await waitUntil { harness.viewModel.activeQuickImportTaskCount == 0 }
+        let enteredWhileBlocked = await gate.entered()
+        XCTAssertLessThanOrEqual(enteredWhileBlocked, 12)
+        XCTAssertEqual(enteredWhileBlocked, AudioFileLoadSlots.capacity)
+        XCTAssertTrue(harness.viewModel.files.isEmpty)
+
+        await gate.release()
+        try await Task.sleep(for: .milliseconds(80))
+        XCTAssertTrue(harness.viewModel.files.isEmpty, "Late successful reads must not publish")
+
+        harness.viewModel.importQuickFiles(from: urls)
+        try await waitForImport(harness.viewModel, expectedCount: urls.count, timeout: 3)
+    }
+
+    @MainActor
     func testPerFileLoadTimeoutMarksStalledFileRetryableWithoutBlockingBatch() async throws {
         let urls = syntheticURLs(count: 10)
         let stallGate = QuickImportProgressiveGate()

@@ -261,7 +261,7 @@ extension AudioViewModel {
 
         let environment = quickImportEnvironment
         let pipeline = metadataPipeline
-        let task = Task.detached(priority: .userInitiated) { [weak self] in
+        let task = Task.detached(priority: .userInitiated) { [weak self, audioFileLoadSlots] in
             let candidates = await Self.prepareQuickImportCandidates(
                 urls: candidateURLs,
                 requestID: requestID,
@@ -308,6 +308,7 @@ extension AudioViewModel {
             let loadResult = await Self.loadAudioFiles(
                 inputs: inputs,
                 metadataPipeline: pipeline,
+                slots: audioFileLoadSlots,
                 policy: environment.loadPolicy,
                 retryTransientFailures: true,
                 onBatchLoaded: { [weak self] batch in
@@ -984,6 +985,7 @@ extension AudioViewModel {
     nonisolated static func loadAudioFiles(
         inputs: [AudioFileLoadInput],
         metadataPipeline: any AudioMetadataPipeline,
+        slots: AudioFileLoadSlots,
         policy: QuickImportLoadPolicy,
         retryTransientFailures: Bool = false,
         onBatchLoaded: (@Sendable ([AudioFileLoadOutcome]) async -> Void)? = nil
@@ -992,8 +994,8 @@ extension AudioViewModel {
         guard !Task.isCancelled else { return AudioFileLoadResult(outcomes: []) }
 
         let maxConcurrentLoads = min(
-            max(ProcessInfo.processInfo.activeProcessorCount * 2, 6),
-            min(12, inputs.count)
+            AudioFileLoadSlots.capacity,
+            inputs.count
         )
         var nextInputIndex = maxConcurrentLoads
         var inFlightWorkers = min(maxConcurrentLoads, inputs.count)
@@ -1009,43 +1011,35 @@ extension AudioViewModel {
             guard !Task.isCancelled else {
                 return AudioFileLoadOutcome(input: input, file: nil, failureReason: nil)
             }
-            if let previousFile = input.previousFile,
-               let previousFingerprint = previousFile.fileFingerprint,
-               let previousVersion = previousFile.metadataFileVersion,
-               (try? AudioFileFingerprint.capture(at: input.url)) == previousFingerprint,
-               (try? metadataPipeline.metadataFileVersion(at: input.url)) == previousVersion {
-                return AudioFileLoadOutcome(input: input, file: previousFile, failureReason: nil)
-            }
-            do {
-                let file: AudioFile
-                if policy.perFileTimeout > .zero {
-                    file = try await withAsyncTimeout(
-                        policy.perFileTimeout,
-                        operationName: String(localized: "Loading audio file")
-                    ) {
-                        try await loadSingleAudioFile(
-                            at: input.url,
-                            id: input.id,
-                            metadataPipeline: metadataPipeline,
-                            retryTransientFailures: retryTransientFailures
-                        )
+            let read: @Sendable () async throws -> AudioFileLoadOutcome = {
+                try await slots.withSlot {
+                    if let previousFile = input.previousFile,
+                       let previousFingerprint = previousFile.fileFingerprint,
+                       let previousVersion = previousFile.metadataFileVersion,
+                       (try? AudioFileFingerprint.capture(at: input.url)) == previousFingerprint,
+                       (try? metadataPipeline.metadataFileVersion(at: input.url)) == previousVersion {
+                        return AudioFileLoadOutcome(input: input, file: previousFile, failureReason: nil)
                     }
-                } else {
-                    file = try await loadSingleAudioFile(
+                    try Task.checkCancellation()
+                    let file = try await loadSingleAudioFile(
                         at: input.url,
                         id: input.id,
                         metadataPipeline: metadataPipeline,
                         retryTransientFailures: retryTransientFailures
                     )
+                    if let reason = verificationFailureReason(for: file, input: input) {
+                        return AudioFileLoadOutcome(input: input, file: nil, failureReason: reason)
+                    }
+                    return AudioFileLoadOutcome(input: input, file: file, failureReason: nil)
                 }
-                if let failureReason = verificationFailureReason(for: file, input: input) {
-                    return AudioFileLoadOutcome(
-                        input: input,
-                        file: nil,
-                        failureReason: failureReason
-                    )
-                }
-                return AudioFileLoadOutcome(input: input, file: file, failureReason: nil)
+            }
+            do {
+                guard policy.perFileTimeout > .zero else { return try await read() }
+                return try await withAsyncTimeout(
+                    policy.perFileTimeout,
+                    operationName: String(localized: "Loading audio file"),
+                    operation: read
+                )
             } catch is CancellationError {
                 return AudioFileLoadOutcome(input: input, file: nil, failureReason: nil)
             } catch is AsyncOperationTimedOutError {
@@ -1580,5 +1574,59 @@ extension AudioViewModel {
 
         quickImportBookkeeping.metrics.restoredMembershipMigrationCount += migrations.count
         rebuildVisibleFiles()
+    }
+}
+
+
+/// A slot belongs to the underlying read, including reads whose caller already
+/// received a timeout. Quick Import and watched-folder loads share this budget.
+actor AudioFileLoadSlots {
+    nonisolated static var capacity: Int {
+        min(max(ProcessInfo.processInfo.activeProcessorCount * 2, 6), 12)
+    }
+
+    private var available = AudioFileLoadSlots.capacity
+    private var waiters: [(UUID, CheckedContinuation<Void, Error>)] = []
+
+    nonisolated func withSlot<Value: Sendable>(
+        _ operation: @Sendable () async throws -> Value
+    ) async throws -> Value {
+        try await acquire()
+        do {
+            try Task.checkCancellation()
+            let value = try await operation()
+            await release()
+            return value
+        } catch {
+            await release()
+            throw error
+        }
+    }
+
+    private func acquire() async throws {
+        try Task.checkCancellation()
+        if available > 0 {
+            available -= 1
+            return
+        }
+        let id = UUID()
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { waiters.append((id, $0)) }
+        } onCancel: {
+            Task { await self.cancelWaiter(id) }
+        }
+    }
+
+    private func cancelWaiter(_ id: UUID) {
+        guard let index = waiters.firstIndex(where: { $0.0 == id }) else { return }
+        waiters.remove(at: index).1.resume(throwing: CancellationError())
+    }
+
+    private func release() {
+        if waiters.isEmpty {
+            available += 1
+        } else {
+            waiters.removeFirst().1.resume()
+        }
     }
 }

@@ -216,6 +216,7 @@ final class AudioViewModel: ObservableObject, LRCLIBLyricsWriting {
     var quickImportTasks: [UUID: Task<Void, Never>] = [:]
     var inFlightQuickImportTaskIDs: Set<UUID> = []
     var quickImportLoadingURLs: [UUID: [URL]] = [:]
+    let audioFileLoadSlots = AudioFileLoadSlots()
     let quickImportEnvironment: QuickImportEnvironment
     var quickImportBookkeeping: QuickImportBookkeeping
     private var watchedFolderFiles: [UUID: [AudioFile]] = [:]
@@ -1815,10 +1816,11 @@ final class AudioViewModel: ObservableObject, LRCLIBLyricsWriting {
             )
         }
 
-        let loadTask = Task.detached(priority: .userInitiated) {
+        let loadTask = Task.detached(priority: .userInitiated) { [audioFileLoadSlots] in
             await Self.loadAudioFiles(
                 inputs: inputs,
                 metadataPipeline: metadataPipeline,
+                slots: audioFileLoadSlots,
                 policy: .production
             )
         }

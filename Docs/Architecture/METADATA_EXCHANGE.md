@@ -168,6 +168,8 @@ Writes are **not** a group transaction. A summary may contain successes and fail
 
 Filename, text, CSV, and field-transfer apply summaries count write entries plus skipped issue rows. Skipped rows have their own bucket and are labeled skipped, rather than counted as files saved with warnings. Issue logs retain their filenames and explanations. Unchanged preview rows require no operation and are excluded from that denominator.
 
+Text Import and CSV Import keep their own file-load errors when the user switches modes. Replacing the file or editing the source text clears that mode’s error.
+
 CSV header identity validation accepts explicit external aliases (in the v2 profile, `DATE` is reserved for YEAR compatibility; use `Date` for the independent Date column) (`Name` for File Name, `Comments`, `Track #`/`Track Number`, `Disc #`/`Disc Number`/`Disk Number`). Aliases do not relax column ordering or field validation. Placeholder/property keys are stable across locales; arbitrary labels from another export language are not automatically translated.
 
 ## Related Documents

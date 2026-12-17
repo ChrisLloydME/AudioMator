@@ -48,7 +48,8 @@ final class MetadataFilenameToolStore: ObservableObject {
     @Published private(set) var csvImportSource = ""
     @Published private(set) var selectedTextImportURL: URL?
     @Published private(set) var selectedCSVImportURL: URL?
-    @Published private(set) var externalFileError: String?
+    @Published private var externalFileErrors: [MetadataConverterMode: String] = [:]
+    var externalFileError: String? { selectedMode.flatMap { externalFileErrors[$0] } }
     @Published private(set) var loadingExternalFileModes: Set<MetadataConverterMode> = []
     @Published private(set) var includeCSVHeaderRow = true
     @Published private(set) var firstCSVRowIsHeader = true
@@ -101,7 +102,6 @@ final class MetadataFilenameToolStore: ObservableObject {
     private var externalLoadTasks: [MetadataConverterMode: Task<Void, Never>] = [:]
     private var externalLoadGenerationByMode: [MetadataConverterMode: UInt64] = [:]
     private var readyExternalLoadGeneration: UInt64?
-    private var failedExternalLoadModes: Set<MetadataConverterMode> = []
 
     init(
         worker: any MetadataFilenamePlanWorking = MetadataFilenamePlannerWorker(),
@@ -138,7 +138,7 @@ final class MetadataFilenameToolStore: ObservableObject {
         presentationID = UUID()
         cancelAllPlanning()
         cancelExternalLoads()
-        failedExternalLoadModes.removeAll()
+        externalFileErrors.removeAll()
         readyExternalLoadGeneration = nil
         lastScopeRequestError = nil
         targetFiles = []
@@ -157,7 +157,7 @@ final class MetadataFilenameToolStore: ObservableObject {
     private func resetPresentationState() {
         cancelAllPlanning()
         cancelExternalLoads()
-        failedExternalLoadModes.removeAll()
+        externalFileErrors.removeAll()
         readyExternalLoadGeneration = nil
         lastScopeRequestError = nil
         selectedMode = nil
@@ -165,10 +165,7 @@ final class MetadataFilenameToolStore: ObservableObject {
         csvImportSource = ""
         selectedTextImportURL = nil
         selectedCSVImportURL = nil
-        externalFileError = nil
         externalLoadGenerationByMode.removeAll()
-        failedExternalLoadModes.removeAll()
-        readyExternalLoadGeneration = nil
         includeCSVHeaderRow = true
         firstCSVRowIsHeader = true
         clearBlankTextImportedValues = false
@@ -255,7 +252,6 @@ final class MetadataFilenameToolStore: ObservableObject {
 
     func selectMode(_ mode: MetadataConverterMode?) {
         selectedMode = mode
-        externalFileError = nil
         if mode == nil {
             cancelAllPlanning()
             return
@@ -351,7 +347,7 @@ final class MetadataFilenameToolStore: ObservableObject {
     /// mode: the stale loader can no longer replace or error over this text.
     func setExternalSource(_ text: String, for mode: MetadataConverterMode) {
         cancelExternalLoad(for: mode)
-        failedExternalLoadModes.remove(mode)
+        externalFileErrors[mode] = nil
         externalLoadGenerationByMode[mode, default: 0] &+= 1
         if mode == .csvToMetadata {
             csvImportSource = text
@@ -360,7 +356,6 @@ final class MetadataFilenameToolStore: ObservableObject {
             textImportSource = text
             selectedTextImportURL = nil
         }
-        externalFileError = nil
         advanceSourceRevision()
         schedulePlanning()
     }
@@ -387,7 +382,7 @@ final class MetadataFilenameToolStore: ObservableObject {
     ) {
         guard mode == .textToMetadata || mode == .csvToMetadata else { return }
         cancelExternalLoad(for: mode)
-        failedExternalLoadModes.remove(mode)
+        externalFileErrors[mode] = nil
         externalLoadGenerationByMode[mode, default: 0] &+= 1
         let loadGeneration = externalLoadGenerationByMode[mode, default: 0]
         if mode == .csvToMetadata {
@@ -397,7 +392,6 @@ final class MetadataFilenameToolStore: ObservableObject {
             textImportSource = ""
             selectedTextImportURL = nil
         }
-        externalFileError = nil
         advanceSourceRevision()
         if selectedMode == mode {
             cancelAllPlanning()
@@ -454,18 +448,14 @@ final class MetadataFilenameToolStore: ObservableObject {
         externalLoadIDs[mode] = nil
         loadingExternalFileModes.remove(mode)
         guard let text else {
-            failedExternalLoadModes.insert(mode)
+            externalFileErrors[mode] = errorMessage ?? String(localized: "The import file couldn’t be read.")
             if selectedMode == mode {
-                externalFileError = errorMessage
                 cancelAllPlanning()
             }
             advanceSourceRevision()
             return
         }
-        failedExternalLoadModes.remove(mode)
-        if selectedMode == mode {
-            externalFileError = nil
-        }
+        externalFileErrors[mode] = nil
         if mode == .csvToMetadata {
             csvImportSource = text
             selectedCSVImportURL = url
@@ -513,7 +503,7 @@ final class MetadataFilenameToolStore: ObservableObject {
     /// superseded. Reading it never recomputes a plan.
     func readyResult(for mode: MetadataConverterMode) -> MetadataFilenameConverterResult? {
         guard !isLoadingExternalFile(for: mode),
-              !failedExternalLoadModes.contains(mode)
+              externalFileErrors[mode] == nil
         else { return nil }
         if mode == .textToMetadata || mode == .csvToMetadata {
             guard readyExternalLoadGeneration == externalLoadGenerationByMode[mode, default: 0] else {
@@ -681,7 +671,7 @@ final class MetadataFilenameToolStore: ObservableObject {
             cancelAllPlanning()
             return
         }
-        if isLoadingExternalFile(for: mode) || failedExternalLoadModes.contains(mode) {
+        if isLoadingExternalFile(for: mode) || externalFileErrors[mode] != nil {
             cancelAllPlanning()
             return
         }

@@ -571,6 +571,43 @@ nonisolated final class MetadataFilenameConverterPlanTests: XCTestCase {
     }
 
     @MainActor
+    func testBackgroundImportFailuresRemainVisibleInTheirOwnMode() async throws {
+        let fixture = ConverterTestFixture()
+        let store = makeStore(worker: ConverterTestPlannerWorker())
+        present(fixture, in: store)
+        let gate = QuickImportProgressiveGate()
+        defer { Task { await gate.release() } }
+        for (mode, message) in [
+            (MetadataConverterMode.csvToMetadata, "CSV permission denied"),
+            (.textToMetadata, "Text document unreadable")
+        ] {
+            store.selectMode(mode)
+            store.loadExternalTextFile(from: fixture.directory.appendingPathComponent("import"), for: mode) { _ in
+                await gate.enter()
+                throw NSError(domain: "Test", code: 1, userInfo: [NSLocalizedDescriptionKey: message])
+            }
+        }
+        store.selectMode(.metadataToText)
+        try await gate.waitUntilEntered(atLeast: 2)
+        await gate.release()
+        let deadline = ContinuousClock.now + .seconds(2)
+        while !store.loadingExternalFileModes.isEmpty, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        XCTAssertTrue(store.loadingExternalFileModes.isEmpty)
+        XCTAssertNil(store.externalFileError)
+
+        store.selectMode(.csvToMetadata)
+        XCTAssertEqual(store.externalFileError, "CSV permission denied")
+        XCTAssertNil(store.beginDispatch(for: .csvToMetadata))
+        store.setExternalSource("Manual CSV", for: .csvToMetadata)
+        XCTAssertNil(store.externalFileError)
+        store.selectMode(.textToMetadata)
+        XCTAssertEqual(store.externalFileError, "Text document unreadable")
+        XCTAssertNil(store.beginDispatch(for: .textToMetadata))
+    }
+
+    @MainActor
     func testReplacementExternalDocumentInvalidatesReadyPlanDuringLoadAndOnFailure() async {
         let fixture = ConverterTestFixture()
         let worker = ConverterTestPlannerWorker()
